@@ -1,0 +1,8 @@
+[Unit]
+Description=Renew PKU classroom IP certificate
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/pku-certbot/bin/certbot renew --cert-name 39.96.206.228 --quiet --deploy-hook "nginx -t && systemctl reload nginx"

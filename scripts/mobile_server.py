@@ -1,0 +1,126 @@
+"""Public read-only query API and authenticated, atomic mobile snapshot upload.
+
+Run behind HTTPS nginx with one gunicorn worker and multiple threads.
+The portal's cookies and passwords never enter this service.
+"""
+import hmac
+import json
+import os
+import re
+import threading
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+from snapshot_store import complete, latest_complete, save_snapshot
+
+TZ = ZoneInfo('Asia/Shanghai')
+MAX_BODY = 2 * 1024 * 1024
+
+
+def clean_snapshot(snapshot):
+    return {
+        'fetched_at': snapshot['fetched_at'], 'timezone': 'Asia/Shanghai',
+        'source': 'https://portal.pku.edu.cn/publicQuery/#/freeClassroom',
+        'transport': 'android-extension', 'errors': [],
+        'periods': [{k: p[k] for k in ('period', 'start', 'end')} for p in snapshot['periods']],
+        'queries': [
+            {'date': q['date'], 'day': ('今天', '明天', '后天')[(datetime.fromisoformat(q['date']).date() - datetime.fromisoformat(snapshot['fetched_at']).date()).days],
+             'building': q['building'],
+             'rows': [{k: row[k] for k in ('room', 'cap', *[f'c{i}' for i in range(1, 13)])} for row in q['rows']]}
+            for q in snapshot['queries']
+        ],
+    }
+
+
+class MobileAPI:
+    def __init__(self, root, data_dir, token, now=None):
+        if len(token) < 32:
+            raise ValueError('Upload token must contain at least 32 characters')
+        self.root, self.data_dir, self.token = Path(root), Path(data_dir), token
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+        self.now = now or (lambda: datetime.now(TZ))
+        self.lock = threading.RLock()
+
+    def status(self, snapshot=None):
+        if snapshot is None:
+            try:
+                snapshot = latest_complete(self.data_dir)
+            except ValueError:
+                snapshot = {}
+        return {'status': 'ready' if snapshot else 'waiting', 'mode': 'mobile',
+                'fetched_at': snapshot.get('fetched_at'), 'message': ''}
+
+    def __call__(self, environ, start_response):
+        origin = environ.get('HTTP_ORIGIN', '')
+        headers = [('Content-Type', 'application/json; charset=utf-8'), ('Cache-Control', 'no-store')]
+        if re.fullmatch(r'moz-extension://[a-f0-9-]+', origin):
+            headers += [('Access-Control-Allow-Origin', origin), ('Vary', 'Origin')]
+        def reply(code, body):
+            text = json.dumps(body, ensure_ascii=False).encode()
+            reasons = {200:'OK', 204:'No Content', 400:'Bad Request', 401:'Unauthorized',
+                       404:'Not Found', 405:'Method Not Allowed', 409:'Conflict',
+                       413:'Content Too Large', 503:'Service Unavailable'}
+            start_response(f'{code} {reasons[code]}', headers + [('Content-Length', str(len(text)))])
+            return [text]
+        path, method = environ.get('PATH_INFO'), environ.get('REQUEST_METHOD')
+        if path == '/api/mobile/upload':
+            if method == 'OPTIONS' and re.fullmatch(r'moz-extension://[a-f0-9-]+', origin):
+                headers += [('Access-Control-Allow-Methods', 'POST'), ('Access-Control-Allow-Headers', 'Authorization, Content-Type')]
+                start_response('204 No Content', headers)
+                return [b'']
+            if method != 'POST':
+                return reply(405, {'error':'请使用采集扩展上传课表'})
+            supplied = environ.get('HTTP_AUTHORIZATION', '').encode()
+            if not hmac.compare_digest(supplied, ('Bearer ' + self.token).encode()):
+                return reply(401, {'error':'同步密钥无效，请检查扩展设置'})
+            try:
+                length = int(environ.get('CONTENT_LENGTH') or 0)
+                if length <= 0 or length > MAX_BODY:
+                    return reply(413, {'error':'课表数据大小无效'})
+                snapshot = json.loads(environ['wsgi.input'].read(length))
+                if not complete(snapshot):
+                    return reply(400, {'error':'课表不完整，已保留原数据'})
+                now = self.now()
+                fetched = datetime.fromisoformat(snapshot['fetched_at'])
+                if (fetched.tzinfo is None or snapshot.get('timezone') != 'Asia/Shanghai'
+                    or fetched.astimezone(TZ).date() != now.date()
+                    or fetched.date() != now.date() or not -60 <= (now - fetched).total_seconds() <= 600):
+                    return reply(400, {'error':'课表时间无效或已跨天，请重新采集'})
+                clean = clean_snapshot(snapshot)
+                with self.lock:
+                    try:
+                        previous = latest_complete(self.data_dir)
+                    except ValueError:
+                        previous = None
+                    if previous and fetched <= datetime.fromisoformat(previous['fetched_at']):
+                        return reply(409, {'error':'服务器已有同一时间或更新的课表'})
+                    folder = self.data_dir / now.strftime('%Y-%m-%d_%H%M%S_%f')
+                    folder.mkdir()
+                    save_snapshot(folder, clean)
+                return reply(200, {'ok':True, 'fetched_at':clean['fetched_at']})
+            except (ValueError, TypeError, KeyError, OverflowError):
+                return reply(400, {'error':'课表格式无效，已保留原数据'})
+        if method != 'GET':
+            return reply(405, {'error':'请在手机 Firefox 的采集扩展中同步课表'})
+        if path == '/api/collector/status':
+            return reply(200, self.status())
+        if path == '/api/data':
+            try:
+                snapshot = latest_complete(self.data_dir)
+            except ValueError:
+                return reply(503, {'error':'尚未上传课表，请先使用手机采集扩展同步'})
+            return reply(200, {'snapshot':snapshot, 'config':json.loads((self.root/'config/opening_hours.json').read_text()),
+                               'research':json.loads((self.root/'config/research.json').read_text()),
+                               'collector':self.status(snapshot), 'sync_mode':'mobile'})
+        return reply(404, {'error':'接口不存在'})
+
+
+_app = None
+
+def application(environ, start_response):
+    global _app
+    if _app is None:
+        root = Path(os.environ.get('CLASSROOM_ROOT', Path(__file__).resolve().parents[1]))
+        token = Path(os.environ['CLASSROOM_UPLOAD_TOKEN_FILE']).read_text().strip()
+        _app = MobileAPI(root, os.environ['CLASSROOM_DATA_DIR'], token)
+    return _app(environ, start_response)

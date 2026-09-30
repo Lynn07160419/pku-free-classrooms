@@ -1,0 +1,22 @@
+{
+  "timezone": "Asia/Shanghai",
+  "campus": "燕园校区",
+  "source": {
+    "title": "北大新学年校历，来了！",
+    "publisher": "北京大学官方账号",
+    "url": "https://www.thepaper.cn/newsDetail_forward_31514552",
+    "published_date": "2025-08-31",
+    "checked_date": "2026-09-28",
+    "status": "日常开放时间基线，未经2026年秋季实时确认"
+  },
+  "buildings": {
+    "一教": {"open": "07:00", "close": "22:30"},
+    "二教": {"open": "07:30", "close": "22:00"},
+    "三教": {"open": "07:30", "close": "22:00"},
+    "四教": {"open": "07:30", "close": "22:00"},
+    "理教": {"open": "07:00", "close": "22:30"},
+    "地学": {"open": "07:00", "close": "22:30"},
+    "文史": {"open": "07:00", "close": "22:30"}
+  },
+  "overrides": []
+}

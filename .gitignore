@@ -1,0 +1,28 @@
+# Local secrets and runtime state
+.runtime/
+extension/local-config.mjs
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Captures are local; one sanitized seed snapshot is intentionally versioned.
+data/*
+!data/README.md
+!data/0000-bootstrap/
+data/0000-bootstrap/*
+!data/0000-bootstrap/snapshot.json
+
+# Generated files
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+node_modules/
+.DS_Store
+*.log
+*.xpi
+web-ext-artifacts/

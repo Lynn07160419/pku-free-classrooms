@@ -1,0 +1,42 @@
+const {test}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const vm=require('node:vm');
+const source=fs.readFileSync('extension/background.mjs','utf8').replace("import {config} from './local-config.mjs';","const config={token:'test-only'};");
+const drain=async()=>{for(let i=0;i<12;i++)await new Promise(setImmediate);};
+function create(){
+ const state={alarm:null,stored:{},requests:[],removed:[],created:[],due:true,result:{snapshot:{queries:['test']}}};let alarmListener,messageListener,wake;
+ const runtime={onStartup:{addListener:()=>{}},onInstalled:{addListener:()=>{}},onMessage:{addListener:fn=>messageListener=fn},id:'test-extension'};
+ const chrome={runtime,alarms:{get:async()=>state.alarm,create:async(name,options)=>{state.alarm={name,...options};},onAlarm:{addListener:fn=>alarmListener=fn}},action:{setBadgeText:async()=>{},setBadgeBackgroundColor:async()=>{}},storage:{local:{set:async obj=>Object.assign(state.stored,obj),remove:async key=>delete state.stored[key]}},tabs:{create:async options=>{state.created.push(options);return {id:state.created.length};},sendMessage:async()=>{if(state.wait)await state.wait;return state.result;},remove:async id=>state.removed.push(id),get:async()=>({url:'https://portal.pku.edu.cn/publicQuery/'})}};
+ const fetch=async(url,opts)=>{
+  state.requests.push({url,opts});const body=JSON.parse(opts.body||'{}');if(state.offline)throw Error('offline');let result;
+  if(url.endsWith('/claim')){
+   assert.equal(body.wait,true);
+   if(!state.due)await new Promise(resolve=>wake=resolve);
+   if(state.offline)throw Error('offline');
+   result={job:state.due?{id:'job-'+state.created.length}:null,collector:{status:'ready'}};state.due=false;
+  }else if(url.endsWith('/result'))result={status:body.error?'retry':'ready',message:'同步成功'};
+  else if(url.endsWith('/progress'))result={status:'collecting',completed:body.completed,total:30};
+  else {state.due=true;wake?.();result={queued:true};}
+  return {ok:true,json:async()=>result};
+ };
+ vm.runInNewContext(source,{chrome,fetch,AbortSignal,Error,JSON,Promise,setTimeout});
+ return {state,alarm:()=>alarmListener({name:'check'}),wake:()=>wake?.(),message:(m,s={id:'test-extension'})=>new Promise(resolve=>messageListener(m,s,resolve))};
+}
+test('manual request wakes waiting extension without an alarm; no overlapping listeners',async()=>{
+ const c=create();await drain();assert.equal(c.state.alarm.periodInMinutes,1);assert.equal(c.state.created.length,1);assert.deepEqual(c.state.removed,[1]);assert.equal(c.state.stored.status.status,'ready');
+ const claims=c.state.requests.filter(x=>x.url.endsWith('/claim')).length;c.alarm();await drain();assert.equal(c.state.requests.filter(x=>x.url.endsWith('/claim')).length,claims);
+ await c.message({type:'sync'});await drain();assert.equal(c.state.created.length,2);assert.deepEqual(c.state.removed,[1,2]);
+ assert(c.state.requests.every(x=>x.url.startsWith('http://127.0.0.1:8791/api/collector/')));
+});
+test('progress is bound to active job and owned tab; overlapping alarm does not collect twice',async()=>{
+ const c=create();let release;c.state.wait=new Promise(r=>release=r);await drain();c.alarm();await drain();assert.equal(c.state.created.length,1);
+ assert((await c.message({type:'progress',job_id:'job-0',completed:5},{id:'test-extension',tab:{id:99}})).error);
+ assert((await c.message({type:'progress',job_id:'stale',completed:5},{id:'test-extension',tab:{id:1}})).error);
+ assert.equal(c.state.requests.filter(x=>x.url.endsWith('/progress')).length,0);
+ assert((await c.message({type:'progress',job_id:'job-0',completed:5},{id:'test-extension',tab:{id:1}})).ok);
+ assert.equal(c.state.stored.status.completed,5);
+ release();await drain();assert.equal(c.state.removed.length,1);
+ assert((await c.message({type:'progress',job_id:'job-0',completed:30},{id:'test-extension',tab:{id:1}})).error);
+});
+test('offline service creates no portal tab and alarm reconnects later',async()=>{
+ const c=create();c.state.offline=true;await drain();assert.equal(c.state.created.length,0);assert.match(c.state.stored.connectionError,/offline/);
+ c.state.offline=false;c.alarm();await drain();assert.equal(c.state.created.length,1);assert(!c.state.stored.connectionError);
+});

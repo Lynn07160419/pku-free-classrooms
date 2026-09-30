@@ -1,0 +1,22 @@
+[Unit]
+Description=PKU classroom query API
+After=network.target
+
+[Service]
+User=pku-classrooms
+Group=pku-classrooms
+WorkingDirectory=/opt/pku-classrooms
+Environment=CLASSROOM_ROOT=/opt/pku-classrooms
+Environment=CLASSROOM_DATA_DIR=/var/lib/pku-classrooms/data
+Environment=CLASSROOM_UPLOAD_TOKEN_FILE=/etc/pku-classrooms/upload-token
+ExecStart=/opt/pku-classrooms/venv/bin/gunicorn --chdir /opt/pku-classrooms/scripts --workers 1 --threads 4 --bind 127.0.0.1:8792 --timeout 30 mobile_server:application
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/pku-classrooms
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

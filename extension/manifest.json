@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "燕园课表同步",
+  "version": "1.1.0",
+  "description": "通过正常浏览器访问同步教室占用数据到本机查询网页。",
+  "permissions": ["alarms", "storage"],
+  "host_permissions": ["https://portal.pku.edu.cn/*", "http://127.0.0.1/*"],
+  "background": {"service_worker": "background.mjs", "type": "module"},
+  "action": {"default_popup": "popup.html"},
+  "content_scripts": [{"matches": ["https://portal.pku.edu.cn/publicQuery/*"], "js": ["collect.js"], "run_at": "document_idle"}]
+}

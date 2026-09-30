@@ -1,0 +1,109 @@
+"""Local-only classroom site and authenticated Chrome collector bridge."""
+import argparse
+import json
+import re
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit
+from collector import Collector
+from snapshot_store import latest_complete
+
+ROOT = Path(__file__).resolve().parents[1]
+COLLECTOR = None
+MAX_BODY = 2 * 1024 * 1024
+
+class Handler(SimpleHTTPRequestHandler):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=str(ROOT / 'site' / 'dist'), **kwargs)
+
+    def local_host(self):
+        return self.headers.get('Host') in (f'127.0.0.1:{self.server.server_port}', f'localhost:{self.server.server_port}')
+
+    def end_headers(self):
+        self.send_header('Cache-Control', 'no-store')
+        origin = self.headers.get('Origin', '')
+        if re.fullmatch(r'chrome-extension://[a-p]{32}', origin):
+            self.send_header('Access-Control-Allow-Origin', origin)
+            self.send_header('Vary', 'Origin')
+        super().end_headers()
+
+    def do_OPTIONS(self):
+        if not self.local_host() or not re.fullmatch(r'chrome-extension://[a-p]{32}', self.headers.get('Origin', '')):
+            self.send_error(403)
+            return
+        self.send_response(204)
+        self.send_header('Access-Control-Allow-Methods', 'POST, GET, OPTIONS')
+        self.send_header('Access-Control-Allow-Headers', 'Authorization, Content-Type')
+        self.end_headers()
+
+    def do_GET(self):
+        if not self.local_host():
+            self.send_error(403)
+            return
+        path = urlsplit(self.path).path
+        if path == '/api/collector/status':
+            self.reply(200, COLLECTOR.status())
+        elif path == '/api/data':
+            try:
+                payload = {'snapshot': latest_complete(ROOT / 'data'),
+                           'config': json.loads((ROOT / 'config/opening_hours.json').read_text()),
+                           'collector': COLLECTOR.status()}
+                research = ROOT / 'config/research.json'
+                payload['research'] = json.loads(research.read_text()) if research.exists() else []
+                self.reply(200, payload)
+            except Exception as exc:
+                self.reply(503, {'error': str(exc)})
+        else:
+            super().do_GET()
+
+    def do_POST(self):
+        if not self.local_host():
+            self.send_error(403)
+            return
+        path = urlsplit(self.path).path
+        if path == '/api/refresh':
+            if self.headers.get('Origin') != f'http://{self.headers.get("Host")}':
+                self.reply(403, {'error': '请求来源无效'})
+                return
+            self.reply(*COLLECTOR.request())
+            return
+        if path not in ('/api/collector/claim', '/api/collector/result', '/api/collector/request', '/api/collector/progress'):
+            self.send_error(404)
+            return
+        if not COLLECTOR.authorized(self.headers.get('Authorization')):
+            self.reply(403, {'error': '本地采集连接未授权'})
+            return
+        try:
+            length = int(self.headers.get('Content-Length', '0'))
+            if length <= 0 or length > MAX_BODY:
+                raise ValueError('数据长度无效')
+            body = json.loads(self.rfile.read(length))
+            if not isinstance(body, dict):
+                raise ValueError('数据格式无效')
+            if path.endswith('/claim'):
+                self.reply(200, COLLECTOR.wait_claim() if body.get('wait') is True else COLLECTOR.claim())
+            elif path.endswith('/request'):
+                self.reply(*COLLECTOR.request())
+            elif path.endswith('/progress'):
+                self.reply(200, COLLECTOR.progress(body.get('job_id'), body.get('completed')))
+            else:
+                self.reply(200, COLLECTOR.finish(body.get('job_id'), body.get('snapshot'), body.get('error')))
+        except (ValueError, TypeError, KeyError) as exc:
+            self.reply(400, {'error': str(exc)})
+
+    def reply(self, status, payload):
+        body = json.dumps(payload, ensure_ascii=False).encode()
+        self.send_response(status)
+        self.send_header('Content-Type', 'application/json; charset=utf-8')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--port', type=int, default=8791)
+    args = parser.parse_args()
+    COLLECTOR = Collector(ROOT)
+    server = ThreadingHTTPServer(('127.0.0.1', args.port), Handler)
+    print(f'Local preview: http://127.0.0.1:{args.port}', flush=True)
+    server.serve_forever()

@@ -1,0 +1,2 @@
+async function show(){const {status,connectionError}=await chrome.storage.local.get(['status','connectionError']);document.getElementById('status').textContent=connectionError||status?.message||'请启动本地预览服务';}
+document.getElementById('sync').onclick=async()=>{const b=document.getElementById('sync');b.disabled=true;document.getElementById('status').textContent='正在同步…';try{const r=await chrome.runtime.sendMessage({type:'sync'});if(r?.error)document.getElementById('status').textContent=r.error;else await show();}finally{b.disabled=false;}};void show();

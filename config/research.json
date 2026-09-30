@@ -1,0 +1,31 @@
+[
+  {
+    "building": "哲学",
+    "checked_date": "2026-09-28",
+    "status": "unverified",
+    "conclusion": "未找到近期逐楼日常开放表。2017年官方交换生手册仅有教室整体时间说明；哲学系分馆位于老化学楼，不能用其开馆时间代替哲学楼。",
+    "sources": [
+      {"title": "2017年春交换生手册（PDF第7页）", "url": "https://dean.pku.edu.cn/userfiles/upload/download/201804241757524525.pdf", "scope": "历史资料，未采用"},
+      {"title": "哲学系分馆", "url": "https://lib.phil.pku.edu.cn/", "scope": "图书馆，未采用"}
+    ]
+  },
+  {
+    "building": "政管",
+    "checked_date": "2026-09-28",
+    "status": "unverified",
+    "conclusion": "未找到可核实的楼宇或公共教室日常开闭时间。学院图书馆开馆信息仅适用于图书馆。",
+    "sources": [
+      {"title": "政府管理学院图书馆", "url": "https://www.sg.pku.edu.cn/tsg/tsgjs/index.htm", "scope": "图书馆，未采用"}
+    ]
+  },
+  {
+    "building": "国关",
+    "checked_date": "2026-09-28",
+    "status": "unverified",
+    "conclusion": "未找到近期逐楼日常开放表。官方大楼介绍未给出开闭时间，2017年交换生手册的整体时间说明不足以确认当前时段。",
+    "sources": [
+      {"title": "国际关系学院大楼", "url": "https://www.sis.pku.edu.cn/sisbuilding12/index.htm", "scope": "楼宇介绍，无开放时段"},
+      {"title": "2017年春交换生手册（PDF第7页）", "url": "https://dean.pku.edu.cn/userfiles/upload/download/201804241757524525.pdf", "scope": "历史资料，未采用"}
+    ]
+  }
+]

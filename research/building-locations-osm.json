@@ -1,0 +1,193 @@
+{
+  "retrieved_date": "2026-09-28",
+  "coordinate_system": "WGS84",
+  "point_type": "OpenStreetMap building bounding-box center",
+  "attribution": "© OpenStreetMap contributors",
+  "license": "ODbL 1.0",
+  "license_url": "https://www.openstreetmap.org/copyright",
+  "elements": [
+    {
+      "type": "way",
+      "id": 163926083,
+      "center": {
+        "lat": 39.9944561,
+        "lon": 116.3084858
+      },
+      "tags": {
+        "building": "yes",
+        "name": "政府管理学院（廖凯原楼）",
+        "name:en": "School of Government (Leo KoGuan Building)",
+        "name:zh": "政府管理学院（廖凯原楼）",
+        "name:zh-Hans": "政府管理学院（廖凯原楼）",
+        "name:zh-Hant": "政府管理學院（廖凱原樓）"
+      }
+    },
+    {
+      "type": "way",
+      "id": 226702307,
+      "center": {
+        "lat": 39.9915474,
+        "lon": 116.304338
+      },
+      "tags": {
+        "building": "university",
+        "name": "第一教学楼",
+        "name:en": "Teaching Building No.1",
+        "name:zh": "第一教学楼",
+        "name:zh-Hans": "第一教学楼",
+        "name:zh-Hant": "第一教學樓",
+        "operator": "北京大学",
+        "smoking": "no",
+        "wheelchair": "yes"
+      }
+    },
+    {
+      "type": "way",
+      "id": 240825555,
+      "center": {
+        "lat": 39.9880459,
+        "lon": 116.3080649
+      },
+      "tags": {
+        "building": "university",
+        "building:levels": "5",
+        "name": "第四教学楼",
+        "name:en": "Teaching Building No. 4",
+        "name:zh": "第四教学楼",
+        "name:zh-Hans": "第四教学楼",
+        "name:zh-Hant": "第四教學樓",
+        "operator": "北京大学",
+        "smoking": "no",
+        "wheelchair": "yes"
+      }
+    },
+    {
+      "type": "way",
+      "id": 240825556,
+      "center": {
+        "lat": 39.9877714,
+        "lon": 116.3077812
+      },
+      "tags": {
+        "building": "school",
+        "building:levels": "5",
+        "name": "第三教学楼（刘卿楼）",
+        "name:en": "Teaching Building No. 3 (Lau Hing Building)",
+        "name:zh": "第三教学楼（刘卿楼）",
+        "name:zh-Hans": "第三教学楼（刘卿楼）",
+        "name:zh-Hant": "第三教學樓（劉卿樓）",
+        "operator": "北京大学",
+        "smoking": "no",
+        "wheelchair": "yes"
+      }
+    },
+    {
+      "type": "way",
+      "id": 240825557,
+      "center": {
+        "lat": 39.9881902,
+        "lon": 116.3074195
+      },
+      "tags": {
+        "building": "school",
+        "building:levels": "5",
+        "layer": "1",
+        "name": "第二教学楼（李兆基楼）",
+        "name:en": "Teaching Building No. 2 (Lee Shan Kee Building)",
+        "name:zh": "第二教学楼（李兆基楼）",
+        "name:zh-Hans": "第二教学楼（李兆基楼）",
+        "name:zh-Hant": "第二教學樓（李兆基樓）",
+        "operator": "北京大学",
+        "smoking": "no",
+        "wheelchair": "yes"
+      }
+    },
+    {
+      "type": "way",
+      "id": 240832232,
+      "center": {
+        "lat": 39.9904487,
+        "lon": 116.3007181
+      },
+      "tags": {
+        "building": "university",
+        "name": "北京大学国际关系学院",
+        "name:en": "School of International Studies, Peking University",
+        "wikidata": "Q10902169",
+        "wikipedia": "zh:北京大学国际关系学院"
+      }
+    },
+    {
+      "type": "way",
+      "id": 272362583,
+      "center": {
+        "lat": 39.9896315,
+        "lon": 116.3042939
+      },
+      "tags": {
+        "building": "university",
+        "name": "哲学楼",
+        "name:en": "Philosophy Building",
+        "name:zh": "哲学楼",
+        "name:zh-Hans": "哲学楼",
+        "name:zh-Hant": "哲學樓"
+      }
+    },
+    {
+      "type": "way",
+      "id": 372944573,
+      "center": {
+        "lat": 39.9908947,
+        "lon": 116.3057371
+      },
+      "tags": {
+        "building": "university",
+        "building:levels": "1",
+        "level": "3",
+        "name": "文史楼",
+        "name:en": "Chinese and History Building",
+        "name:zh": "文史楼",
+        "name:zh-Hans": "文史楼",
+        "name:zh-Hant": "文史樓",
+        "operator": "北京大学",
+        "smoking": "no",
+        "wheelchair": "yes"
+      }
+    },
+    {
+      "type": "way",
+      "id": 444991872,
+      "center": {
+        "lat": 39.9902645,
+        "lon": 116.3071082
+      },
+      "tags": {
+        "building": "university",
+        "name": "理科教学楼（黄廷方楼）",
+        "name:en": "Science Teaching Building (Ng Teng Fong Building)",
+        "name:zh": "理科教学楼（黄廷方楼）",
+        "name:zh-Hans": "理科教学楼（黄廷方楼）",
+        "name:zh-Hant": "理科教學樓（黃廷方樓）"
+      }
+    },
+    {
+      "type": "way",
+      "id": 445012603,
+      "center": {
+        "lat": 39.9904362,
+        "lon": 116.305742
+      },
+      "tags": {
+        "building": "university",
+        "name": "地学楼",
+        "name:en": "Geology Building",
+        "name:zh": "地学楼",
+        "name:zh-Hans": "地学楼",
+        "name:zh-Hant": "地學樓",
+        "operator": "北京大学",
+        "smoking": "no",
+        "wheelchair": "yes"
+      }
+    }
+  ]
+}

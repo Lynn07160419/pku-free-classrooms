@@ -1,0 +1,21 @@
+# Replace LISTEN_PORT after checking the existing server configuration.
+# Add an ACME challenge location to the EXISTING port-80 site for this IP.
+server {
+    listen LISTEN_PORT ssl;
+    server_name 39.96.206.228;
+    ssl_certificate /etc/letsencrypt/live/39.96.206.228/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/39.96.206.228/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    root /opt/pku-classrooms/site/dist;
+    index index.html;
+    client_max_body_size 2m;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy same-origin always;
+    location /api/ {
+        proxy_pass http://127.0.0.1:8792;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+    location / { try_files $uri $uri/ =404; add_header Cache-Control no-store; }
+}
