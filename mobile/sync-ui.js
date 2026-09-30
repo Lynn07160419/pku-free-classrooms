@@ -1,0 +1,61 @@
+// Runs inside the userscript manager's sandbox, only on the portal query page.
+let busy=false,pending=null;
+function settings(){
+ const value=GM_getValue('server',null);
+ if(!value)return null;
+ const url=new URL(value.url);
+ if(url.protocol!=='https:'||url.hostname!=='39.96.206.228'||url.username||url.password||url.pathname!=='/'||url.search||url.hash||!/^[A-Za-z0-9_-]{32,256}$/.test(value.token||''))throw Error('请重新设置服务器地址与同步密钥');
+ return {url:url.origin,token:value.token};
+}
+function configure(){
+ if(busy)return;
+ const old=GM_getValue('server',{});
+ const address=prompt('查询网站的 HTTPS 地址（含端口）',old.url||'https://39.96.206.228:9443');if(address===null)return;
+ const url=new URL(address.trim());
+ if(url.protocol!=='https:'||url.hostname!=='39.96.206.228'||url.username||url.password||url.pathname!=='/'||url.search||url.hash)throw Error('地址须为 https://39.96.206.228，可包含端口');
+ const token=prompt('填写服务器上传密钥；已设置时留空表示保留。此处不需要北大密码。','');if(token===null)return;
+ const saved=token.trim()||old.token;
+ if(!/^[A-Za-z0-9_-]{32,256}$/.test(saved||''))throw Error('同步密钥格式无效');
+ GM_setValue('server',{url:url.origin,token:saved});
+ note.textContent='已保存设置';
+}
+function upload(config,snapshot){
+ return new Promise((resolve,reject)=>{
+  GM_xmlhttpRequest({method:'POST',url:config.url+'/api/mobile/upload',
+   headers:{Authorization:'Bearer '+config.token,'Content-Type':'application/json'},data:JSON.stringify(snapshot),
+   anonymous:true,redirect:'error',timeout:20000,
+   onload(response){
+    let value;try{value=JSON.parse(response.responseText);}catch{reject(Error('服务器返回无效，请检查 HTTPS 配置'));return;}
+    if(response.status===409&&value.already_newer){resolve();return;}
+    if(response.status<200||response.status>=300||!value.ok){reject(Error(value.error||'上传失败'));return;}
+    resolve();
+   },onerror(){reject(Error('上传失败，请检查网络和 HTTPS 地址'));},ontimeout(){reject(Error('上传超时，请重试'));}
+  });
+ });
+}
+async function sync(){
+ if(busy)return;
+ let config;
+ try{config=settings();if(!config){configure();config=settings();}if(!config)return;}catch(e){note.textContent=e.message;return;}
+ busy=true;button.disabled=true;setup.disabled=true;note.textContent='请保持浏览器在前台';
+ try{
+  const last=GM_getValue('lastSuccess',0);
+  if(!pending&&Date.now()-last<300000)throw Error('刚刚同步过，请五分钟后再试');
+  if(!pending||Date.now()-Date.parse(pending.fetched_at)>9*60000){
+   pending=null;button.textContent='采集 0/30';
+   pending=await PKUCollector.collect(completed=>{button.textContent=`采集 ${completed}/30`;});
+  }
+  button.textContent='上传中…';
+  await upload(config,pending);
+  pending=null;GM_setValue('lastSuccess',Date.now());note.textContent='服务器课表已更新';
+ }catch(e){note.textContent=e.message;}
+ finally{busy=false;button.disabled=false;setup.disabled=false;button.textContent=pending?'重试上传':'同步课表';}
+}
+function element(tag,text){const el=document.createElement(tag);if(text)el.textContent=text;return el;}
+const host=element('div');host.style.cssText='position:fixed;bottom:18px;right:12px;z-index:2147483647;max-width:calc(100vw - 24px)';
+const root=host.attachShadow({mode:'closed'}),style=element('style','section{font:14px system-ui;background:white;color:#202a36;border:1px solid #ddd;border-radius:10px;padding:12px;max-width:290px;box-shadow:0 2px 12px #0002}button{font:inherit;padding:9px 13px;border:0;border-radius:6px;background:#8d2035;color:white;cursor:pointer}button:disabled{opacity:.6}button+button{background:none;color:#697382}p{margin:8px 0 0;line-height:1.5;overflow-wrap:anywhere}');
+const panel=element('section'),button=element('button','同步课表'),setup=element('button','设置'),note=element('p');
+note.setAttribute('role','status');note.setAttribute('aria-live','polite');
+button.addEventListener('click',sync);setup.addEventListener('click',()=>{try{configure();}catch(e){note.textContent=e.message;}});
+panel.append(button,setup,note);root.append(style,panel);document.body.append(host);
+GM_registerMenuCommand('设置课表同步服务器',()=>{try{configure();}catch(e){note.textContent=e.message;}});

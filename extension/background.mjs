@@ -1,9 +1,31 @@
 import {config} from './local-config.mjs';
+import {uploadSnapshot} from './remote-upload.mjs';
 const BASE='http://127.0.0.1:8791',PORTAL='https://portal.pku.edu.cn/publicQuery/#/freeClassroom';
 let running=false,active=null;
 async function api(path,body,timeout=15000){const r=await fetch(BASE+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+config.token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(timeout)});const value=await r.json();if(!r.ok)throw Error(value.error||'本地服务不可用');return value;}
 async function badge(text){await chrome.action.setBadgeText({text});await chrome.action.setBadgeBackgroundColor({color:'#8d2035'});}
-async function remember(status){await chrome.storage.local.remove('connectionError');await chrome.storage.local.set({status});await badge(status.status==='blocked'?'!':'');}
+async function remember(status){await chrome.storage.local.remove('connectionError');await chrome.storage.local.set({status});const {remoteError}=await chrome.storage.local.get('remoteError');await badge(status.status==='blocked'||remoteError?'!':'');}
+async function publishRemote(snapshot){
+ const {remote}=await chrome.storage.local.get('remote');
+ if(!remote?.enabled)return;
+ try{
+  const result=await uploadSnapshot(remote,snapshot);
+  await chrome.storage.local.remove(['remoteError','remotePending','remoteNextRetry']);
+  await chrome.storage.local.set({remoteSuccess:Date.now(),remoteSkipped:Boolean(result?.skipped)});
+ }catch(e){
+  await chrome.storage.local.set({remoteError:e.message,remotePending:snapshot,remoteNextRetry:Date.now()+60000});
+  await badge('!');
+ }
+}
+async function retryRemote(){
+ const {remote,remotePending,remoteNextRetry}=await chrome.storage.local.get(['remote','remotePending','remoteNextRetry']);
+ if(!remote?.enabled||!remotePending||Date.now()<remoteNextRetry)return;
+ if(Date.now()-Date.parse(remotePending.fetched_at)>9*60000){
+  await chrome.storage.local.remove(['remotePending','remoteNextRetry']);
+  await chrome.storage.local.set({remoteError:'未能上传上次课表，等待下一次采集后重试'});return;
+ }
+ await publishRemote(remotePending);
+}
 async function collectJob(job){
  let tab;
  try{
@@ -21,6 +43,7 @@ async function collectJob(job){
    result={error:{kind:page.url&&!page.url.startsWith('https://portal.pku.edu.cn/publicQuery/')?'access':'network'}};
   }
   await remember(await api('/api/collector/result',{job_id:job.id,...result}));
+  if(result.snapshot)await publishRemote(result.snapshot);
  }catch(e){
   try{await remember(await api('/api/collector/result',{job_id:job.id,error:{kind:'network'}}));}catch{}
   throw e;
@@ -31,6 +54,7 @@ async function tick(){
  running=true;
  try{
   while(true){
+   await retryRemote();
    // A bounded local wait wakes immediately on a manual request, in any browser.
    // Chrome API calls after each response keep this listener active while Chrome runs.
    const claim=await api('/api/collector/claim',{wait:true},25000);

@@ -1,12 +1,11 @@
-// Runs on the portal's origin. Browser handles its own existing login session.
-// No cookie/password APIs and no arbitrary URL or script execution.
-let busy = false;
+// Shared by the Chrome collector and the Android userscript.
+const PKUCollector = (()=>{
 const today = () => new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 function beijingTimestamp() { return new Date(Date.now()+8*3600000).toISOString().replace('Z','+08:00'); }
 function failure(kind,message) { return Object.assign(new Error(message),{kind}); }
 async function get(path,json=false) {
   let response;
-  try {response=await fetch('/publicQuery/'+path,{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(15000)});}
+  try {response=await fetch('https://portal.pku.edu.cn/publicQuery/'+path,{credentials:'include',cache:'no-store',signal:AbortSignal.timeout(15000)});}
   catch {throw failure('network','网络连接失败');}
   if(response.status===401||response.status===403||new URL(response.url).origin!==location.origin||response.url.includes('/login'))throw failure('access','门户需要登录或拒绝访问');
   if(!response.ok)throw failure('network','门户暂不可用');
@@ -16,7 +15,7 @@ async function get(path,json=false) {
   if(value.success!==true||!Array.isArray(value.rows))throw failure('format','课表结构无效');
   return value;
 }
-async function collect(jobId) {
+async function collect(onProgress=async()=>{}) {
   const day=today(),fetched_at=beijingTimestamp();
   const template=await get('app/view/freeClassroom/freeClassroom.html?_v=20240918');
   const buildings=[...new Set([...template.matchAll(/changeBuilding\(\$event,'([^']+)'/g)].map(m=>m[1]))];
@@ -29,19 +28,23 @@ async function collect(jobId) {
       if(today()!==day)throw failure('network','采集中跨天，稍后重新获取');
       const value=await get('classroomQuery/retrClassRoomFree.do?'+new URLSearchParams({buildingName:building,time:label}),true);
       if(value.results!==value.rows.length||!value.rows.length||new Set(value.rows.map(r=>r.room)).size!==value.rows.length||value.rows.some(r=>!r.room||Array.from({length:12},(_,i)=>r['c'+(i+1)]).some(v=>v!==''&&v!=='占用')))throw failure('format','教室数据不完整');
-      snapshot.queries.push({date,day:label,building,rows:value.rows});
-      const progress=await chrome.runtime.sendMessage({type:'progress',job_id:jobId,completed:snapshot.queries.length});
-      if(progress?.error)throw failure('network',progress.error);
+      snapshot.queries.push({date,day:label,building,rows:value.rows.map(row=>Object.fromEntries(['room','cap',...Array.from({length:12},(_,i)=>'c'+(i+1))].map(k=>[k,row[k]])))});
+      await onProgress(snapshot.queries.length);
       if(snapshot.queries.length<30)await new Promise(resolve=>setTimeout(resolve,1000));
     }
   }
   if(today()!==day)throw failure('network','采集中跨天，稍后重新获取');
   return snapshot;
 }
+return {collect};
+})();
+
+// Browser-specific message bridge.
+let busy=false;
 chrome.runtime.onMessage.addListener((message,sender,respond)=>{
   if(message?.type!=='collect'||sender.id!==chrome.runtime.id||busy)return;
   busy=true;
-  collect(message.job_id).then(snapshot=>respond({snapshot})).catch(e=>respond({error:{kind:e.kind||'network',message:e.message}})).finally(()=>{busy=false;});
+  PKUCollector.collect(async completed=>{const r=await chrome.runtime.sendMessage({type:'progress',job_id:message.job_id,completed});if(r?.error)throw Error(r.error);}).then(snapshot=>respond({snapshot})).catch(e=>respond({error:{kind:e.kind||'network',message:e.message}})).finally(()=>{busy=false;});
   return true;
 });
 chrome.runtime.sendMessage({type:'portal-ready'}).catch(()=>{});

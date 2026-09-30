@@ -21,7 +21,7 @@ def clean_snapshot(snapshot):
     return {
         'fetched_at': snapshot['fetched_at'], 'timezone': 'Asia/Shanghai',
         'source': 'https://portal.pku.edu.cn/publicQuery/#/freeClassroom',
-        'transport': 'android-extension', 'errors': [],
+        'transport': 'browser-upload', 'errors': [],
         'periods': [{k: p[k] for k in ('period', 'start', 'end')} for p in snapshot['periods']],
         'queries': [
             {'date': q['date'], 'day': ('今天', '明天', '后天')[(datetime.fromisoformat(q['date']).date() - datetime.fromisoformat(snapshot['fetched_at']).date()).days],
@@ -53,7 +53,7 @@ class MobileAPI:
     def __call__(self, environ, start_response):
         origin = environ.get('HTTP_ORIGIN', '')
         headers = [('Content-Type', 'application/json; charset=utf-8'), ('Cache-Control', 'no-store')]
-        if re.fullmatch(r'moz-extension://[a-f0-9-]+', origin):
+        if re.fullmatch(r'(?:moz-extension://[a-f0-9-]+|chrome-extension://[a-p]{32})', origin):
             headers += [('Access-Control-Allow-Origin', origin), ('Vary', 'Origin')]
         def reply(code, body):
             text = json.dumps(body, ensure_ascii=False).encode()
@@ -64,7 +64,7 @@ class MobileAPI:
             return [text]
         path, method = environ.get('PATH_INFO'), environ.get('REQUEST_METHOD')
         if path == '/api/mobile/upload':
-            if method == 'OPTIONS' and re.fullmatch(r'moz-extension://[a-f0-9-]+', origin):
+            if method == 'OPTIONS' and re.fullmatch(r'(?:moz-extension://[a-f0-9-]+|chrome-extension://[a-p]{32})', origin):
                 headers += [('Access-Control-Allow-Methods', 'POST'), ('Access-Control-Allow-Headers', 'Authorization, Content-Type')]
                 start_response('204 No Content', headers)
                 return [b'']
@@ -93,7 +93,7 @@ class MobileAPI:
                     except ValueError:
                         previous = None
                     if previous and fetched <= datetime.fromisoformat(previous['fetched_at']):
-                        return reply(409, {'error':'服务器已有同一时间或更新的课表'})
+                        return reply(409, {'error':'服务器已有同一时间或更新的课表','already_newer':True})
                     folder = self.data_dir / now.strftime('%Y-%m-%d_%H%M%S_%f')
                     folder.mkdir()
                     save_snapshot(folder, clean)
@@ -116,11 +116,14 @@ class MobileAPI:
 
 
 _app = None
+_app_lock = threading.Lock()
 
 def application(environ, start_response):
     global _app
     if _app is None:
-        root = Path(os.environ.get('CLASSROOM_ROOT', Path(__file__).resolve().parents[1]))
-        token = Path(os.environ['CLASSROOM_UPLOAD_TOKEN_FILE']).read_text().strip()
-        _app = MobileAPI(root, os.environ['CLASSROOM_DATA_DIR'], token)
+        with _app_lock:
+            if _app is None:
+                root = Path(os.environ.get('CLASSROOM_ROOT', Path(__file__).resolve().parents[1]))
+                token = Path(os.environ['CLASSROOM_UPLOAD_TOKEN_FILE']).read_text().strip()
+                _app = MobileAPI(root, os.environ['CLASSROOM_DATA_DIR'], token)
     return _app(environ, start_response)

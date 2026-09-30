@@ -75,7 +75,7 @@ function refreshProgress(status){
 }
 $('refresh').addEventListener('click',async()=>{
  if(refreshing)return;
- if(data?.sync_mode==='mobile'){ $('form-error').textContent='请在手机 Firefox 的「燕园课表同步」扩展中点击同步。';return;}
+ if(data?.sync_mode==='mobile'){ $('form-error').textContent='请在手机 Firefox 打开北大门户，点击“同步课表”。';return;}
  const b=$('refresh');clearTimeout(refreshReset);refreshing=true;b.disabled=true;b.textContent='连接中…';b.setAttribute('aria-busy','true');
  $('form-error').textContent='';
  let succeeded=false;

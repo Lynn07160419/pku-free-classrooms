@@ -1,0 +1,40 @@
+// Shared by the Chrome collector and the Android userscript.
+const PKUCollector = (()=>{
+const today = () => new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+function beijingTimestamp() { return new Date(Date.now()+8*3600000).toISOString().replace('Z','+08:00'); }
+function failure(kind,message) { return Object.assign(new Error(message),{kind}); }
+async function get(path,json=false) {
+  let response;
+  try {response=await fetch('https://portal.pku.edu.cn/publicQuery/'+path,{credentials:'include',cache:'no-store',signal:AbortSignal.timeout(15000)});}
+  catch {throw failure('network','网络连接失败');}
+  if(response.status===401||response.status===403||new URL(response.url).origin!==location.origin||response.url.includes('/login'))throw failure('access','门户需要登录或拒绝访问');
+  if(!response.ok)throw failure('network','门户暂不可用');
+  const text=await response.text();
+  if(!json)return text;
+  let value;try{value=JSON.parse(text);}catch{throw failure('access','门户未返回课表，请检查登录状态');}
+  if(value.success!==true||!Array.isArray(value.rows))throw failure('format','课表结构无效');
+  return value;
+}
+async function collect(onProgress=async()=>{}) {
+  const day=today(),fetched_at=beijingTimestamp();
+  const template=await get('app/view/freeClassroom/freeClassroom.html?_v=20240918');
+  const buildings=[...new Set([...template.matchAll(/changeBuilding\(\$event,'([^']+)'/g)].map(m=>m[1]))];
+  const periods=[...template.matchAll(/第[^<]*?节(\d{2}:\d{2})—(\d{2}:\d{2})/g)].map((m,i)=>({period:i+1,start:m[1],end:m[2]}));
+  if(buildings.length!==10||periods.length!==12)throw failure('format','楼宇或节次格式改变');
+  const snapshot={fetched_at,timezone:'Asia/Shanghai',periods,queries:[],errors:[]};
+  for(const [offset,label] of ['今天','明天','后天'].entries()) {
+    const date=new Date(Date.parse(day+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10);
+    for(const building of buildings) {
+      if(today()!==day)throw failure('network','采集中跨天，稍后重新获取');
+      const value=await get('classroomQuery/retrClassRoomFree.do?'+new URLSearchParams({buildingName:building,time:label}),true);
+      if(value.results!==value.rows.length||!value.rows.length||new Set(value.rows.map(r=>r.room)).size!==value.rows.length||value.rows.some(r=>!r.room||Array.from({length:12},(_,i)=>r['c'+(i+1)]).some(v=>v!==''&&v!=='占用')))throw failure('format','教室数据不完整');
+      snapshot.queries.push({date,day:label,building,rows:value.rows.map(row=>Object.fromEntries(['room','cap',...Array.from({length:12},(_,i)=>'c'+(i+1))].map(k=>[k,row[k]])))});
+      await onProgress(snapshot.queries.length);
+      if(snapshot.queries.length<30)await new Promise(resolve=>setTimeout(resolve,1000));
+    }
+  }
+  if(today()!==day)throw failure('network','采集中跨天，稍后重新获取');
+  return snapshot;
+}
+return {collect};
+})();

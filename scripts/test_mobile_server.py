@@ -38,7 +38,8 @@ class MobileAPITests(unittest.TestCase):
         original=latest_complete(Path(self.temp.name))
         partial=copy.deepcopy(self.snapshot);partial['queries'].pop()
         self.assertEqual(self.request('/api/mobile/upload',partial)[0],400)
-        self.assertEqual(self.request('/api/mobile/upload',self.snapshot)[0],409)
+        code,reply=self.request('/api/mobile/upload',self.snapshot)
+        self.assertEqual(code,409);self.assertTrue(reply['already_newer'])
         self.assertEqual(latest_complete(Path(self.temp.name)),original)
     def test_only_whitelisted_data_is_saved(self):
         self.snapshot['cookies']='never-store'
