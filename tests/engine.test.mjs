@@ -13,6 +13,15 @@ test('consecutive courses bridge short breaks without swallowing lunch',()=>{con
 test('strict mode excludes breaks and missing fields',()=>{const r={...row};delete r.c1;assert(!freeWindows(r,periods,access,false).some(([a,b])=>a<=480&&b>480));assert(!freeWindows(row,periods,access,false).some(([a,b])=>a<=535&&b>535));assert(!freeWindows(r,periods,access,true).some(([a,b])=>a<=480&&b>480));});
 test('date override expires and closure never generates free time',()=>{const c=structuredClone(config);c.overrides=[{buildings:['一教'],start_date:'2026-06-08',end_date:'2026-06-28',hours:null,source:{}}];assert.deepEqual(freeWindows(row,periods,opening(c,'一教','2026-06-28'),true),[]);assert.equal(opening(c,'一教','2026-09-28').hours.close,'22:30');});
 test('single classroom covers range, no transfer suggestion',()=>{assert.deepEqual(planTransfers([fake('101',[[0,100]])],10,100,5),[]);});
+test('full-range rooms do not hide transfer alternatives in the same or another building',()=>{
+ const partial=[fake('101',[[0,50]],'一教','1'),fake('102',[[50,100]],'一教','1')];
+ for(const building of ['一教','二教']){
+  const full=fake('full',[[0,100]],building,'1');
+  const plans=planTransfers([...partial,full],0,100,5);
+  assert.equal(plans.length,1);assert.equal(plans[0].changes,1);assert.equal(plans[0].sameFloor,true);
+  assert(plans[0].sessions.every(s=>s.room.id!=='full'));verifyPlan(plans[0],0,100,5);
+ }
+});
 test('same building transfer includes walking time',()=>{const result=planTransfers([fake('101',[[0,50]]),fake('201',[[50,100]])],0,100,5);assert.equal(result.length,1);assert.equal(result[0].changes,1);verifyPlan(result[0],0,100,5);});
 test('gap beyond walking buffer cannot be disguised as coverage',()=>{assert.deepEqual(planTransfers([fake('101',[[0,40]]),fake('201',[[46,100]])],0,100,5),[]);assert.equal(planTransfers([fake('101',[[0,40]]),fake('201',[[45,100]])],0,100,5).length,1);});
 test('never join different buildings; unknown floors not claimed',()=>{assert.deepEqual(planTransfers([fake('101',[[0,50]],'一教'),fake('201',[[50,100]],'二教')],0,100,5),[]);const p=planTransfers([fake('101',[[0,50]]),fake('201',[[50,100]])],0,100,5)[0];assert.equal(p.sameFloor,false);});

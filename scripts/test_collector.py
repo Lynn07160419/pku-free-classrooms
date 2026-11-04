@@ -54,6 +54,29 @@ class CollectorTests(unittest.TestCase):
             self.assertEqual(latest_complete(self.root/'data'),original)
             self.at+=delay
 
+    def test_missing_upstream_day_retries_without_replacing_saved_data(self):
+        self.succeed()
+        original = latest_complete(self.root/'data')
+        self.at += INTERVAL
+        job = self.c.claim()['job']
+        result = self.c.finish(job['id'], error={'kind': 'pending'})
+        self.assertEqual(result['status'], 'retry')
+        self.assertIn('暂未提供', result['message'])
+        self.assertEqual(latest_complete(self.root/'data'), original)
+        self.assertIsNone(self.c.claim()['job'])
+        self.at += 300
+        self.assertIsNotNone(self.c.claim()['job'])
+
+    def test_complete_days_are_saved_and_missing_day_is_retried_soon(self):
+        self.snapshot['schema_version'] = 2
+        self.snapshot['queries'] = self.snapshot['queries'][:20]
+        status = self.succeed()
+        self.assertEqual(status['status'], 'ready')
+        self.assertEqual(len(status['available_dates']), 2)
+        self.assertEqual(len(status['missing_dates']), 1)
+        self.assertEqual(status['next_attempt'], self.at+300)
+        self.assertEqual(len(latest_complete(self.root/'data')['queries']), 20)
+
     def test_expired_job_restart_and_no_double_claim(self):
         job=self.c.claim()['job']
         self.assertIsNone(self.c.claim()['job'])

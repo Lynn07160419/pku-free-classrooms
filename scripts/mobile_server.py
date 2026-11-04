@@ -11,7 +11,7 @@ import threading
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
-from snapshot_store import complete, latest_complete, save_snapshot
+from snapshot_store import complete, coverage, latest_complete, save_snapshot
 
 TZ = ZoneInfo('Asia/Shanghai')
 MAX_BODY = 2 * 1024 * 1024
@@ -19,6 +19,7 @@ MAX_BODY = 2 * 1024 * 1024
 
 def clean_snapshot(snapshot):
     return {
+        'schema_version': snapshot.get('schema_version', 1),
         'fetched_at': snapshot['fetched_at'], 'timezone': 'Asia/Shanghai',
         'source': 'https://portal.pku.edu.cn/publicQuery/#/freeClassroom',
         'transport': 'browser-upload', 'errors': [],
@@ -48,6 +49,8 @@ class MobileAPI:
             except ValueError:
                 snapshot = {}
         return {'status': 'ready' if snapshot else 'waiting', 'mode': 'mobile',
+                'schema_versions': [1, 2],
+                **(coverage(snapshot) if snapshot else {}),
                 'fetched_at': snapshot.get('fetched_at'), 'message': ''}
 
     def __call__(self, environ, start_response):
@@ -69,7 +72,7 @@ class MobileAPI:
                 start_response('204 No Content', headers)
                 return [b'']
             if method != 'POST':
-                return reply(405, {'error':'请使用采集扩展上传课表'})
+                return reply(405, {'error':'请使用 Via 同步脚本或 Chrome 采集扩展上传课表'})
             supplied = environ.get('HTTP_AUTHORIZATION', '').encode()
             if not hmac.compare_digest(supplied, ('Bearer ' + self.token).encode()):
                 return reply(401, {'error':'同步密钥无效，请检查扩展设置'})
@@ -79,7 +82,7 @@ class MobileAPI:
                     return reply(413, {'error':'课表数据大小无效'})
                 snapshot = json.loads(environ['wsgi.input'].read(length))
                 if not complete(snapshot):
-                    return reply(400, {'error':'课表不完整，已保留原数据'})
+                    return reply(400, {'error':'所含日期未覆盖全部教学楼，或课表格式无效；已保留原数据'})
                 now = self.now()
                 fetched = datetime.fromisoformat(snapshot['fetched_at'])
                 if (fetched.tzinfo is None or snapshot.get('timezone') != 'Asia/Shanghai'
@@ -97,18 +100,18 @@ class MobileAPI:
                     folder = self.data_dir / now.strftime('%Y-%m-%d_%H%M%S_%f')
                     folder.mkdir()
                     save_snapshot(folder, clean)
-                return reply(200, {'ok':True, 'fetched_at':clean['fetched_at']})
+                return reply(200, {'ok':True, 'fetched_at':clean['fetched_at'], **coverage(clean)})
             except (ValueError, TypeError, KeyError, OverflowError):
                 return reply(400, {'error':'课表格式无效，已保留原数据'})
         if method != 'GET':
-            return reply(405, {'error':'请在手机 Firefox 的采集扩展中同步课表'})
+            return reply(405, {'error':'请使用手机 Via 同步脚本，或已开启服务器上传的 Chrome 采集扩展同步课表'})
         if path == '/api/collector/status':
             return reply(200, self.status())
         if path == '/api/data':
             try:
                 snapshot = latest_complete(self.data_dir)
             except ValueError:
-                return reply(503, {'error':'尚未上传课表，请先使用手机采集扩展同步'})
+                return reply(503, {'error':'尚未上传课表，请先使用 Via 同步脚本或 Chrome 采集扩展同步'})
             return reply(200, {'snapshot':snapshot, 'config':json.loads((self.root/'config/opening_hours.json').read_text()),
                                'research':json.loads((self.root/'config/research.json').read_text()),
                                'collector':self.status(snapshot), 'sync_mode':'mobile'})

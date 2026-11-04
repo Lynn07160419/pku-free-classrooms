@@ -2,19 +2,20 @@ const {test}=require('node:test');const assert=require('node:assert/strict');con
 const uploadSource=fs.readFileSync('extension/remote-upload.mjs','utf8').replaceAll('export ','');
 const source=uploadSource+'\n'+fs.readFileSync('extension/background.mjs','utf8').replace("import {config} from './local-config.mjs';","const config={token:'test-only'};").replace("import {uploadSnapshot} from './remote-upload.mjs';",'');
 const drain=async()=>{for(let i=0;i<12;i++)await new Promise(setImmediate);};
-function create(){
- const state={alarm:null,stored:{},requests:[],removed:[],created:[],due:true,result:{snapshot:{queries:['test']}}};let alarmListener,messageListener,wake;
+function create(overrides={}){
+ const state={alarm:null,stored:{},requests:[],removed:[],created:[],due:true,result:{snapshot:{queries:['test']}},...overrides};let alarmListener,messageListener,wake;
  const runtime={onStartup:{addListener:()=>{}},onInstalled:{addListener:()=>{}},onMessage:{addListener:fn=>messageListener=fn},id:'test-extension'};
  const chrome={runtime,alarms:{get:async()=>state.alarm,create:async(name,options)=>{state.alarm={name,...options};},onAlarm:{addListener:fn=>alarmListener=fn}},action:{setBadgeText:async()=>{},setBadgeBackgroundColor:async()=>{}},storage:{local:{get:async()=>state.stored,set:async obj=>Object.assign(state.stored,obj),remove:async keys=>{for(const key of (Array.isArray(keys)?keys:[keys]))delete state.stored[key];}}},tabs:{create:async options=>{state.created.push(options);return {id:state.created.length};},sendMessage:async()=>{if(state.wait)await state.wait;return state.result;},remove:async id=>state.removed.push(id),get:async()=>({url:'https://portal.pku.edu.cn/publicQuery/'})}};
  const fetch=async(url,opts)=>{
   state.requests.push({url,opts});const body=JSON.parse(opts.body||'{}');if(state.offline)throw Error('offline');let result;
-  if(url.startsWith('https://39.96.206.228')){if(state.remoteFail)throw Error('offline');return {ok:true,status:200,json:async()=>({ok:true})};}
+  if(url.startsWith('https://39.96.206.228')){assert(state.stored.remotePending,'persist upload before sending');if(state.pauseUpload)await new Promise(()=>{});if(state.remoteFail)throw Error('offline');return {ok:true,status:200,json:async()=>({ok:true})};}
+  if(url.endsWith('/api/data'))return {ok:true,json:async()=>({snapshot:state.localSnapshot})};
   if(url.endsWith('/claim')){
    assert.equal(body.wait,true);
    if(!state.due)await new Promise(resolve=>wake=resolve);
    if(state.offline)throw Error('offline');
    result={job:state.due?{id:'job-'+state.created.length}:null,collector:{status:'ready'}};state.due=false;
-  }else if(url.endsWith('/result'))result={status:body.error?'retry':'ready',message:'同步成功'};
+  }else if(url.endsWith('/result')){if(body.snapshot)state.localSnapshot=body.snapshot;result={status:body.error?'retry':'ready',message:'同步成功'};}
   else if(url.endsWith('/progress'))result={status:'collecting',completed:body.completed,total:30};
   else {state.due=true;wake?.();result={queued:true};}
   return {ok:true,json:async()=>result};
@@ -55,4 +56,29 @@ test('successful collection uploads automatically; remote failure preserves loca
  assert.equal(c.state.requests.filter(r=>r.url.startsWith('https://')).length,2);
  assert(!c.state.stored.remoteError);assert(!c.state.stored.remotePending);assert(c.state.stored.remoteSuccess);
  assert.equal(c.state.created.length,1);
+});
+
+const remote={enabled:true,url:'https://39.96.206.228',token:'test-'+'a'.repeat(40)};
+const freshSnapshot=()=>({...JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_100728/snapshot.json')),fetched_at:new Date().toISOString()});
+test('startup uploads a recent local snapshot without collecting again; subsequent polls deduplicate',async()=>{
+ const snapshot=freshSnapshot();const c=create({due:false,stored:{remote},localSnapshot:snapshot});await drain();
+ assert.equal(c.state.requests.filter(r=>r.url.startsWith('https://')).length,1);
+ assert.equal(c.state.created.length,0);assert.equal(c.state.stored.remoteUploadedSnapshot,snapshot.fetched_at);
+ assert.equal(c.state.stored.backgroundVersion,'1.3.0');assert(c.state.stored.remoteAttempt);
+ c.wake();await drain();assert.equal(c.state.requests.filter(r=>r.url.startsWith('https://')).length,1);
+});
+test('worker restart resumes an upload persisted before a stalled network request',async()=>{
+ const c=create({due:false,stored:{remote},localSnapshot:freshSnapshot(),pauseUpload:true});await drain();
+ assert(c.state.stored.remotePending);assert(!c.state.stored.remoteSuccess);
+ const resumed=create({due:false,stored:structuredClone(c.state.stored)});await drain();
+ assert.equal(resumed.state.requests.filter(r=>r.url.startsWith('https://')).length,1);
+ assert(resumed.state.stored.remoteSuccess);assert(!resumed.state.stored.remotePending);
+});
+test('enabling upload later catches up; stale or already uploaded snapshots are never resent',async()=>{
+ const snapshot=freshSnapshot();const c=create({due:false,localSnapshot:snapshot});await drain();
+ assert.equal(c.state.requests.filter(r=>r.url.startsWith('https://')).length,0);
+ c.state.stored.remote=remote;c.wake();await drain();assert(c.state.stored.remoteSuccess);
+ const stale={...snapshot,fetched_at:new Date(Date.now()-11*60000).toISOString()};
+ const old=create({due:false,stored:{remote},localSnapshot:stale});await drain();
+ assert.equal(old.state.requests.filter(r=>r.url.startsWith('https://')).length,0);
 });

@@ -1,0 +1,16 @@
+[Unit]
+Description=Temporary noVNC access through an SSH tunnel
+Requires=pku-browser-vnc.service
+After=pku-browser-vnc.service
+BindsTo=pku-browser-vnc.service
+
+[Service]
+User=pku-collector
+Group=pku-collector
+ExecStart=/usr/bin/websockify --web=/usr/share/novnc 127.0.0.1:6087 127.0.0.1:5907
+RuntimeMaxSec=1800
+MemoryMax=96M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077

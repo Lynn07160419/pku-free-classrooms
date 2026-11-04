@@ -1,0 +1,309 @@
+"""Dedicated server browser. No passwords, cookie exports, or public control API."""
+import argparse
+import asyncio
+import contextlib
+import fcntl
+import json
+import os
+import signal
+import socket
+import sys
+from datetime import datetime, timedelta
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.parse import urlsplit
+from urllib.request import Request, build_opener, HTTPRedirectHandler
+from zoneinfo import ZoneInfo
+
+from snapshot_store import complete, coverage
+
+TZ = ZoneInfo('Asia/Shanghai')
+PORTAL = 'https://portal.pku.edu.cn/publicQuery/#/freeClassroom'
+UPLOAD = 'http://127.0.0.1:8792/api/mobile/upload'
+MESSAGES = {
+    'idle': '试运行已准备好，尚未启用每日采集',
+    'collecting': '正在采集课表', 'ready': '采集及上传成功',
+    'partial': '已上传完整日期，其余日期等待补试',
+    'access': '需要在服务器浏览器中重新登录或处理验证',
+    'format': '门户数据格式异常，已暂停；请检查采集程序',
+    'network': '网络或浏览器暂时异常', 'pending': '暂无完整日期的课表',
+    'upload': '上传失败，原课表未被替换',
+    'login': '人工登录模式，定时采集暂停',
+}
+
+
+def now():
+    return datetime.now(TZ)
+
+
+def midnight_after(at):
+    return (at + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def due_at(state, at):
+    """Daily midnight, three bounded retries, one catch-up after missed midnight."""
+    if not state.get('enabled') or state.get('status') in ('access', 'format', 'login'):
+        return None
+    if state.get('cycle_date') != at.date().isoformat():
+        return at.replace(hour=0, minute=0, second=0, microsecond=0)
+    attempts = state.get('attempts', 0)
+    if state.get('full_day') or attempts >= 4:
+        return midnight_after(at)
+    if not attempts:
+        return at
+    start = datetime.fromisoformat(state['cycle_started'])
+    return start + timedelta(minutes=(5, 15, 30)[attempts-1])
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def upload(snapshot, token_path):
+    """Use the existing API's lock, sanitization and newer-snapshot protection."""
+    key = token_path.read_text().strip()
+    req = Request(UPLOAD, data=json.dumps(snapshot).encode(), method='POST',
+                  headers={'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json'})
+    try:
+        with build_opener(NoRedirect()).open(req, timeout=20) as response:
+            result = json.load(response)
+            if result.get('ok') is not True:
+                raise ValueError('upload')
+    except HTTPError as error:
+        if error.code != 409:
+            raise ValueError('upload') from None
+        result = json.load(error)
+        if result.get('already_newer') is not True:
+            raise ValueError('upload')
+        result['skipped'] = True
+    return result
+
+
+class Worker:
+    def __init__(self, state_dir, socket_path, core_path, token_path):
+        self.directory = state_dir
+        self.socket_path = socket_path
+        self.core = core_path.read_text()
+        self.token_path = token_path
+        self.path = state_dir / 'state.json'
+        self.state = {'enabled': False, 'status': 'idle', 'attempts': 0}
+        if self.path.exists():
+            # Corrupted state must not silently turn into a new collection schedule.
+            self.state.update(json.loads(self.path.read_text()))
+        self.task = None
+        self.page = None
+        self.context = None
+        self.lock = asyncio.Lock()
+        self.stop = asyncio.Event()
+
+    def save(self):
+        self.state['updated_at'] = now().isoformat()
+        pending = self.path.with_suffix('.pending')
+        pending.write_text(json.dumps(self.state, ensure_ascii=False, indent=2))
+        pending.chmod(0o600)
+        pending.replace(self.path)
+
+    def status(self):
+        state = dict(self.state)
+        state['message'] = MESSAGES.get(state['status'], '查看服务状态')
+        due = due_at(state, now())
+        state['next_attempt'] = due.isoformat() if due else None
+        state['running'] = bool(self.task and not self.task.done())
+        return state
+
+    def start_collection(self):
+        if self.task and not self.task.done():
+            return
+        at = now()
+        if self.state.get('cycle_date') != at.date().isoformat():
+            self.state.update(cycle_date=at.date().isoformat(), attempts=0,
+                              cycle_started=at.isoformat(), full_day=False)
+        # Manual retries after a successful day do not change the daily schedule.
+        self.state.update(status='collecting', completed=0, total=30,
+                          attempts=self.state.get('attempts', 0)+1,
+                          last_attempt=at.isoformat())
+        self.save()
+        self.task = asyncio.create_task(self.collect())
+
+    async def progress(self, value):
+        if type(value) is int and 0 <= value <= 30:
+            self.state['completed'] = value
+            self.save()
+
+    async def collect(self):
+        kind = 'network'
+        try:
+            # Reuse the same page and profile instead of repeatedly discarding sessions.
+            response = await self.page.goto(PORTAL, wait_until='domcontentloaded', timeout=45000)
+            url = urlsplit(self.page.url)
+            if (response and response.status in (401, 403)) or url.hostname != 'portal.pku.edu.cn' or not url.path.startswith('/publicQuery/'):
+                kind = 'access'
+                return
+            expression = 'async () => {' + self.core + '''
+              try { return {snapshot: await PKUCollector.collect(n => window.pkuProgress(n))}; }
+              catch(e) { return {kind: e.kind || 'network'}; }
+            }'''
+            result = await asyncio.wait_for(self.page.evaluate(expression), timeout=240)
+            if 'snapshot' not in result:
+                kind = result.get('kind', 'network')
+                if kind not in ('access', 'format', 'network', 'pending'):
+                    kind = 'network'
+                return
+            snapshot = result['snapshot']
+            if not complete(snapshot):
+                kind = 'format'
+                return
+            # Freshness and current Beijing date are checked again by the upload API.
+            kind = 'upload'
+            uploaded = await asyncio.to_thread(upload, snapshot, self.token_path)
+            days = coverage(snapshot)
+            kind = 'partial' if days['missing_dates'] else 'ready'
+            self.state.update(last_success=now().isoformat(), fetched_at=snapshot['fetched_at'],
+                              full_day=not days['missing_dates'], upload_skipped=bool(uploaded.get('skipped')),
+                              **days)
+            # Only an actual accepted upload proves the end-to-end deployment gate.
+            if not uploaded.get('skipped'):
+                self.state['verified_upload_date'] = now().date().isoformat()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            # Never persist raw browser exceptions: they can contain authentication URLs.
+            pass
+        finally:
+            self.state['status'] = kind
+            self.save()
+            print(MESSAGES[kind], flush=True)
+
+    async def command(self, action):
+        async with self.lock:
+            running = self.task and not self.task.done()
+            if action == 'status':
+                return self.status()
+            if action == 'login':
+                if running:
+                    return {'error': '正在采集，请等待本次结束后再打开登录画面'}
+                self.state['status'] = 'login'
+                self.save()
+                # Stop any timed-out page script before handing control to the user.
+                try:
+                    await self.page.goto(PORTAL, wait_until='domcontentloaded', timeout=45000)
+                except Exception:
+                    return {**self.status(), 'notice': '门户页面打开失败；已保持人工模式，可通过远程画面查看'}
+            elif action in ('run', 'finish-login'):
+                if running:
+                    return {'error': '已有采集任务，无需重复运行'}
+                if action == 'run' and self.state['status'] == 'login':
+                    return {'error': '请先使用 finish-login 结束人工登录'}
+                self.start_collection()
+            elif action == 'enable':
+                if self.state.get('verified_upload_date') != now().date().isoformat():
+                    return {'error': '请先完成今天的一次真实采集及上传，再启用每日定时任务'}
+                if running or self.state['status'] in ('login', 'access', 'format'):
+                    return {'error': '请先完成登录及采集检查'}
+                self.state['enabled'] = True
+                self.save()
+            elif action == 'disable':
+                self.state['enabled'] = False
+                self.save()
+            else:
+                return {'error': '未知命令'}
+            return self.status()
+
+    async def client(self, reader, writer):
+        try:
+            raw = await asyncio.wait_for(reader.readline(), timeout=5)
+            action = json.loads(raw)['action']
+            result = await self.command(action)
+            writer.write((json.dumps(result, ensure_ascii=False)+'\n').encode())
+            await writer.drain()
+        except Exception:
+            writer.write(b'{"error":"control request failed"}\n')
+            with contextlib.suppress(Exception):
+                await writer.drain()
+        finally:
+            writer.close()
+            await writer.wait_closed()
+
+    async def serve(self):
+        from playwright.async_api import async_playwright
+        async with async_playwright() as playwright:
+            self.context = await playwright.chromium.launch_persistent_context(
+                str(self.directory/'profile'), headless=False, chromium_sandbox=True,
+                locale='zh-CN', timezone_id='Asia/Shanghai',
+                viewport={'width': 1280, 'height': 900},
+                args=['--disable-dev-shm-usage', '--start-maximized'])
+            self.page = self.context.pages[0] if self.context.pages else await self.context.new_page()
+            await self.page.expose_function('pkuProgress', self.progress)
+            self.socket_path.unlink(missing_ok=True)
+            server = await asyncio.start_unix_server(self.client, path=str(self.socket_path), limit=4096)
+            self.socket_path.chmod(0o600)
+            # Preserve blocked/login state across restarts; otherwise recheck due work.
+            if self.state['status'] == 'collecting':
+                self.state['status'] = 'network'
+            self.save()
+            self.context.on('close', lambda *_: self.stop.set())
+            try:
+                async with server:
+                    while not self.stop.is_set():
+                        async with self.lock:
+                            at = now()
+                            due = due_at(self.state, at)
+                            if due and at >= due and not (self.task and not self.task.done()):
+                                self.start_collection()
+                        try:
+                            await asyncio.wait_for(self.stop.wait(), timeout=5)
+                        except asyncio.TimeoutError:
+                            pass
+            finally:
+                if self.task and not self.task.done():
+                    self.task.cancel()
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await self.task
+                await self.context.close()
+                self.socket_path.unlink(missing_ok=True)
+
+
+def control(path, action):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+        client.settimeout(55)
+        client.connect(str(path))
+        client.sendall((json.dumps({'action': action})+'\n').encode())
+        with client.makefile('r') as stream:
+            result = json.loads(stream.readline())
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 1 if 'error' in result else 0
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('action', choices=['serve', 'status', 'run', 'login', 'finish-login', 'enable', 'disable'])
+    parser.add_argument('--state-dir', type=Path, default=Path('/var/lib/pku-classrooms-collector'))
+    parser.add_argument('--socket', type=Path, default=Path('/run/pku-classrooms-collector/control.sock'))
+    parser.add_argument('--core', type=Path, default=Path(__file__).with_name('collector-core.js'))
+    args = parser.parse_args()
+    if args.action != 'serve':
+        return control(args.socket, args.action)
+    os.umask(0o077)
+    args.state_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with (args.state_dir/'worker.lock').open('w') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        token = Path(os.environ['CREDENTIALS_DIRECTORY'])/'upload-token'
+        worker = Worker(args.state_dir, args.socket, args.core, token)
+
+        async def start():
+            loop = asyncio.get_running_loop()
+            for sig in (signal.SIGINT, signal.SIGTERM):
+                loop.add_signal_handler(sig, worker.stop.set)
+            await worker.serve()
+        asyncio.run(start())
+    return 0
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except Exception as error:
+        # No Playwright stack traces or authenticated URLs in logs.
+        print('采集服务未完成操作（'+type(error).__name__+'）。请检查服务、浏览器依赖及状态文件。', file=sys.stderr)
+        sys.exit(1)

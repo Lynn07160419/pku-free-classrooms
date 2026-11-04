@@ -1,0 +1,37 @@
+[Unit]
+Description=Daily PKU classroom collector with persistent browser session
+Requires=pku-browser-display.service
+After=pku-browser-display.service network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=3
+
+[Service]
+User=pku-collector
+Group=pku-collector
+WorkingDirectory=/opt/pku-classrooms-collector
+Environment=DISPLAY=:92
+Environment=XAUTHORITY=/var/lib/pku-classrooms-collector/Xauthority
+Environment=HOME=/var/lib/pku-classrooms-collector
+Environment=PLAYWRIGHT_BROWSERS_PATH=/opt/pku-classrooms-collector/browsers
+Environment=PYTHONUNBUFFERED=1
+LoadCredential=upload-token:/etc/pku-classrooms/upload-token
+RuntimeDirectory=pku-classrooms-collector
+RuntimeDirectoryMode=0700
+ExecStart=/opt/pku-classrooms-collector/venv/bin/python /opt/pku-classrooms-collector/server_collector.py serve
+Restart=always
+RestartSec=15
+TimeoutStopSec=30
+KillMode=control-group
+MemoryHigh=512M
+MemoryMax=640M
+CPUWeight=20
+Nice=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/pku-classrooms-collector /tmp
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

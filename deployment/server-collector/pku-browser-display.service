@@ -1,0 +1,18 @@
+[Unit]
+Description=Private virtual display for PKU collector
+
+[Service]
+User=pku-collector
+Group=pku-collector
+ExecStart=/usr/bin/Xvfb :92 -screen 0 1280x900x24 -nolisten tcp -auth /var/lib/pku-classrooms-collector/Xauthority
+Restart=on-failure
+RestartSec=5
+MemoryMax=96M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/pku-classrooms-collector /tmp
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

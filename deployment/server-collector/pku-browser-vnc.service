@@ -1,0 +1,15 @@
+[Unit]
+Description=Temporary PKU browser remote view (SSH tunnel only)
+Requires=pku-browser-display.service pku-browser-collector.service
+After=pku-browser-display.service pku-browser-collector.service
+
+[Service]
+User=pku-collector
+Group=pku-collector
+ExecStart=/usr/bin/x11vnc -display :92 -auth /var/lib/pku-classrooms-collector/Xauthority -localhost -rfbport 5907 -rfbauth /var/lib/pku-classrooms-collector/vnc-auth -forever -shared -xkb -noxdamage -nosel
+RuntimeMaxSec=1800
+MemoryMax=96M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077

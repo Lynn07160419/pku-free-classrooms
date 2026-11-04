@@ -1,0 +1,49 @@
+#!/bin/bash
+# Root-only administration. Never prints portal cookies or upload credentials.
+set -euo pipefail
+if [[ $(id -u) != 0 ]]; then echo '请在服务器终端用 sudo 运行。'; exit 1; fi
+collector_root=/opt/pku-classrooms-collector
+ctl() { "$collector_root/venv/bin/python" "$collector_root/server_collector.py" "$@"; }
+case "${1:-status}" in
+  status) ctl status ;;
+  run|finish-login)
+    if [[ $1 == finish-login ]]; then
+      systemctl stop pku-browser-view.service pku-browser-vnc.service
+    fi
+    ctl "$1"
+    for ((i=0;i<72;i++)); do
+      sleep 5
+      result=$(ctl status)
+      if [[ $(python3 -c 'import json,sys; print(int(json.load(sys.stdin)["running"]))' <<< "$result") == 0 ]]; then
+        printf '%s\n' "$result"
+        exit "$(python3 -c 'import json,sys; print(0 if json.load(sys.stdin)["status"] in ("ready","partial") else 1)' <<< "$result")"
+      fi
+    done
+    echo '仍在运行，请用 sudo pku-browser status 查看；不要重复启动。'
+    exit 1
+    ;;
+  login)
+    ctl login
+    systemctl start pku-browser-vnc.service pku-browser-view.service
+    echo '在 Mac 的另一个终端运行以下命令，并保持该终端打开：'
+    echo 'ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:6087:127.0.0.1:6087 root@39.96.206.228'
+    echo '然后在 Mac 浏览器打开 http://127.0.0.1:6087/vnc.html'
+    echo '点击 Connect，输入下面的远程画面密码（不需要发给任何人）：'
+    cat /var/lib/pku-classrooms-collector/vnc-password
+    echo
+    echo '在画面中的北大门户亲自登录。完成后回服务器终端运行：sudo pku-browser finish-login'
+    echo '远程画面入口在 30 分钟后自动关闭；浏览器及登录状态会保留。'
+    ;;
+  enable-daily)
+    ctl enable
+    systemctl enable pku-browser-collector.service
+    echo '已启用北京时间每日零点采集及开机恢复。'
+    ;;
+  disable-daily) ctl disable ;;
+  stop)
+    systemctl disable --now pku-browser-collector.service
+    systemctl stop pku-browser-view.service pku-browser-vnc.service pku-browser-display.service
+    echo '服务器采集已停用，保留登录状态与课表；原手机和 Chrome 同步不受影响。'
+    ;;
+  *) echo '用法：pku-browser status|run|login|finish-login|enable-daily|disable-daily|stop'; exit 2 ;;
+esac

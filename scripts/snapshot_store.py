@@ -1,6 +1,15 @@
-"""Only complete three-day downloads may become the active classroom snapshot."""
+"""Publish complete calendar days; never interpret a missing building as free."""
 import json
 from datetime import date, timedelta
+
+BUILDINGS = {'一教', '二教', '三教', '四教', '理教', '文史', '哲学', '地学', '国关', '政管'}
+
+
+def coverage(snapshot):
+    first = date.fromisoformat(snapshot['fetched_at'][:10])
+    expected = {(first + timedelta(days=i)).isoformat() for i in range(3)}
+    available = {q['date'] for q in snapshot['queries']}
+    return {'available_dates': sorted(available), 'missing_dates': sorted(expected - available)}
 
 
 def complete(snapshot):
@@ -24,10 +33,16 @@ def complete(snapshot):
         first = date.fromisoformat(snapshot['fetched_at'][:10])
         dates = {(first + timedelta(days=i)).isoformat() for i in range(3)}
         queries = snapshot['queries']
+        schema = snapshot.get('schema_version', 1)
+        if type(schema) is not int or schema not in (1, 2):
+            return False
+        included = {q['date'] for q in queries}
+        if not included or not included <= dates or (schema == 1 and included != dates):
+            return False
         buildings = {q['building'] for q in queries}
-        expected = {(day, building) for day in dates for building in buildings}
+        expected = {(day, building) for day in included for building in BUILDINGS}
         actual = {(q['date'], q['building']) for q in queries}
-        return (buildings == {'一教', '二教', '三教', '四教', '理教', '文史', '哲学', '地学', '国关', '政管'} and len(queries) == 30 and actual == expected
+        return (buildings == BUILDINGS and len(queries) == 10 * len(included) and actual == expected
                 and all(0 < len(q['rows']) <= 500 and len({r['room'] for r in q['rows']}) == len(q['rows']) and all(
                     isinstance(row['room'], str) and 0 < len(row['room']) <= 32
                     and str(row['cap']).isdigit()

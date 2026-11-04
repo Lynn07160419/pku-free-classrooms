@@ -1,13 +1,56 @@
 # Ubuntu 22.04 / 阿里云 ECS 部署
 
-目标服务器：`39.96.206.228`。此目录提供部署文件，尚未在该服务器安装或验证；端口与现有 nginx 配置需要由部署者确认。
+已部署[服务器浏览器采集](server-collector/README.md)：2026-11-04 在 ECS 完成真实采集、上传及公网电脑/手机布局验收，已启用北京时间每日零点任务及开机恢复。本次完整浏览器会话无需人工登录；原手机与 Chrome 同步继续可用。首次自然零点执行及长期会话有效期仍需后续观察。
+
+目标服务器：`39.96.206.228`。2026-09-30 已由用户在服务器运行安装脚本并放行安全组 TCP 443；网站现已部署至 https://39.96.206.228/ 。手机访问、公网证书校验、课表接口及原有 80/8080/8081 网站检查通过。用户提供的终端结果确认模拟续期成功、定时任务启用。详细证据见 [部署验收记录](verification-2026-09-30.md)。
+
+## 本次服务器的自动安装入口
+
+已根据服务器终端输出确认：Ubuntu 22.04；`info-hub` 在 80 端口代理 3000；`vocabulary` 在 8080 代理 3100；`group-chronicle` 在 8081 代理 8765；当时 443 和 8792 空闲。脚本会再次检查端口，并拒绝覆盖不同的现有 HTTPS 配置或应用服务。
+
+在服务器上的可信项目目录运行：
+
+```sh
+sudo bash deployment/install-https.sh
+```
+
+也可使用本地生成的部署包，不需要在服务器登录私人 GitHub。先在 **Mac 终端**传输包（SSH 密码只在终端输入）：
+
+```sh
+scp pku-classrooms-https.tar.gz root@39.96.206.228:/root/pku-classrooms-https.tar.gz
+```
+
+然后在 **服务器终端**解压到新目录并安装：
+
+```sh
+pku_release_dir=$(mktemp -d /root/pku-classrooms-release.XXXXXXXX)
+tar -xzf /root/pku-classrooms-https.tar.gz -C "$pku_release_dir"
+bash "$pku_release_dir/pku-classrooms/deployment/install-https.sh"
+```
+
+脚本会把实际 `info-hub` 文件备份到 `/var/backups/pku-https.*`，只插入 `/.well-known/acme-challenge/` 路径；检查本地及公网 IP 的验证文件；安装 `/opt/pku-classrooms` 和后端服务；首次由 Certbot 提示确认账户/条款；新增 `/etc/nginx/conf.d/pku-classrooms-https.conf`，监听 443；开启每天两次的续期检查；测试原有站点状态码及模拟续期。证书验证由 CA 从公网完成。Nginx 语法或 reload 失败时，恢复本次对应的站点配置。其他阶段失败会停止并保留已经完成的步骤、日志和备份，可修复原因后重跑；不是整个系统的事务回滚。
+
+已有课表和上传密钥保留。首次部署导入的初始课表不是最新数据。脚本不会修改其他项目文件，不会启用 UFW；若 UFW 已启用，仅添加 TCP 80/443 允许规则。**阿里云安全组仍需由控制台允许 TCP 80/443**，脚本不能代替云侧配置。
+
+最后用手机移动网络访问 `https://39.96.206.228/` 验证公网 HTTPS，并确认原有 80/8080/8081 网站能打开。脚本的“服务器内部验收通过”不等于手机或外网验证已经通过。续期故障使用 `journalctl -u pku-cert-renew.service` 查看，目前没有主动推送提醒。
+
+Nginx 模板为 `.mjs` 单独配置 `application/javascript`，防止 Ubuntu 默认 MIME 表缺少该扩展而导致页面一直加载。安装脚本检查所有前端模块的响应类型。公网验收还应运行 `NODE_PATH=<Playwright安装目录> node tests/deployed-browser.cjs`，验证桌面/手机页面实际加载、日期、楼宇与楼层筛选；仅首页和接口返回 200 不足以确认页面可用。
+
+本地配置修改单元测试：
+
+```sh
+python3 -m unittest discover -s deployment -p 'test_*.py' -v
+bash -n deployment/install-https.sh
+```
+
+以下保留手动部署步骤供排错使用。新的自动安装入口固定使用标准 HTTPS 443 端口；手动部署的 9443 仅为可选示例，不要同时安装两套相同站点。
 
 ## 当前能用什么
 
 - 网页已支持手机布局、教学楼和楼层筛选、当前/区间查询。
 - `scripts/mobile_server.py` 提供公开查询接口和带独立密钥的完整课表上传接口，已通过本地测试。
 - `extension/` 是 Mac Chrome 采集扩展：本地服务仍使用 `127.0.0.1:8791`；在扩展“服务器同步设置”中开启并配置后，每次采集成功会自动上传 ECS。
-- 安卓使用 Firefox + Tampermonkey 运行专用采集脚本。安装包已放在网页的 `/downloads/pku-classrooms.user.js`，操作见 [手机同步说明](../mobile/README.md)。代码已通过本地测试，尚待安卓真机和实际服务器首次联调。
+- 手机已通过华为 Pura 70 Pro+ / HarmonyOS 4.2 / Via 完整采集与上传验证。安装包位于 `/downloads/pku-classrooms.user.js`，操作见 [手机同步说明](../mobile/README.md)。Firefox + Tampermonkey 是备用安装路线，尚未单独做手机真机验证。
 - 仓库的 `data/0000-bootstrap/snapshot.json` 是初始课表，采集时间保存在文件内。它只覆盖当次的今天、明天、后天，不会自行变成新课表。
 
 服务器不需要北大门户密码或 Cookie。服务器只接收经过校验的课表 JSON；上传密钥单独在服务器创建，不在 Git 中。
@@ -84,7 +127,7 @@ location ^~ /.well-known/acme-challenge/ {
 sudo mkdir -p /var/www/letsencrypt
 sudo python3 -m venv /opt/pku-certbot
 sudo /opt/pku-certbot/bin/pip install 'certbot>=5.4,<6'
-sudo /opt/pku-certbot/bin/certbot certonly --webroot --webroot-path /var/www/letsencrypt --preferred-profile shortlived --ip-address 39.96.206.228
+sudo /opt/pku-certbot/bin/certbot certonly --webroot --webroot-path /var/www/letsencrypt --preferred-profile shortlived --ip-address 39.96.206.228 --cert-name 39.96.206.228
 ```
 
 按 Certbot 提示完成证书申请。将 `nginx-site.conf.template` 中的 `LISTEN_PORT` 替换成选定的端口，保存到新的 `/etc/nginx/sites-available/pku-classrooms`，再建立 `sites-enabled` 链接。已有同名配置时先检查内容。执行 `nginx -t` 成功后再 reload。
@@ -95,7 +138,7 @@ sudo /opt/pku-certbot/bin/certbot certonly --webroot --webroot-path /var/www/let
 sudo cp deployment/pku-cert-renew.service deployment/pku-cert-renew.timer /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now pku-cert-renew.timer
-sudo /opt/pku-certbot/bin/certbot renew --cert-name 39.96.206.228 --dry-run
+sudo /opt/pku-certbot/bin/certbot renew --cert-name 39.96.206.228 --dry-run --run-deploy-hooks
 ```
 
 手机访问 `https://39.96.206.228:实际端口/`。可信 HTTPS 也用于“离我最近”的浏览器定位。
@@ -111,7 +154,7 @@ Content-Type: application/json
 请求正文：完整的 snapshot.json（不是外包一层的对象）
 ```
 
-限制：最多 2 MiB；10 栋楼 × 3 天 × 完整节次；北京时间日期与服务器当天一致；采集时间距服务器现在不超过10分钟；旧快照不能覆盖新快照。失败时保留原课表。服务器应保持系统时间同步。
+限制：最多 2 MiB；旧版快照要求 3 天全部齐全；`schema_version: 2` 可包含 1–3 个完整日期，每个日期仍须覆盖全部 10 栋楼及完整节次；北京时间日期与服务器当天一致；采集时间距服务器现在不超过10分钟；旧快照不能覆盖新快照。失败时保留原课表。服务器应保持系统时间同步。
 
 如果需要手工验证上传接口，可以将 Mac 刚采集的完整快照，通过现有 SSH 连接传到服务器，再在服务器终端调用上传接口。下例不会把密钥作为命令参数或打印出来；把最后一个参数替换成已传入的快照路径：
 

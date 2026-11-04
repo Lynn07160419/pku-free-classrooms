@@ -8,23 +8,43 @@ async function remember(status){await chrome.storage.local.remove('connectionErr
 async function publishRemote(snapshot){
  const {remote}=await chrome.storage.local.get('remote');
  if(!remote?.enabled)return;
+ // Persist before the network request so a worker restart cannot lose the upload.
+ await chrome.storage.local.set({remotePending:snapshot,remoteAttempt:Date.now()});
+ const sameSettings=async()=>{
+  const current=(await chrome.storage.local.get('remote')).remote;
+  return current?.enabled&&current.url===remote.url&&current.token===remote.token;
+ };
  try{
   const result=await uploadSnapshot(remote,snapshot);
+  if(!await sameSettings())return;
   await chrome.storage.local.remove(['remoteError','remotePending','remoteNextRetry']);
-  await chrome.storage.local.set({remoteSuccess:Date.now(),remoteSkipped:Boolean(result?.skipped)});
+  await chrome.storage.local.set({remoteSuccess:Date.now(),remoteUploadedSnapshot:snapshot.fetched_at,remoteSkipped:Boolean(result?.skipped)});
+  await badge('');
  }catch(e){
+  if(!await sameSettings())return;
   await chrome.storage.local.set({remoteError:e.message,remotePending:snapshot,remoteNextRetry:Date.now()+60000});
   await badge('!');
  }
 }
 async function retryRemote(){
- const {remote,remotePending,remoteNextRetry}=await chrome.storage.local.get(['remote','remotePending','remoteNextRetry']);
- if(!remote?.enabled||!remotePending||Date.now()<remoteNextRetry)return;
- if(Date.now()-Date.parse(remotePending.fetched_at)>9*60000){
+ const {remote,remotePending,remoteNextRetry,remoteUploadedSnapshot}=await chrome.storage.local.get(['remote','remotePending','remoteNextRetry','remoteUploadedSnapshot']);
+ if(!remote?.enabled)return;
+ let snapshot=remotePending;
+ if(snapshot&&Date.now()-Date.parse(snapshot.fetched_at)>9*60000){
   await chrome.storage.local.remove(['remotePending','remoteNextRetry']);
-  await chrome.storage.local.set({remoteError:'未能上传上次课表，等待下一次采集后重试'});return;
+  await chrome.storage.local.set({remoteError:'未能上传上次课表，等待下一次采集后重试'});
+  snapshot=null;
  }
- await publishRemote(remotePending);
+ if(snapshot&&Date.now()<remoteNextRetry)return;
+ if(!snapshot){
+  // Recover a locally saved snapshot even if upload was enabled after collection.
+  const data=await api('/api/data');
+  snapshot=data.snapshot;
+  const fetched=Date.parse(snapshot?.fetched_at),age=Date.now()-fetched;
+  if(!Number.isFinite(fetched)||age>9*60000||age< -60000||
+     (remoteUploadedSnapshot&&fetched<=Date.parse(remoteUploadedSnapshot)))return;
+ }
+ await publishRemote(snapshot);
 }
 async function collectJob(job){
  let tab;
@@ -64,7 +84,7 @@ async function tick(){
  }catch(e){await chrome.storage.local.set({connectionError:e.message});await badge('!');}
  finally{running=false;}
 }
-async function setup(){if(!await chrome.alarms.get('check'))await chrome.alarms.create('check',{periodInMinutes:1});void tick();}
+async function setup(){await chrome.storage.local.set({backgroundVersion:'1.3.0'});if(!await chrome.alarms.get('check'))await chrome.alarms.create('check',{periodInMinutes:1});void tick();}
 chrome.alarms.onAlarm.addListener(a=>{if(a.name==='check')void tick();});
 chrome.runtime.onStartup.addListener(()=>void setup());
 chrome.runtime.onInstalled.addListener(()=>void setup());

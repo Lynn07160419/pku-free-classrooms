@@ -8,7 +8,7 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
-from snapshot_store import complete, latest_complete, save_snapshot
+from snapshot_store import complete, coverage, latest_complete, save_snapshot
 
 TZ = ZoneInfo('Asia/Shanghai')
 INTERVAL = 30 * 60
@@ -138,6 +138,7 @@ class Collector:
                 kind = error.get('kind', 'network')
                 messages = {'access': '门户访问受限，请在 Chrome 打开门户后手动重试',
                             'format': '门户数据格式改变，已暂停自动同步',
+                            'pending': '门户部分课表暂未提供，稍后自动重试；保留上次课表',
                             'network': '同步失败，稍后自动重试；保留上次课表'}
                 self._failure(kind, messages.get(kind, messages['network']))
                 return self.status()
@@ -153,6 +154,7 @@ class Collector:
             folder.mkdir(parents=True)
             # Retain only classroom data; never persist browser/session credentials.
             clean = {k: snapshot[k] for k in ('fetched_at', 'timezone', 'periods', 'queries')}
+            clean['schema_version'] = snapshot.get('schema_version', 1)
             clean.update(source='https://portal.pku.edu.cn/publicQuery/#/freeClassroom',
                          transport='chrome-extension', errors=[])
             clean['queries'] = [
@@ -162,9 +164,12 @@ class Collector:
                              for row in q['rows']]
             save_snapshot(folder, clean)
             midnight = datetime.combine(now.date() + timedelta(days=1), datetime.min.time(), TZ).timestamp() + 5
+            days = coverage(clean)
+            partial = bool(days['missing_dates'])
             self.state.pop('job', None)
             self.state.update(status='ready', last_success=self.now(), last_attempt=self.now(),
-                              next_attempt=min(self.now() + INTERVAL, midnight), failures=0,
-                              message='每 30 分钟自动同步', fetched_at=clean['fetched_at'], completed=30, total=30)
+                              next_attempt=min(self.now() + (300 if partial else INTERVAL), midnight), failures=0,
+                              message=(f"已更新 {len(days['available_dates'])} 天课表；缺失日期稍后自动重试" if partial else '每 30 分钟自动同步'),
+                              fetched_at=clean['fetched_at'], completed=30, total=30, **days)
             self._save()
             return self.status()

@@ -21,19 +21,32 @@ async function collect(onProgress=async()=>{}) {
   const buildings=[...new Set([...template.matchAll(/changeBuilding\(\$event,'([^']+)'/g)].map(m=>m[1]))];
   const periods=[...template.matchAll(/第[^<]*?节(\d{2}:\d{2})—(\d{2}:\d{2})/g)].map((m,i)=>({period:i+1,start:m[1],end:m[2]}));
   if(buildings.length!==10||periods.length!==12)throw failure('format','楼宇或节次格式改变');
-  const snapshot={fetched_at,timezone:'Asia/Shanghai',periods,queries:[],errors:[]};
+  const snapshot={schema_version:2,fetched_at,timezone:'Asia/Shanghai',periods,queries:[],errors:[]};
+  let checked=0;
   for(const [offset,label] of ['今天','明天','后天'].entries()) {
     const date=new Date(Date.parse(day+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10);
+    const queries=[];
+    let missing=false;
     for(const building of buildings) {
       if(today()!==day)throw failure('network','采集中跨天，稍后重新获取');
-      const value=await get('classroomQuery/retrClassRoomFree.do?'+new URLSearchParams({buildingName:building,time:label}),true);
-      if(value.results!==value.rows.length||!value.rows.length||new Set(value.rows.map(r=>r.room)).size!==value.rows.length||value.rows.some(r=>!r.room||Array.from({length:12},(_,i)=>r['c'+(i+1)]).some(v=>v!==''&&v!=='占用')))throw failure('format','教室数据不完整');
-      snapshot.queries.push({date,day:label,building,rows:value.rows.map(row=>Object.fromEntries(['room','cap',...Array.from({length:12},(_,i)=>'c'+(i+1))].map(k=>[k,row[k]])))});
-      await onProgress(snapshot.queries.length);
-      if(snapshot.queries.length<30)await new Promise(resolve=>setTimeout(resolve,1000));
+      try{
+        const value=await get('classroomQuery/retrClassRoomFree.do?'+new URLSearchParams({buildingName:building,time:label}),true);
+        if(value.results===0&&value.rows.length===0)missing=true;
+        else{
+          if(value.results!==value.rows.length||!value.rows.length||new Set(value.rows.map(r=>r.room)).size!==value.rows.length||value.rows.some(r=>!r.room||Array.from({length:12},(_,i)=>r['c'+(i+1)]).some(v=>v!==''&&v!=='占用')))throw failure('format','教室数据不完整');
+          queries.push({date,day:label,building,rows:value.rows.map(row=>Object.fromEntries(['room','cap',...Array.from({length:12},(_,i)=>'c'+(i+1))].map(k=>[k,row[k]])))});
+        }
+      }catch(e){
+        if(e.kind!=='network')throw e;
+        missing=true;
+      }
+      await onProgress(++checked);
+      if(checked<30)await new Promise(resolve=>setTimeout(resolve,1000));
     }
+    if(!missing&&queries.length===buildings.length)snapshot.queries.push(...queries);
   }
   if(today()!==day)throw failure('network','采集中跨天，稍后重新获取');
+  if(!snapshot.queries.length)throw failure('pending','尚无任何一天的完整课表，稍后重试');
   return snapshot;
 }
 return {collect};

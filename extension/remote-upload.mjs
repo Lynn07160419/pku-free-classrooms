@@ -8,7 +8,7 @@ export function remoteConfig(value){
 export async function uploadSnapshot(settings,snapshot,fetchImpl=fetch){
  const config=remoteConfig(settings);if(!config)return null;
  // Only classroom fields can leave the device.
- const body={fetched_at:snapshot.fetched_at,timezone:'Asia/Shanghai',errors:[],
+ const body={schema_version:snapshot.schema_version||1,fetched_at:snapshot.fetched_at,timezone:'Asia/Shanghai',errors:[],
   periods:snapshot.periods.map(({period,start,end})=>({period,start,end})),
   queries:snapshot.queries.map(({date,day,building,rows})=>({date,day,building,rows:rows.map(row=>Object.fromEntries(['room','cap',...Array.from({length:12},(_,i)=>'c'+(i+1))].map(k=>[k,row[k]])))}))};
  let r;

@@ -7,7 +7,7 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 
 import fetch_pku
-from snapshot_store import complete, latest_complete, save_snapshot
+from snapshot_store import complete, coverage, latest_complete, save_snapshot
 
 FIXTURE = Path(__file__).resolve().parents[1] / 'tests/fixtures/2026-09-28_100728'
 
@@ -42,6 +42,32 @@ class SnapshotRecoveryTests(unittest.TestCase):
                 del snapshot['queries'][0]['rows'][0]['c1']
             else:
                 snapshot['queries'][0]['rows'] = []
+            self.assertFalse(complete(snapshot))
+
+    def test_v2_publishes_whole_days_but_never_partial_buildings(self):
+        for days in [1, 2, 3]:
+            snapshot = copy.deepcopy(self.snapshot)
+            snapshot['schema_version'] = 2
+            dates = sorted({q['date'] for q in snapshot['queries']})[:days]
+            snapshot['queries'] = [q for q in snapshot['queries'] if q['date'] in dates]
+            self.assertTrue(complete(snapshot))
+            self.assertEqual(coverage(snapshot)['available_dates'], dates)
+            self.assertEqual(len(coverage(snapshot)['missing_dates']), 3-days)
+            broken = copy.deepcopy(snapshot)
+            broken['queries'].pop()
+            self.assertFalse(complete(broken))
+        snapshot['queries'] = []
+        self.assertFalse(complete(snapshot))
+
+    def test_v2_rejects_out_of_window_dates_and_empty_or_duplicate_buildings(self):
+        for mutation in ['date', 'empty', 'duplicate']:
+            snapshot = copy.deepcopy(self.snapshot)
+            snapshot['schema_version'] = 2
+            snapshot['queries'] = snapshot['queries'][:10]
+            if mutation == 'date':
+                for q in snapshot['queries']:q['date'] = '2026-10-05'
+            elif mutation == 'empty':snapshot['queries'][0]['rows'] = []
+            else:snapshot['queries'][-1] = snapshot['queries'][0]
             self.assertFalse(complete(snapshot))
 
     def test_fetch_403_stops_and_does_not_publish_empty_snapshot(self):

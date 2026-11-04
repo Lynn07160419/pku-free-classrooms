@@ -22,7 +22,7 @@ const fs=require('node:fs');
  await page.screenshot({path:'/tmp/pku-plan.png'});
  await page.locator('#only-free').check();assert.equal(await page.locator('.room').count(),0);assert.equal(await page.locator('.plan').count(),1);
  await page.locator('#only-free').uncheck();await page.locator('[data-choose="理教"]').click();
- assert((await page.locator('.status.free').count())>0);assert.equal(await page.locator('.plan').count(),0);
+ assert((await page.locator('.status.free').count())>0);assert((await page.locator('.plan').count())>0);
  await page.locator('[data-choose="国关"]').click();assert.equal(await page.locator('.status.free').count(),0);assert.match(await page.locator('.building').innerText(),/开放时间待核实/);
  await page.locator('#date').selectOption('2026-09-29');assert.match(await page.locator('#data-time').innerText(),/2026-09-29/);
  await page.locator('#end').fill('12:00');await page.locator('.primary').click();assert.match(await page.locator('#form-error').innerText(),/结束时间须晚于/);assert.equal(await page.locator('.room').count(),0);

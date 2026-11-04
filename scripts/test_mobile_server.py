@@ -3,7 +3,7 @@ import io
 import json
 import tempfile
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from mobile_server import MobileAPI, TZ
 from snapshot_store import latest_complete
@@ -33,6 +33,34 @@ class MobileAPITests(unittest.TestCase):
         self.assertEqual(code,200);self.assertEqual(data['sync_mode'],'mobile')
         self.assertEqual(len(data['snapshot']['queries']),30)
         self.assertNotIn(self.api.token,json.dumps(data))
+
+    def test_complete_days_publish_immediately_then_missing_day_is_added(self):
+        self.snapshot['schema_version'] = 2
+        partial = copy.deepcopy(self.snapshot)
+        dates = sorted({q['date'] for q in partial['queries']})
+        partial['queries'] = [q for q in partial['queries'] if q['date'] != dates[-1]]
+        self.assertEqual(self.request('/api/mobile/upload',partial)[0],200)
+        code, data = self.request('/api/data',auth=False)
+        self.assertEqual(code,200)
+        self.assertEqual(len(data['snapshot']['queries']),20)
+        self.assertEqual(data['collector']['missing_dates'],[dates[-1]])
+        # Independent readers receive the same new snapshot without authentication.
+        other = MobileAPI(ROOT,Path(self.temp.name),self.api.token,now=lambda:self.at)
+        self.assertEqual(other.status()['fetched_at'],partial['fetched_at'])
+        self.at += timedelta(minutes=1)
+        self.snapshot['fetched_at'] = self.at.isoformat()
+        self.assertEqual(self.request('/api/mobile/upload',self.snapshot)[0],200)
+        self.assertEqual(self.request('/api/collector/status')[1]['missing_dates'],[])
+        self.assertEqual(self.request('/api/mobile/upload',partial)[0],409)
+
+    def test_a_missing_building_never_replaces_a_good_partial_day_snapshot(self):
+        self.snapshot['schema_version'] = 2
+        self.snapshot['queries'] = self.snapshot['queries'][:10]
+        self.assertEqual(self.request('/api/mobile/upload',self.snapshot)[0],200)
+        bad = copy.deepcopy(self.snapshot)
+        bad['queries'].pop()
+        self.assertEqual(self.request('/api/mobile/upload',bad)[0],400)
+        self.assertEqual(len(self.request('/api/data')[1]['snapshot']['queries']),10)
     def test_partial_and_old_upload_preserve_snapshot(self):
         self.request('/api/mobile/upload',self.snapshot)
         original=latest_complete(Path(self.temp.name))

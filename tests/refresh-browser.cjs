@@ -36,6 +36,14 @@ const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_10
    status={status:'blocked',last_success:1,connected:true,message:'门户访问受限，请在 Chrome 打开门户后手动重试'};
    await page.waitForFunction(()=>document.querySelector('#form-error').textContent.includes('门户访问受限'));
    assert.equal(reads,2);assert.equal(await page.locator('#results').innerHTML(),before);assert(await page.locator('#refresh').isEnabled());
+   // The server accepts uploads from both Via and Chrome. Its help must not imply phone-only syncing.
+   await page.route('**/api/data',r=>r.fulfill({json:{...fixture,sync_mode:'mobile',collector:{mode:'mobile',status:'ready'}}}));
+   await page.reload();await page.waitForSelector('.room');
+   const requestCount=refreshes;
+   await page.locator('#refresh').click();
+   const help=await page.locator('#form-error').innerText();
+   assert.match(help,/Via/);assert.match(help,/Chrome/);assert.match(help,/自动上传服务器/);assert(!help.includes('Firefox'));
+   assert.equal(refreshes,requestCount,'remote help must not pretend to start a local collection');
    assert.deepEqual(errors,[]);await page.close();
   }
   console.log('Refresh UI passed: desktop/mobile progress, no duplicate request, atomic completion, preserved filters and results on failure.');

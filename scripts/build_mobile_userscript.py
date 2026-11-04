@@ -4,8 +4,8 @@ ROOT = Path(__file__).resolve().parents[1]
 HEADER = '''// ==UserScript==
 // @name         燕园课表同步
 // @namespace    https://github.com/Lynn07160419/pku-free-classrooms
-// @version      1.0.0
-// @description  手动采集北大门户三天教室课表，上传到自己的查询服务器
+// @version      1.1.0
+// @description  按日期采集北大门户完整教室课表，上传到自己的查询服务器
 // @match        https://portal.pku.edu.cn/publicQuery/*
 // @connect      39.96.206.228
 // @grant        GM_getValue

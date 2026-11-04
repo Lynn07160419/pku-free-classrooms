@@ -47,7 +47,8 @@ async function sync(){
   }
   button.textContent='上传中…';
   await upload(config,pending);
-  pending=null;GM_setValue('lastSuccess',Date.now());note.textContent='服务器课表已更新';
+  const days=new Set(pending.queries.map(q=>q.date)).size;
+  pending=null;GM_setValue('lastSuccess',Date.now());note.textContent=days<3?`已更新 ${days} 天课表，其余日期暂缺`:'服务器课表已更新';
  }catch(e){note.textContent=e.message;}
  finally{busy=false;button.disabled=false;setup.disabled=false;button.textContent=pending?'重试上传':'同步课表';}
 }
