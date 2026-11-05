@@ -57,6 +57,9 @@ def validate_course(raw):
         place, reference = building, ''
     if not place:
         raise Invalid('请填写上课地点')
+    room = text(raw.get('room', ''), 30, '教室号')
+    if not room:
+        raise Invalid('请填写教室号')
     repeat = raw.get('recurrence', {'freq': 'weekly'})
     if not isinstance(repeat, dict):
         raise Invalid('循环规则无效')
@@ -103,7 +106,7 @@ def validate_course(raw):
     result = {'title': text(raw.get('title', ''), 100, '课程名称'),
               'start_date': first.isoformat(), 'start_time': times[0], 'end_time': times[1],
               'building': building, 'place': place, 'reference_building': reference,
-              'room': text(raw.get('room', ''), 30, '教室号'), 'recurrence': rule}
+              'room': room, 'recurrence': rule}
     if started is not None:
         result['started'] = started
     # Ongoing courses are entered by active week/month; store the actual first

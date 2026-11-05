@@ -10,7 +10,7 @@ from backup_personal import backup
 
 
 def course(**kw):
-    return {**dict(title='',start_date='2026-11-05',start_time='10:10',end_time='12:00',building='一教',
+    return {**dict(title='',start_date='2026-11-05',start_time='10:10',end_time='12:00',building='一教',room='203',
                    recurrence={'freq':'weekly','interval':1,'weekdays':[3],'end':'forever'}),**kw}
 
 
@@ -95,6 +95,22 @@ class PersonalTests(unittest.TestCase):
         self.api=PersonalAPI(Path(self.tmp.name)/'personal.db','https://test.local',now=lambda:self.clock)
         self.a=Client(self.api);self.b=Client(self.api)
     def tearDown(self):self.tmp.cleanup()
+    def test_room_required_on_writes_but_legacy_courses_remain_readable(self):
+        self.a.register('student1')
+        for raw in (course(room=''),course(room='   '),{k:v for k,v in course().items() if k!='room'}):
+            for path in ('/api/me/courses','/api/me/courses/preview'):
+                status,result=self.a.call(path,raw)
+                self.assertEqual(status,400);self.assertEqual(result['error'],'请填写教室号')
+        key=self.a.call('/api/me/courses',course())[1]['id']
+        self.assertEqual(self.a.call('/api/me/courses/'+key,{'scope':'all','version':1,'course':course(room=' ')},'PATCH')[0],400)
+        with self.api.db() as db:
+            legacy=validate_course(course());legacy['room']=''
+            db.execute('UPDATE courses SET payload=? WHERE id=?',(json.dumps(legacy),key))
+        rows=self.a.call('/api/me/calendar?start=2026-11-05&end=2026-11-05')[1]['events']
+        self.assertEqual(rows[0]['room'],'')
+        self.assertEqual(self.a.call('/api/me/courses/'+key,{'scope':'one','version':1,'original_date':'2026-11-05'},'DELETE')[0],200)
+        self.assertEqual(self.a.call('/api/me/courses/'+key,{'scope':'all','version':2,'course':course(room=' 报告厅 ')},'PATCH')[0],200)
+        self.assertEqual(self.a.call('/api/me/courses')[1]['courses'][0]['room'],'报告厅')
     def test_ongoing_future_first_saved_across_devices_and_renamed_without_shift(self):
         self.a.register('student1')
         self.b.call('/api/auth/login',{'username':'student1','password':'test-password-123'})

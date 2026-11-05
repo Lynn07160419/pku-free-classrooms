@@ -18,7 +18,10 @@ const base=process.env.PKU_SITE_URL||'https://39.96.206.228';
    for(const m of modules){assert.equal(m.status,200,m.url);assert.match(m.type,/^(application|text)\/javascript\b/,m.url);}
    assert.deepEqual(errors,[],'Browser console must have no errors');
    await page.waitForSelector('#building-choices button[data-choose="一教"]',{timeout:10000});
-   assert.equal(await page.locator('#date option').count(),3);
+   const dateOptions=await page.locator('#date option').evaluateAll(options=>options.map(o=>({value:o.value,text:o.textContent})));
+   for(const label of ['今天','明天','后天'])assert.equal(dateOptions.filter(o=>o.text.startsWith(label+' ·')).length,1);
+   // Older snapshots may also supply historical dates; the three-day window stays selectable.
+   assert.equal(new Set(dateOptions.map(o=>o.value)).size,dateOptions.length);
    assert.equal(await page.locator('#building-choices button').count(),11);
    assert(!(await page.locator('.primary').isDisabled()));
    assert(!/正在加载|正在读取/.test(await page.locator('#results').innerText()));
@@ -36,7 +39,7 @@ const base=process.env.PKU_SITE_URL||'https://39.96.206.228';
    assert.equal(await page.locator('[data-floor="1"]').getAttribute('aria-pressed'),'true');
    assert.equal(await page.locator('#form-error').innerText(),'');
    assert.doesNotMatch(await page.locator('body').innerText(),/Via|Chrome|Firefox|自动上传服务器/);
-   console.log(JSON.stringify({viewport,modules:modules.length,dates:3,buildings:10,result:'passed'}));
+   console.log(JSON.stringify({viewport,modules:modules.length,dates:dateOptions.length,buildings:10,result:'passed'}));
    await page.close();
   }
  }finally{await browser.close();}
