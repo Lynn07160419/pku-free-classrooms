@@ -5,6 +5,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let refreshing=false,refreshReset;
 let data,mode='now',live=true,lastResult,expanded=new Set(),position=null,selectedFloor='';
+const refreshLabel=()=>data&&data.sync_mode!=='mobile'?'更新课表':'刷新数据';
 const buildingNames=()=>[...new Set(data.snapshot.queries.map(q=>q.building))];
 function selectBuilding(name){if($('building').value!==name)selectedFloor='';$('building').value=name;render();}
 function syncBuildingButtons(){for(const b of $('building-choices').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.choose===$('building').value));}
@@ -51,7 +52,7 @@ if(o.end!==null&&!available.length)$('plans').insertAdjacentHTML('afterbegin',`<
 const buildings=position?ranking.map(r=>r.building):[...new Set(rooms.map(r=>r.building))];$('results').innerHTML=buildings.map(building=>{const all=rooms.filter(r=>r.building===building),count=all.filter(qualifies).length;let list=all.filter(r=>!$('only-free').checked||qualifies(r));if(!list.length)return '';list.sort((a,b)=>Number(qualifies(b))-Number(qualifies(a))||String(a.room).localeCompare(String(b.room),'zh-CN',{numeric:true}));const visible=expanded.has(building)?list:list.slice(0,6);const ac=all[0].access;const hours=ac.hours?`${ac.hours.open}–${ac.hours.close}`:ac.kind==='override'?'临时封楼':'开放时间待核实';return `<article class="building"><div class="building-head"><div><h3>${esc(building)}${selectedFloor?` · ${esc(floorLabel(selectedFloor))}`:''}</h3><p>${hours}${position&&distances.get(building)!=null?` · 直线约 ${formatDistance(distances.get(building))}`:''}</p></div><span class="badge ${ac.kind==='unknown'?'unknown':''}">${count} / ${all.length} 间可用</span></div><div class="room-list">${visible.map(r=>roomHTML(r,o)).join('')}</div>${list.length>6?`<button class="expand" data-building="${esc(building)}">${expanded.has(building)?'收起':`查看其余 ${list.length-6} 间教室`}</button>`:''}</article>`;}).join('')||'<div class="empty">没有符合条件的教室。取消“只看符合条件”可查看全部课表。</div>';
 }catch(e){const missing=!data.snapshot.queries.some(q=>q.date===$('date').value);$('form-error').textContent=missing?'':e.message;$('transfer-link').hidden=true;$('results').innerHTML=missing?'<div class="empty">这一天暂无完整课表，等待门户提供数据。</div>':'';if(missing){$('result-title').textContent=$('date').value+' · 暂无数据';$('data-time').textContent='';}$('plans').innerHTML='';$('overview').innerHTML='';lastResult=null;if(position)$('location-status').textContent='请先选择有效查询时间。';}}
 function setMode(value){mode=value;live=value==='now';$('now-mode').classList.toggle('active',live);$('range-mode').classList.toggle('active',!live);$('now-mode').setAttribute('aria-pressed',String(live));$('range-mode').setAttribute('aria-pressed',String(!live));$('start-caption').textContent=live?'时间':'从';$('back-to-now').hidden=!live;$('end-label').hidden=live;$('transfer-label').hidden=live;$('transfer-options').hidden=live;if(live){const now=beijingNow();if(![...$('date').options].some(o=>o.value===now.date))$('date').add(new Option('今天 · '+now.date.slice(5).replace('-','/'),now.date));$('date').value=now.date;$('start').value=now.time;}render();}
-async function load(preserve=false){document.querySelector('.primary').disabled=true;const saved=preserve?{date:$('date').value,start:$('start').value,building:$('building').value}:null;try{const response=await fetch('/api/data');if(!response.ok)throw Error('暂时无法读取课表，请稍后重试。');data=await response.json();syncStatus(data.collector);const dates=[...new Set(data.snapshot.queries.map(q=>q.date))],now=beijingNow();const labels=['今天','明天','后天'],windowDates=labels.map((_,i)=>new Date(Date.parse(now.date+'T00:00:00Z')+i*86400000).toISOString().slice(0,10));$('date').innerHTML=[...new Set([...windowDates,...dates])].sort().map(d=>{const diff=Math.round((Date.parse(d)-Date.parse(now.date))/86400000);return `<option value="${d}">${labels[diff]||d} · ${d.slice(5).replace('-','/')}${dates.includes(d)?'':' · 暂无数据'}</option>`;}).join('');$('date').value=now.date;$('start').value=now.time;$('building-choices').innerHTML=['',...buildingNames()].map(b=>`<button type="button" class="building-choice" data-choose="${esc(b)}" aria-pressed="${b===$('building').value}">${esc(b||'全部')}</button>`).join('');$('source-content').querySelector('#research')?.remove();$('source-content').insertAdjacentHTML('beforeend',`<div id="research">${data.research.map(r=>`<p><strong>${esc(r.building)}</strong>：${esc(r.conclusion)} ${r.sources.map(s=>`<a href="${esc(s.url)}" target="_blank" rel="noreferrer">${esc(s.title)}</a>`).join(' / ')}</p>`).join('')}</div>`);if(saved){if([...$('date').options].some(x=>x.value===saved.date))$('date').value=saved.date;$('start').value=saved.start;$('building').value=saved.building;}render();return true;}catch(e){$('results').innerHTML=`<div class="empty">${esc(e.message)} <button id="retry">重试</button></div>`;$('retry')?.addEventListener('click',load);$('data-time').textContent='未载入课表';return false;}finally{document.querySelector('.primary').disabled=!data;}}
+async function load(preserve=false){document.querySelector('.primary').disabled=true;const saved=preserve?{date:$('date').value,start:$('start').value,building:$('building').value}:null;try{const response=await fetch('/api/data',{cache:'no-store',signal:AbortSignal.timeout(15000)});if(!response.ok)throw Error('暂时无法读取课表，请稍后重试。');data=await response.json();syncStatus(data.collector);if(!refreshing)$('refresh').textContent=refreshLabel();$('refresh').title=data.sync_mode==='mobile'?'读取最新数据':'更新课表';const dates=[...new Set(data.snapshot.queries.map(q=>q.date))],now=beijingNow();const labels=['今天','明天','后天'],windowDates=labels.map((_,i)=>new Date(Date.parse(now.date+'T00:00:00Z')+i*86400000).toISOString().slice(0,10));$('date').innerHTML=[...new Set([...windowDates,...dates])].sort().map(d=>{const diff=Math.round((Date.parse(d)-Date.parse(now.date))/86400000);return `<option value="${d}">${labels[diff]||d} · ${d.slice(5).replace('-','/')}${dates.includes(d)?'':' · 暂无数据'}</option>`;}).join('');$('date').value=now.date;$('start').value=now.time;$('building-choices').innerHTML=['',...buildingNames()].map(b=>`<button type="button" class="building-choice" data-choose="${esc(b)}" aria-pressed="${b===$('building').value}">${esc(b||'全部')}</button>`).join('');$('source-content').querySelector('#research')?.remove();$('source-content').insertAdjacentHTML('beforeend',`<div id="research">${data.research.map(r=>`<p><strong>${esc(r.building)}</strong>：${esc(r.conclusion)} ${r.sources.map(s=>`<a href="${esc(s.url)}" target="_blank" rel="noreferrer">${esc(s.title)}</a>`).join(' / ')}</p>`).join('')}</div>`);if(saved){if([...$('date').options].some(x=>x.value===saved.date))$('date').value=saved.date;$('start').value=saved.start;$('building').value=saved.building;}render();return true;}catch(e){const message=e.name==='TimeoutError'?'读取课表超时，请重试。':e.message;if(data){$('form-error').textContent=message;}else{$('results').innerHTML=`<div class="empty">${esc(message)} <button id="retry">重试</button></div>`;$('retry')?.addEventListener('click',()=>void load());$('data-time').textContent='未载入课表';}return false;}finally{document.querySelector('.primary').disabled=!data;}}
 $('query-form').addEventListener('submit',e=>{
   e.preventDefault();
   render();
@@ -76,11 +77,12 @@ function refreshProgress(status){
 }
 $('refresh').addEventListener('click',async()=>{
  if(refreshing)return;
- if(data?.sync_mode==='mobile'){ $('form-error').textContent='手机：在 Via 的北大课表页点“同步课表”；电脑：在 Chrome 采集扩展中点“立即同步”，并开启“自动上传服务器”。';return;}
- const b=$('refresh');clearTimeout(refreshReset);refreshing=true;b.disabled=true;b.textContent='连接中…';b.setAttribute('aria-busy','true');
+ const readOnly=!data||data.sync_mode==='mobile';
+ const b=$('refresh');clearTimeout(refreshReset);refreshing=true;b.disabled=true;b.textContent=readOnly?'刷新中…':'连接中…';b.setAttribute('aria-busy','true');
  $('form-error').textContent='';
  let succeeded=false;
  try{
+  if(readOnly){succeeded=await load(true);return;}
   const r=await fetch('/api/refresh',{method:'POST',signal:AbortSignal.timeout(15000)}),body=await r.json();
   if(!r.ok)throw Error(body.error||'更新失败');
   if(r.status===202){
@@ -100,18 +102,18 @@ $('refresh').addEventListener('click',async()=>{
   succeeded=await load(true);
  }catch(e){$('form-error').textContent=e.name==='TimeoutError'?'连接超时，请确认本地服务正在运行':e.message;}
  finally{
-  refreshing=false;b.disabled=false;b.removeAttribute('aria-busy');b.textContent=succeeded?'已更新':'更新课表';
-  if(succeeded)refreshReset=setTimeout(()=>{b.textContent='更新课表';},3000);
+  refreshing=false;b.disabled=false;b.removeAttribute('aria-busy');b.textContent=succeeded?(readOnly?'已刷新':'已更新'):refreshLabel();
+  if(succeeded)refreshReset=setTimeout(()=>{b.textContent=refreshLabel();},3000);
  }
 });
 // Observe new browser snapshots without resetting a user's query or scrolling.
 async function checkUpdates(){
  if(refreshing||document.hidden||!data)return;
  try{
-  const r=await fetch('/api/collector/status');if(!r.ok)return;
+  const r=await fetch('/api/collector/status',{cache:'no-store',signal:AbortSignal.timeout(10000)});if(!r.ok)return;
   const status=await r.json();syncStatus(status);
   if(status.fetched_at&&status.fetched_at!==data?.snapshot.fetched_at)await load(true);
-  $('refresh').title=status.message||'更新课表';
+  $('refresh').title=status.mode==='mobile'?'读取最新数据':status.message||refreshLabel();
  }catch{ /* Existing saved results remain usable while the service is offline. */ }
 }
 setInterval(checkUpdates,30000);

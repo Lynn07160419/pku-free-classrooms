@@ -1,6 +1,7 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
+const base=process.env.PKU_SITE_URL||'http://127.0.0.1:8791';
 const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_100728/snapshot.json')),config:JSON.parse(fs.readFileSync('config/opening_hours.json')),research:[]};
 (async()=>{
  const browser=await chromium.launch({headless:true,channel:'chrome'});
@@ -12,7 +13,8 @@ const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_10
    await page.route('**/api/data',r=>{reads++;return r.fulfill({json:{...fixture,collector:status}});});
    await page.route('**/api/refresh',r=>{refreshes++;status={status:'waiting',last_success:1,connected:true};return r.fulfill({status:202,json:{collector:status}});});
    await page.route('**/api/collector/status',r=>r.fulfill({json:status}));
-   await page.goto('http://127.0.0.1:8791/');await page.waitForSelector('.room');
+   await page.goto(base+'/');await page.waitForSelector('.room');
+   assert.equal(await page.locator('#refresh').innerText(),'更新课表');
    await page.locator('#range-mode').click();await page.locator('#start').fill('11:40');await page.locator('#end').fill('18:00');
    await page.locator('[data-choose="一教"]').click();await page.locator('[data-floor="1"]').click();
    const before=await page.locator('#results').innerHTML();
@@ -36,16 +38,56 @@ const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_10
    status={status:'blocked',last_success:1,connected:true,message:'门户访问受限，请在 Chrome 打开门户后手动重试'};
    await page.waitForFunction(()=>document.querySelector('#form-error').textContent.includes('门户访问受限'));
    assert.equal(reads,2);assert.equal(await page.locator('#results').innerHTML(),before);assert(await page.locator('#refresh').isEnabled());
-   // The server accepts uploads from both Via and Chrome. Its help must not imply phone-only syncing.
-   await page.route('**/api/data',r=>r.fulfill({json:{...fixture,sync_mode:'mobile',collector:{mode:'mobile',status:'ready'}}}));
+   // Public visitors can reload published data without starting a collection or seeing owner setup.
+   let publicPayload=structuredClone({...fixture,sync_mode:'mobile',collector:{mode:'mobile',status:'ready'}});
+   let publicReads=0,responseMode='success',releaseRead;
+   await page.route('**/api/data',async r=>{
+    publicReads++;
+    if(responseMode==='hold')await new Promise(resolve=>releaseRead=resolve);
+    if(responseMode==='failed')return r.fulfill({status:503,body:'unavailable'});
+    return r.fulfill({json:publicPayload});
+   });
+   await page.route('**/api/collector/status',r=>r.fulfill({json:publicPayload.collector}));
    await page.reload();await page.waitForSelector('.room');
+   assert.equal(await page.locator('#refresh').innerText(),'刷新数据');
+   await page.locator('#range-mode').click();await page.locator('#start').fill('11:40');await page.locator('#end').fill('18:00');
+   await page.locator('[data-choose="一教"]').click();await page.locator('[data-floor="1"]').click();
    const requestCount=refreshes;
+   responseMode='hold';publicPayload.snapshot.fetched_at='2026-09-28T11:41:00+08:00';
    await page.locator('#refresh').click();
-   const help=await page.locator('#form-error').innerText();
-   assert.match(help,/Via/);assert.match(help,/Chrome/);assert.match(help,/自动上传服务器/);assert(!help.includes('Firefox'));
-   assert.equal(refreshes,requestCount,'remote help must not pretend to start a local collection');
+   await page.waitForFunction(()=>document.querySelector('#refresh').textContent==='刷新中…');
+   assert(await page.locator('#refresh').isDisabled());
+   await page.locator('#refresh').dispatchEvent('click');assert.equal(publicReads,2);
+   assert(releaseRead);releaseRead();
+   await page.waitForFunction(()=>document.querySelector('#refresh').textContent==='已刷新');
+   assert.match(await page.locator('#data-time').innerText(),/课表更新 2026-09-28 11:41/);
+   assert.equal(await page.locator('#start').inputValue(),'11:40');assert.equal(await page.locator('#end').inputValue(),'18:00');
+   assert.equal(await page.locator('#date').inputValue(),'2026-09-28');
+   assert.equal(await page.locator('#building').inputValue(),'一教');assert.equal(await page.locator('[data-floor="1"]').getAttribute('aria-pressed'),'true');
+   assert.equal(await page.locator('#form-error').innerText(),'');
+   assert.doesNotMatch(await page.locator('body').innerText(),/Via|Chrome|Firefox|自动上传服务器/);
+   assert.equal(refreshes,requestCount,'public refresh must never request a collection');
+   await page.waitForFunction(()=>document.querySelector('#refresh').textContent==='刷新数据');
+   // A failed public read keeps the last complete results and can be retried by hand.
+   const publicBefore=await page.locator('#results').innerHTML(),timeBefore=await page.locator('#data-time').innerText();
+   responseMode='failed';await page.locator('#refresh').click();
+   await page.waitForFunction(()=>document.querySelector('#form-error').textContent.includes('暂时无法读取课表'));
+   assert.equal(await page.locator('#results').innerHTML(),publicBefore);
+   assert.equal(await page.locator('#data-time').innerText(),timeBefore);
+   assert(await page.locator('#refresh').isEnabled());assert(await page.locator('.primary').isEnabled());
+   responseMode='success';await page.locator('#refresh').click();
+   await page.waitForFunction(()=>document.querySelector('#refresh').textContent==='已刷新');
+   assert.equal(await page.locator('#form-error').innerText(),'');
+   // If the very first read fails, the header button still retries GET instead of POST.
+   responseMode='failed';await page.reload();await page.waitForSelector('#retry');
+   assert.equal(await page.locator('#refresh').innerText(),'刷新数据');
+   responseMode='success';await page.locator('#refresh').click();
+   await page.waitForSelector('.room');
+   await page.waitForFunction(()=>document.querySelector('#refresh').textContent==='已刷新');
+   assert.equal(refreshes,requestCount);
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    assert.deepEqual(errors,[]);await page.close();
   }
-  console.log('Refresh UI passed: desktop/mobile progress, no duplicate request, atomic completion, preserved filters and results on failure.');
+  console.log('Refresh UI passed: local collection preserved; public manual read, latest data, no collection POST or owner setup, duplicate prevention, filter retention, failed-read recovery on desktop/mobile.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

@@ -8,7 +8,8 @@ const base=process.env.PKU_SITE_URL||'https://39.96.206.228';
  try{
   for(const viewport of [{width:1440,height:1050},{width:393,height:852}]){
    const page=await browser.newPage({viewport,isMobile:viewport.width<500});
-   const errors=[],modules=[];
+   const errors=[],modules=[],requests=[];
+   page.on('request',r=>requests.push({path:new URL(r.url()).pathname,method:r.method()}));
    page.on('pageerror',e=>errors.push(e.message));
    page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
    page.on('response',r=>{if(new URL(r.url()).pathname.endsWith('.mjs'))modules.push({url:r.url(),status:r.status(),type:r.headers()['content-type']||''});});
@@ -24,6 +25,17 @@ const base=process.env.PKU_SITE_URL||'https://39.96.206.228';
    await page.locator('#building-choices button[data-choose="一教"]').click();
    await page.waitForSelector('#floor-choices button[data-floor="1"]');
    assert.equal(await page.locator('#building').inputValue(),'一教');
+   await page.locator('[data-floor="1"]').click();
+   assert.equal(await page.locator('#refresh').innerText(),'刷新数据');
+   const priorReads=requests.filter(r=>r.path==='/api/data').length;
+   await page.locator('#refresh').click();
+   await page.waitForFunction(()=>document.querySelector('#refresh').textContent==='已刷新');
+   assert(requests.filter(r=>r.path==='/api/data').length>priorReads,'Manual refresh must read server data');
+   assert.equal(requests.filter(r=>r.method!=='GET').length,0,'Public visitors must not trigger collection');
+   assert.equal(await page.locator('#building').inputValue(),'一教');
+   assert.equal(await page.locator('[data-floor="1"]').getAttribute('aria-pressed'),'true');
+   assert.equal(await page.locator('#form-error').innerText(),'');
+   assert.doesNotMatch(await page.locator('body').innerText(),/Via|Chrome|Firefox|自动上传服务器/);
    console.log(JSON.stringify({viewport,modules:modules.length,dates:3,buildings:10,result:'passed'}));
    await page.close();
   }

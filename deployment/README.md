@@ -169,7 +169,7 @@ with urllib.request.urlopen(request) as response: print(json.load(response))
 PY
 ```
 
-不要将服务器上传密钥放入网页 JavaScript、仓库或公开下载的扩展安装包。手机脚本和 Mac 扩展在首次设置时单独保存这个密钥。网页读取无需该密钥，网页的“更新课表”在服务器模式下提示从手机门户页面发起同步。
+不要将服务器上传密钥放入网页 JavaScript、仓库或公开下载的扩展安装包。手机脚本和 Mac 扩展在首次设置时单独保存这个密钥。网页读取无需该密钥；正式站“刷新数据”只请求最新已发布课表，不显示手机或 Chrome 的维护操作，也不触发后台采集。维护者可继续用已配置的脚本、扩展或服务器的 `sudo pku-browser run` 手动采集。
 
 ## 4. 检查与维护
 
