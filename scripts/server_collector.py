@@ -21,13 +21,16 @@ from snapshot_store import BUILDINGS, complete, coverage
 TZ = ZoneInfo('Asia/Shanghai')
 PORTAL = 'https://portal.pku.edu.cn/publicQuery/#/freeClassroom'
 UPLOAD = 'http://127.0.0.1:8792/api/mobile/upload'
+COLLECTION_POLICY = {'maxAttempts': 4, 'maxDurationMs': 180000, 'requireAllDates': True}
+MAX_QUERY_RECORDS = 30 * COLLECTION_POLICY['maxAttempts']
 MESSAGES = {
     'idle': '试运行已准备好，尚未启用每日采集',
     'collecting': '正在采集课表', 'ready': '采集及上传成功',
-    'partial': '已上传完整日期，其余日期等待补试',
+    'partial': '历史批次仅有部分日期；新批次取齐三天后发布',
     'access': '需要在服务器浏览器中重新登录或处理验证',
     'format': '门户数据格式异常，已暂停；请检查采集程序',
-    'network': '网络或浏览器暂时异常', 'pending': '暂无完整日期的课表',
+    'network': '本轮网络或浏览器异常，保留原课表',
+    'pending': '本轮重试后仍未取齐三天课表，未发布，保留原课表',
     'upload': '上传失败，原课表未被替换',
     'login': '人工登录模式，定时采集暂停',
 }
@@ -59,7 +62,8 @@ def safe_query_record(value):
     record = {k: value[k] for k in ('building', 'day', 'outcome')}
     record.update(date=day, requested_at=requested.astimezone(TZ).isoformat())
     for key, maximum in [('http_status', 599), ('reported_results', 100000),
-                         ('row_count', 100000), ('elapsed_ms', 300000)]:
+                         ('row_count', 100000), ('elapsed_ms', 300000),
+                         ('request_attempt', COLLECTION_POLICY['maxAttempts'])]:
         number = value.get(key)
         if type(number) is int and 0 <= number <= maximum:
             record[key] = number
@@ -75,18 +79,18 @@ def safe_query_record(value):
 
 
 def due_at(state, at):
-    """Daily midnight, three bounded retries, one catch-up after missed midnight."""
+    """One daily batch; retries of missing queries happen inside that batch."""
     if not state.get('enabled') or state.get('status') in ('access', 'format', 'login'):
         return None
-    if state.get('cycle_date') != at.date().isoformat():
+    if state.get('cycle_date') != at.date().isoformat() or not state.get('attempts'):
         return at.replace(hour=0, minute=0, second=0, microsecond=0)
-    attempts = state.get('attempts', 0)
-    if state.get('full_day') or attempts >= 4:
-        return midnight_after(at)
-    if not attempts:
-        return at
-    start = datetime.fromisoformat(state['cycle_started'])
-    return start + timedelta(minutes=(5, 15, 30)[attempts-1])
+    return midnight_after(at)
+
+
+class UploadFailure(ValueError):
+    def __init__(self, retryable):
+        super().__init__('upload')
+        self.retryable = retryable
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -103,14 +107,18 @@ def upload(snapshot, token_path):
         with build_opener(NoRedirect()).open(req, timeout=20) as response:
             result = json.load(response)
             if result.get('ok') is not True:
-                raise ValueError('upload')
+                raise UploadFailure(False)
     except HTTPError as error:
         if error.code != 409:
-            raise ValueError('upload') from None
+            raise UploadFailure(error.code == 429 or error.code >= 500) from None
         result = json.load(error)
         if result.get('already_newer') is not True:
-            raise ValueError('upload')
+            raise UploadFailure(False)
         result['skipped'] = True
+    except OSError:
+        raise UploadFailure(True) from None
+    except (ValueError, TypeError, AttributeError):
+        raise UploadFailure(False) from None
     return result
 
 
@@ -142,7 +150,9 @@ class Worker:
 
     def status(self):
         state = dict(self.state)
-        state['diagnostics_version'] = 1
+        state['diagnostics_version'] = 2
+        state['collection_policy'] = dict(COLLECTION_POLICY)
+        state['schedule'] = 'daily_single_batch'
         state['message'] = MESSAGES.get(state['status'], '查看服务状态')
         due = due_at(state, now())
         state['next_attempt'] = due.isoformat() if due else None
@@ -159,7 +169,7 @@ class Worker:
         # Manual retries after a successful day do not change the daily schedule.
         self.state.update(status='collecting', completed=0, total=30,
                           attempts=self.state.get('attempts', 0)+1,
-                          last_attempt=at.isoformat(), trigger=trigger)
+                          last_attempt=at.isoformat(), trigger=trigger, full_day=False)
         self.save()
         self.task = asyncio.create_task(self.collect())
 
@@ -180,41 +190,66 @@ class Worker:
             self.state['diagnostics_error'] = '诊断记录写入失败'
 
     async def query_result(self, value):
-        if self.diagnostic is None or len(self.diagnostic['queries']) >= 30:
+        if self.diagnostic is None or len(self.diagnostic['queries']) >= MAX_QUERY_RECORDS:
             return
         record = safe_query_record(value)
         if record is None:
             return
         self.diagnostic['queries'].append(record)
+        self.state['request_count'] = len(self.diagnostic['queries'])
+        self.state['retry_count'] += int(record.get('request_attempt', 1) > 1)
+        self.state['query_issues'] = [q for q in self.state['query_issues']
+                                    if (q['date'], q['building']) != (record['date'], record['building'])]
         if record['outcome'] != 'ok':
             self.state['query_issues'].append(record)
         self.save_diagnostic()
 
+    async def publish(self, snapshot):
+        """Retry the same validated snapshot without collecting it again."""
+        for attempt in range(3):
+            self.state['upload_attempts'] = attempt + 1
+            try:
+                return await asyncio.to_thread(upload, snapshot, self.token_path)
+            except UploadFailure as error:
+                if not error.retryable or attempt == 2:
+                    raise
+                await asyncio.sleep((2, 5)[attempt])
+
     async def collect(self):
         kind = 'network'
         at = now()
-        self.diagnostic = {'version': 1, 'started_at': at.isoformat(),
+        self.diagnostic = {'version': 2, 'started_at': at.isoformat(),
                            'trigger': self.state.get('trigger', 'manual'),
                            'attempt': self.state.get('attempts', 0),
+                           'policy': dict(COLLECTION_POLICY),
                            'core_sha256': hashlib.sha256(self.core.encode()).hexdigest(),
                            'queries': []}
         self.diagnostic_path = self.directory/'diagnostics'/at.strftime('%Y-%m-%d_%H%M%S_%f.json')
         self.state['diagnostics_file'] = str(self.diagnostic_path.relative_to(self.directory))
         self.state['query_issues'] = []
+        self.state.update(request_count=0, retry_count=0, upload_attempts=0, full_day=False)
         self.state.pop('diagnostics_error', None)
         self.save_diagnostic()
         try:
             # Reuse the same page and profile instead of repeatedly discarding sessions.
-            response = await self.page.goto(PORTAL, wait_until='domcontentloaded', timeout=45000)
+            for attempt in range(3):
+                self.state['navigation_attempts'] = attempt + 1
+                try:
+                    response = await self.page.goto(PORTAL, wait_until='domcontentloaded', timeout=15000)
+                    break
+                except Exception:
+                    if attempt == 2:
+                        raise
+                    await asyncio.sleep((2, 5)[attempt])
             url = urlsplit(self.page.url)
             if (response and response.status in (401, 403)) or url.hostname != 'portal.pku.edu.cn' or not url.path.startswith('/publicQuery/'):
                 kind = 'access'
                 return
             expression = 'async () => {' + self.core + '''
               try { return {snapshot: await PKUCollector.collect(
-                n => window.pkuProgress(n), q => window.pkuQueryResult(q))}; }
+                n => window.pkuProgress(n), q => window.pkuQueryResult(q), POLICY)}; }
               catch(e) { return {kind: e.kind || 'network'}; }
-            }'''
+            }'''.replace('POLICY', json.dumps(COLLECTION_POLICY))
             result = await asyncio.wait_for(self.page.evaluate(expression), timeout=240)
             if 'snapshot' not in result:
                 kind = result.get('kind', 'network')
@@ -225,13 +260,16 @@ class Worker:
             if not complete(snapshot):
                 kind = 'format'
                 return
+            days = coverage(snapshot)
+            if days['missing_dates']:
+                kind = 'pending'
+                return
             # Freshness and current Beijing date are checked again by the upload API.
             kind = 'upload'
-            uploaded = await asyncio.to_thread(upload, snapshot, self.token_path)
-            days = coverage(snapshot)
-            kind = 'partial' if days['missing_dates'] else 'ready'
+            uploaded = await self.publish(snapshot)
+            kind = 'ready'
             self.state.update(last_success=now().isoformat(), fetched_at=snapshot['fetched_at'],
-                              full_day=not days['missing_dates'], upload_skipped=bool(uploaded.get('skipped')),
+                              full_day=True, completed=30, upload_skipped=bool(uploaded.get('skipped')),
                               **days)
             # Only an actual accepted upload proves the end-to-end deployment gate.
             if not uploaded.get('skipped'):
@@ -243,8 +281,29 @@ class Worker:
             pass
         finally:
             self.state['status'] = kind
+            latest = {(q['date'], q['building']): q for q in self.diagnostic['queries']}
+            expected_dates = [(at.date() + timedelta(days=i)).isoformat() for i in range(3)]
+            unresolved = []
+            for day in expected_dates:
+                for building in sorted(BUILDINGS):
+                    record = latest.get((day, building))
+                    if not record or record['outcome'] != 'ok':
+                        unresolved.append(record or {'date': day, 'building': building,
+                                                     'outcome': 'not_attempted'})
+            missing = sorted({q['date'] for q in unresolved})
+            if kind == 'ready':
+                unresolved, missing = [], []
+            self.state.update(unresolved_queries=unresolved,
+                              attempt_missing_dates=missing,
+                              attempt_available_dates=[d for d in expected_dates if d not in missing])
             self.diagnostic.update(finished_at=now().isoformat(), result=kind)
-            if kind in ('ready', 'partial'):
+            self.diagnostic.update(upload_attempts=self.state['upload_attempts'],
+                                   navigation_attempts=self.state.get('navigation_attempts', 0),
+                                   retry_count=self.state['retry_count'],
+                                   unresolved_queries=unresolved,
+                                   available_dates=self.state['attempt_available_dates'],
+                                   missing_dates=missing)
+            if kind == 'ready':
                 self.diagnostic.update(fetched_at=self.state['fetched_at'],
                                        available_dates=self.state['available_dates'],
                                        missing_dates=self.state['missing_dates'],

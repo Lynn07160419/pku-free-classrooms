@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, patch
 from urllib.error import HTTPError
 
-from server_collector import TZ, Worker, due_at, safe_query_record, upload
+from server_collector import COLLECTION_POLICY, TZ, UploadFailure, Worker, due_at, safe_query_record, upload
 from build_server_collector import build, FILES
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,12 +20,11 @@ class CalendarTests(unittest.TestCase):
         self.state = {'enabled': True, 'status': 'network', 'cycle_date': '2026-11-04',
                       'cycle_started': self.at.isoformat(), 'attempts': 1}
 
-    def test_midnight_and_bounded_retries(self):
-        for attempts, minute in [(1,5),(2,15),(3,30)]:
+    def test_finished_batch_never_schedules_another_run_on_the_same_day(self):
+        for attempts in (1,2,3,4):
             self.state['attempts'] = attempts
-            self.assertEqual(due_at(self.state, self.at), self.at+timedelta(minutes=minute))
-        self.state['attempts'] = 4
-        self.assertEqual(due_at(self.state, self.at), self.at+timedelta(days=1))
+            for minute in (0,5,15,30,480):
+                self.assertEqual(due_at(self.state,self.at+timedelta(minutes=minute)),self.at+timedelta(days=1))
 
     def test_success_waits_until_tomorrow_and_restart_catches_up(self):
         self.state['full_day'] = True
@@ -40,9 +39,11 @@ class CalendarTests(unittest.TestCase):
         self.state.update(status='ready',enabled=False)
         self.assertIsNone(due_at(self.state, self.at))
 
-    def test_delayed_first_attempt_retries_are_spaced(self):
+    def test_delayed_first_batch_runs_once_without_an_additional_time_slot(self):
         self.state['cycle_started'] = self.at.replace(hour=8).isoformat()
-        self.assertEqual(due_at(self.state, self.at.replace(hour=8)), self.at.replace(hour=8,minute=5))
+        self.assertEqual(due_at(self.state,self.at.replace(hour=8)),self.at+timedelta(days=1))
+        self.state['attempts']=0
+        self.assertEqual(due_at(self.state,self.at.replace(hour=8)),self.at)
 
 
 class WorkerTests(unittest.IsolatedAsyncioTestCase):
@@ -80,14 +81,51 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('verified_upload_date',self.worker.state)
         self.assertIn('error',await self.worker.command('enable'))
 
-    async def test_partial_dates_upload_without_fabricating_missing_day(self):
+    async def test_incomplete_batch_keeps_previous_snapshot_and_does_not_upload(self):
         self.snapshot['queries'] = self.snapshot['queries'][:20]
+        self.worker.state.update(last_success='previous',fetched_at='previous')
         with patch('server_collector.upload',return_value={'ok':True}) as publish:
             await self.worker.collect()
-        self.assertEqual(self.worker.state['status'],'partial')
-        self.assertEqual(len(self.worker.state['available_dates']),2)
+        self.assertEqual(self.worker.state['status'],'pending')
         self.assertFalse(self.worker.state['full_day'])
-        self.assertEqual(len(publish.call_args.args[0]['queries']),20)
+        self.assertEqual(self.worker.state['last_success'],'previous')
+        self.assertEqual(self.worker.state['fetched_at'],'previous')
+        publish.assert_not_called()
+
+    async def test_upload_retries_reuse_the_validated_snapshot(self):
+        with patch('server_collector.upload',side_effect=[UploadFailure(True),{'ok':True}]) as publish, \
+             patch('server_collector.asyncio.sleep',new=AsyncMock()):
+            await self.worker.collect()
+        self.assertEqual(self.worker.state['status'],'ready')
+        self.assertEqual(publish.call_count,2)
+        self.page.evaluate.assert_awaited_once()
+        self.assertIs(publish.call_args_list[0].args[0],publish.call_args_list[1].args[0])
+
+    async def test_upload_authentication_failure_is_not_retried(self):
+        with patch('server_collector.upload',side_effect=UploadFailure(False)) as publish:
+            await self.worker.collect()
+        self.assertEqual(self.worker.state['status'],'upload')
+        publish.assert_called_once()
+
+    async def test_upload_retries_are_bounded_and_preserve_previous_success(self):
+        self.worker.state['last_success']='previous'
+        with patch('server_collector.upload',side_effect=UploadFailure(True)) as publish, \
+             patch('server_collector.asyncio.sleep',new=AsyncMock()):
+            await self.worker.collect()
+        self.assertEqual(self.worker.state['status'],'upload')
+        self.assertEqual(self.worker.state['last_success'],'previous')
+        self.assertEqual(publish.call_count,3)
+        self.page.evaluate.assert_awaited_once()
+
+    async def test_temporary_portal_navigation_error_is_retried_within_the_batch(self):
+        response=type('Response',(),{'status':200})()
+        self.page.goto.side_effect=[RuntimeError('temporary navigation failure'),response]
+        with patch('server_collector.upload',return_value={'ok':True}), \
+             patch('server_collector.asyncio.sleep',new=AsyncMock()):
+            await self.worker.collect()
+        self.assertEqual(self.worker.state['status'],'ready')
+        self.assertEqual(self.page.goto.await_count,2)
+        self.page.evaluate.assert_awaited_once()
 
     async def test_bad_snapshot_preserves_previous_success(self):
         self.worker.state['last_success']='old'
@@ -147,6 +185,25 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.worker.state['status'],'ready')
         self.assertEqual(self.worker.state['diagnostics_error'],'诊断记录写入失败')
 
+    async def test_recovery_clears_current_issue_but_retains_all_request_evidence(self):
+        async def evaluate(_expression):
+            for attempt in range(1,COLLECTION_POLICY['maxAttempts']+1):
+                for query in self.snapshot['queries']:
+                    await self.worker.query_result({'date':query['date'],'day':query['day'],
+                        'building':query['building'],'requested_at':'2026-09-28T12:00:00+08:00',
+                        'outcome':'ok' if attempt==4 else 'empty','http_status':200,
+                        'row_count':25 if attempt==4 else 0,'request_attempt':attempt})
+            return {'snapshot':self.snapshot}
+        self.page.evaluate.side_effect=evaluate
+        with patch('server_collector.upload',return_value={'ok':True}):
+            await self.worker.collect()
+        log=json.loads((self.root/self.worker.state['diagnostics_file']).read_text())
+        self.assertEqual(len(log['queries']),120)
+        self.assertEqual(self.worker.state['request_count'],120)
+        self.assertEqual(self.worker.state['retry_count'],90)
+        self.assertEqual(self.worker.state['query_issues'],[])
+        self.assertEqual(self.worker.state['unresolved_queries'],[])
+
     async def test_scheduled_and_manual_runs_are_distinguishable(self):
         with patch.object(self.worker,'collect',new=AsyncMock()):
             self.worker.start_collection('scheduled')
@@ -171,6 +228,19 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
 
 
 class UploadAndPackageTests(unittest.TestCase):
+    def test_only_transient_upload_errors_are_retryable(self):
+        with tempfile.TemporaryDirectory() as folder:
+            token=Path(folder)/'token'
+            token.write_text('test-key')
+            for status,retryable in [(401,False),(403,False),(400,False),(429,True),(503,True)]:
+                with self.subTest(status=status):
+                    error=HTTPError('http://127.0.0.1:8792',status,'failure',{},io.BytesIO(b'{}'))
+                    with patch('server_collector.build_opener') as opener:
+                        opener.return_value.open.side_effect=error
+                        with self.assertRaises(UploadFailure) as raised:
+                            upload({},token)
+                        self.assertEqual(raised.exception.retryable,retryable)
+
     def test_query_diagnostics_reject_private_identifiers_and_raw_errors(self):
         record={'date':'2026-11-07','day':'后天','building':'一教',
                 'requested_at':'2026-11-05T00:00:00+08:00','outcome':'network',
