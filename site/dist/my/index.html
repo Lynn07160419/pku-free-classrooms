@@ -37,7 +37,11 @@
   <form id="course-form" class="stack">
     <label>课程标题 <small class="muted">选填</small><input id="course-title" maxlength="100" autocomplete="off"></label>
     <div class="form-row"><label id="start-status-label">是否已开始上课<select id="start-status"><option value="started">已开始</option><option value="scheduled">未开始</option></select></label><label id="first-date-label" hidden><span id="first-date-title">第一次上课日期</span><input id="first-date" type="date" min="2000-01-01" max="2100-12-31" required disabled></label></div>
-    <div class="form-row course-times"><label>开始时间<input id="course-start" type="time" required></label><label>结束时间<input id="course-end" type="time" required></label></div>
+    <section aria-label="上课时间">
+      <div class="course-time-heading"><span>上课时间</span><button type="button" id="toggle-custom-time" class="text-button" aria-expanded="false" aria-controls="custom-times">自定义</button></div>
+      <div id="period-times" class="form-row course-times"><label>开始节次<select id="start-period" required></select></label><label>结束节次<select id="end-period" required></select></label></div>
+      <div id="custom-times" class="form-row course-times" hidden><label>开始时间<input id="course-start" type="time" required disabled></label><label>结束时间<input id="course-end" type="time" required disabled></label></div>
+    </section>
     <fieldset class="place-fieldset"><legend>上课地点</legend><div id="place-choices" class="place-choices" role="group" aria-label="上课地点"></div></fieldset>
     <div id="custom-location" hidden><div class="form-row"><label>其他地点<input id="course-place" maxlength="100" placeholder="例如：图书馆"></label><label>参照教学楼 <small class="muted">选填</small><select id="reference-building"><option value="">暂不指定</option></select></label></div><p class="muted small">请选择离上课地点较近的教学楼，用它的位置估算自习教室的距离。</p></div>
     <label>教室号 <small class="muted">选填</small><input id="course-room" maxlength="30" placeholder="例如：203"></label>

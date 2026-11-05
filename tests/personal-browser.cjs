@@ -7,7 +7,7 @@ const freeze=()=>{const D=Date;globalThis.Date=class extends D{constructor(...ar
 async function login(page){await page.goto(base+'/my/');await page.locator('#username').fill(username);await page.locator('#auth-password').fill(password);await page.locator('#auth-submit').click();await page.locator('#timetable').waitFor({state:'visible'});await page.waitForFunction(()=>document.querySelectorAll('#week-strip button').length===7);}
 async function save(page){await page.waitForFunction(()=>!document.querySelector('#save-course').disabled);await page.locator('#save-course').click();try {await page.waitForFunction(()=>!document.querySelector('#course-dialog').open,{},{timeout:5000});}catch(e){console.log(await page.evaluate(()=>({error:document.querySelector('#course-error').textContent,validation:document.querySelector('#course-validation').textContent,invalid:[...document.querySelectorAll('#course-form :invalid')].map(e=>e.id)})));throw e;}}
 async function add(page,begin,end,title=''){
- await page.locator('#add-course').click();await page.locator('#course-title').fill(title);await page.locator('#course-start').fill(begin);await page.locator('#course-end').fill(end);await save(page);
+ await page.locator('#add-course').click();await page.locator('#course-title').fill(title);await page.locator('#toggle-custom-time').click();await page.locator('#course-start').fill(begin);await page.locator('#course-end').fill(end);await save(page);
 }
 async function edit(page,label){await page.locator('.course-item').filter({hasText:label}).first().click();await page.locator('#edit-scope').selectOption('all');await page.locator('#edit-course').click();}
 (async()=>{
@@ -43,7 +43,7 @@ async function edit(page,label){await page.locator('.course-item').filter({hasTe
   // A failed save preserves the entire form; custom places can use a known building reference.
   await mobile.locator('#add-course').click();await mobile.locator('[data-building="其他地点"]').click();
   await mobile.locator('#course-place').fill('图书馆研讨');await mobile.locator('#reference-building').selectOption('文史');await mobile.locator('#course-title').fill('地点测试');
-  await mobile.locator('#course-start').fill('18:40');await mobile.locator('#course-end').fill('19:30');
+  await mobile.locator('#toggle-custom-time').click();await mobile.locator('#course-start').fill('18:40');await mobile.locator('#course-end').fill('19:30');
   await mobile.route('**/api/me/courses',r=>r.request().method()==='POST'?r.fulfill({status:503,json:{error:'测试保存失败'}}):r.continue());
   await mobile.waitForFunction(()=>!document.querySelector('#save-course').disabled);await mobile.locator('#save-course').click();
   await mobile.waitForFunction(()=>document.querySelector('#course-error').textContent==='测试保存失败');

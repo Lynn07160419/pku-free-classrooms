@@ -20,7 +20,7 @@ async function save(page){await page.waitForFunction(()=>!document.querySelector
   assert(sessionCookie&&sessionCookie.secure&&sessionCookie.httpOnly&&sessionCookie.sameSite==='Lax','Secure, HttpOnly, same-site cookie required');
   const today=await desktop.locator('#calendar-date').inputValue();
   for(const [start,end,title] of [['10:10','12:00','上线验证 · 上午'],['15:10','17:00','上线验证 · 下午']]){
-   await desktop.locator('#add-course').click();await desktop.locator('#course-title').fill(title);await desktop.locator('#course-start').fill(start);await desktop.locator('#course-end').fill(end);await save(desktop);
+   await desktop.locator('#add-course').click();await desktop.locator('#course-title').fill(title);await desktop.locator('#toggle-custom-time').click();await desktop.locator('#course-start').fill(start);await desktop.locator('#course-end').fill(end);await save(desktop);
   }
   await desktop.waitForFunction(()=>document.querySelectorAll('.course-item').length===2);
   await desktop.waitForFunction(()=>document.querySelector('#study-results').textContent.includes('13:00–14:50'));

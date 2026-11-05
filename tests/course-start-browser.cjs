@@ -25,6 +25,28 @@ async function courses(page){return (await request(page,'/api/me/courses')).cour
  try{
   await page.goto(base+'/my/');await page.locator('[data-auth="register"]').click();await page.locator('#username').fill(username);await page.locator('#auth-password').fill(password);await page.locator('#auth-submit').click();
   await page.locator('#recovery-dialog').waitFor({state:'visible'});await page.locator('#recovery-dialog .close-dialog').click();
+  // Period ranges include the final period's end, and cannot run backwards.
+  await openNew(page,'节次选择');assert(await page.locator('#custom-times').isHidden());assert(await page.locator('#course-start').isDisabled());
+  assert.equal(await page.locator('#start-period').inputValue(),'2');assert.equal(await page.locator('#end-period').inputValue(),'3');
+  const periodTimes=[['08:00','08:50'],['09:00','09:50'],['10:10','11:00'],['11:10','12:00'],['13:00','13:50'],['14:00','14:50'],['15:10','16:00'],['16:10','17:00'],['17:10','18:00'],['18:40','19:30'],['19:40','20:30'],['20:40','21:30']];
+  for(let i=0;i<12;i++){
+   await page.locator('#start-period').selectOption(String(i));await page.locator('#end-period').selectOption(String(i));
+   assert.equal(await page.locator('#course-start').inputValue(),periodTimes[i][0]);assert.equal(await page.locator('#course-end').inputValue(),periodTimes[i][1]);
+  }
+  await page.locator('#start-period').selectOption('4');await page.locator('#end-period').selectOption('5');await ready(page);await save(page);
+  let timed=(await courses(page)).find(c=>c.title==='节次选择');assert.equal(timed.start_time,'13:00');assert.equal(timed.end_time,'14:50');
+  await edit(page,'节次选择');assert(await page.locator('#custom-times').isHidden());assert.equal(await page.locator('#start-period').inputValue(),'4');assert.equal(await page.locator('#end-period').inputValue(),'5');
+  await page.locator('#start-period').selectOption('9');assert.equal(await page.locator('#end-period').inputValue(),'9');assert(await page.locator('#end-period option[value="8"]').evaluate(option=>option.disabled));await ready(page);await save(page);
+  timed=(await courses(page)).find(c=>c.title==='节次选择');assert.equal(timed.start_time,'18:40');assert.equal(timed.end_time,'19:30');
+  // Non-standard times remain exact when saved and edited; invalid custom ranges are rejected.
+  await openNew(page,'自定义时间');await page.locator('#toggle-custom-time').click();assert(await page.locator('#period-times').isHidden());
+  await page.locator('#course-start').fill('08:35');await page.locator('#course-end').fill('08:00');
+  await page.waitForFunction(()=>document.querySelector('#course-validation').textContent.includes('结束时间须晚于开始时间'));assert(await page.locator('#save-course').isDisabled());
+  await page.locator('#course-end').fill('10:05');await ready(page);await save(page);
+  await edit(page,'自定义时间');assert(await page.locator('#custom-times').isVisible());assert.equal(await page.locator('#course-start').inputValue(),'08:35');assert.equal(await page.locator('#course-end').inputValue(),'10:05');
+  await page.locator('#toggle-custom-time').click();await page.locator('#toggle-custom-time').click();assert.equal(await page.locator('#course-start').inputValue(),'08:35');assert.equal(await page.locator('#course-end').inputValue(),'10:05');
+  await page.locator('#course-title').fill('自定义时间已修改');await ready(page);await save(page);
+  timed=(await courses(page)).find(c=>c.title==='自定义时间已修改');assert.equal(timed.start_time,'08:35');assert.equal(timed.end_time,'10:05');
   await openNew(page,'隔周课');assert.equal(await page.locator('#start-status').inputValue(),'started');assert(await page.locator('#first-date').isHidden());assert(await page.locator('#first-date').isDisabled());
   await page.locator('#interval').fill('2');await page.locator('#this-week').selectOption('no');await weekday(page,[0]);
   assert(await page.locator('#next-class-week').isHidden());await ready(page);await save(page);
@@ -70,7 +92,7 @@ async function courses(page){return (await request(page,'/api/me/courses')).cour
    await p.locator('#course-dialog .close-dialog').first().click();
   }
   assert.deepEqual(errors,[]);
-  console.log('Course entry checks passed: started/scheduled, active week, 2/3-week phase, cross-device persistence, monthly/yearly, existing anchors/cancellations, single-occurrence rescheduling, desktop/mobile.');
+  console.log('Course entry checks passed: all 12 periods, inclusive ranges, custom times, started/scheduled, active week, 2/3-week phase, cross-device persistence, monthly/yearly, existing anchors/cancellations, single-occurrence rescheduling, desktop/mobile.');
  }finally{
   await request(page,'/api/auth/delete',{password}).catch(()=>{});await browser.close();
  }

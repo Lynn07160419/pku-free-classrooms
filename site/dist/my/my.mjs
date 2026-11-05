@@ -12,6 +12,7 @@ let session={user:null,csrf:''}, selectedDate=beijingNow().date, view=matchMedia
 let calendar={events:[],courses:[]}, publicData=null, revision=null, preference='balanced', authMode='login';
 let editing=null, selectedEvent=null, chosenBuilding='一教', previewTimer, previewSequence=0, validPreview=false;
 let editorBase=null, editorToday='', editorSelectedDate='', initialSchedule='', initialPhase='', initiallyStarted=true, firstDateChosen=false;
+let editorPeriods=schoolPeriods,customTime=false,customTimeDraft=null;
 let calendarSequence=0, checking=false, loadingPublic=false, formBusy=false;
 
 async function api(path,body,method=body===undefined?'GET':'POST') {
@@ -175,6 +176,42 @@ $('month-weekday').innerHTML=days.map((d,i)=>`<option value="${i}">星期${d}</o
 function chooseBuilding(b){chosenBuilding=b;for(const x of $('place-choices').children)x.setAttribute('aria-pressed',String(x.dataset.building===b));$('custom-location').hidden=b!=='其他地点';$('course-place').required=b==='其他地点';}
 $('place-choices').onclick=e=>{const b=e.target.closest('[data-building]');if(b){chooseBuilding(b.dataset.building);schedulePreview();}};
 
+function timeFields(){
+  $('period-times').hidden=customTime;$('custom-times').hidden=!customTime;
+  for(const id of ['start-period','end-period'])$(id).disabled=customTime;
+  for(const id of ['course-start','course-end'])$(id).disabled=!customTime;
+  $('toggle-custom-time').textContent=customTime?'按节次选择':'自定义';
+  $('toggle-custom-time').setAttribute('aria-expanded',String(customTime));
+  if(customTime)return;
+  const start=Number($('start-period').value);
+  if(Number($('end-period').value)<start)$('end-period').value=String(start);
+  for(const option of $('end-period').options)option.disabled=Number(option.value)<start;
+  $('course-start').value=editorPeriods[start].start;
+  $('course-end').value=editorPeriods[Number($('end-period').value)].end;
+}
+function openTimeFields(c){
+  // Freeze the period table while editing, even if public data refreshes.
+  const periods=publicData?.snapshot?.periods;
+  editorPeriods=Array.isArray(periods)&&periods.length===12&&periods.every((p,i)=>p.period===i+1&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(p.start)&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(p.end)&&p.start<p.end&&(!i||p.start>=periods[i-1].end))?periods.map(p=>({...p})):schoolPeriods;
+  $('start-period').innerHTML=editorPeriods.map((p,i)=>`<option value="${i}">第 ${p.period} 节 · ${p.start}</option>`).join('');
+  $('end-period').innerHTML=editorPeriods.map((p,i)=>`<option value="${i}">第 ${p.period} 节 · ${p.end}</option>`).join('');
+  customTimeDraft={start:c?.start_time||editorPeriods[2].start,end:c?.end_time||editorPeriods[3].end};
+  const start=editorPeriods.findIndex(p=>p.start===customTimeDraft.start),end=editorPeriods.findIndex(p=>p.end===customTimeDraft.end);
+  customTime=start<0||end<start;
+  $('start-period').value=String(customTime?2:start);$('end-period').value=String(customTime?3:end);
+  $('course-start').value=customTimeDraft.start;$('course-end').value=customTimeDraft.end;timeFields();
+}
+$('toggle-custom-time').onclick=()=>{
+  if(customTime){
+    customTimeDraft={start:$('course-start').value,end:$('course-end').value};
+    const start=editorPeriods.findIndex(p=>p.start===customTimeDraft.start),end=editorPeriods.findIndex(p=>p.end===customTimeDraft.end);
+    if(start>=0&&end>=start){$('start-period').value=String(start);$('end-period').value=String(end);}
+  }else{
+    $('course-start').value=customTimeDraft.start;$('course-end').value=customTimeDraft.end;
+  }
+  customTime=!customTime;timeFields();schedulePreview();
+};
+
 const weekStart=d=>addDays(d,-weekday(d));
 const weeksBetween=(a,b)=>Math.round((new Date(a+'T12:00:00+08:00')-new Date(b+'T12:00:00+08:00'))/604800000);
 const mod=(a,b)=>((a%b)+b)%b;
@@ -258,7 +295,7 @@ function openEditor(c=null,scope='all',event=null){
   editorBase=c?structuredClone(c):null;editorToday=beijingNow().date;editorSelectedDate=selectedDate;firstDateChosen=!!c;
   editing=c?{id:c.id,version:c.version,scope,original_date:event.original_date}:null;
   $('course-form').reset();$('editor-title').textContent=c?`修改课程 · ${{one:'仅本次',future:'本次及以后',all:'整个系列'}[scope]}`:'添加课程';
-  $('course-title').value=c?.title||'';$('first-date').value=first;$('course-start').value=c?.start_time||'10:10';$('course-end').value=c?.end_time||'12:00';
+  $('course-title').value=c?.title||'';$('first-date').value=first;openTimeFields(c);
   $('start-status').value=!c||c.started||first<=editorToday?'started':'scheduled';
   initiallyStarted=$('start-status').value==='started';
   $('course-place').value=c?.place||'';$('reference-building').value=c?.reference_building||'';$('course-room').value=c?.room||'';
@@ -277,7 +314,10 @@ function openEditor(c=null,scope='all',event=null){
   $('course-dialog').showModal();schedulePreview();
 }
 $('add-course').onclick=()=>openEditor();
-$('course-form').oninput=()=>{recurrenceFields();schedulePreview();};
+$('course-form').oninput=e=>{
+  if(['start-period','end-period'].includes(e.target.id)){timeFields();customTimeDraft={start:$('course-start').value,end:$('course-end').value};}
+  recurrenceFields();schedulePreview();
+};
 $('course-form').onchange=e=>{
   if(e.target.id==='start-status'&&e.target.value==='scheduled'&&!firstDateChosen){
     $('first-date').value=selectedDate>editorToday?selectedDate:'';
