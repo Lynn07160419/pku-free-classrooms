@@ -1,0 +1,91 @@
+// Deterministic UI acceptance. All personal/data APIs are mocked; no real account is accessed.
+// PKU_SCHEDULE_TEST_URL may target the deployed static assets for the same UI checks.
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const base=process.env.PKU_SCHEDULE_TEST_URL||'http://127.0.0.1:8794';
+const output=process.env.PKU_SCHEDULE_QA_DIR||'.runtime/schedule-qa';
+const freeze=()=>{const D=Date;globalThis.Date=class extends D{constructor(...args){super(...(args.length?args:['2026-11-05T12:00:00+08:00']));}static now(){return new D('2026-11-05T12:00:00+08:00').getTime();}};};
+const buildings=['一教','二教','三教','四教','理教','文史','哲学','地学','国关','政管'];
+const periods=[['08:00','08:50'],['09:00','09:50'],['10:10','11:00'],['11:10','12:00'],['13:00','13:50'],['14:00','14:50'],['15:10','16:00'],['16:10','17:00'],['17:10','18:00'],['18:40','19:30'],['19:40','20:30'],['20:40','21:30']].map(([start,end],i)=>({period:i+1,start,end}));
+const dates=Array.from({length:7},(_,i)=>'2026-11-0'+(i+2));
+const event=(date,id,start_time,end_time,building,title)=>({date,id,original_date:date,start_date:date,start_time,end_time,building,place:building,room:'203',title,version:1,recurrence:{freq:'none'}});
+const initialEvents=dates.flatMap(d=>[event(d,d+'a','10:10','12:00','一教','社会研究方法'),event(d,d+'b','15:10','17:00','二教','统计分析')]);
+function publicFixture(transferOnly=false){
+ const row=(room,overrides={})=>({room,cap:40,...Object.fromEntries(periods.map(p=>['c'+p.period,''])),...overrides});
+ return {snapshot:{fetched_at:'2026-11-05T12:00:00+08:00',periods,queries:dates.slice(3,6).flatMap(date=>buildings.map(building=>({date,building,rows:[...(!transferOnly?[row('101')]:[]),row('102',{c6:'占用'}),row('103',{c5:'占用'})]})))},config:{buildings:Object.fromEntries(buildings.map(b=>[b,{open:'07:00',close:'22:30'}]))}};
+}
+async function setup(browser,width){
+ const context=await browser.newContext({viewport:{width,height:1000}});await context.addInitScript(freeze);
+ const state={events:structuredClone(initialEvents),public:publicFixture(),preference:'balanced',revision:1};
+ const user=()=>({username:'日程演示',revision:state.revision});
+ await context.route('**/api/**',async route=>{
+  const req=route.request(),url=new URL(req.url());let json;
+  if(url.pathname==='/api/auth/session')json={user:user(),csrf:'mock',preferences:{proximity:state.preference}};
+  else if(url.pathname==='/api/me/calendar')json={user:user(),preferences:{proximity:state.preference},events:state.events.filter(e=>e.date>=url.searchParams.get('start')&&e.date<=url.searchParams.get('end')),courses:state.events};
+  else if(url.pathname==='/api/me/preferences'&&req.method()==='PATCH'){state.preference=req.postDataJSON().proximity;state.revision++;json={preferences:{proximity:state.preference}};}
+  else if(url.pathname==='/api/data')json=state.public;
+  else if(url.pathname==='/api/collector/status')json={status:'ready',fetched_at:state.public.snapshot.fetched_at};
+  else throw Error('Unexpected API access: '+req.method()+' '+url.pathname);
+  await route.fulfill({json});
+ });
+ const page=await context.newPage();await page.goto(base+'/my/');await page.locator('.study-item:not(.unavailable)').first().waitFor();
+ return {context,page,state};
+}
+async function refresh(page,state){state.revision++;const response=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/me/calendar');await page.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await response;await page.waitForFunction(()=>!document.querySelector('#timetable').hidden);}
+async function contained(page){assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Horizontal scroll must stay inside the weekly calendar');}
+(async()=>{
+ const browser=await chromium.launch({channel:'chrome',headless:true}),errors=[];
+ try{
+  const desktop=await setup(browser,1440),mobile=await setup(browser,393),{page,state}=desktop;
+  for(const x of [desktop,mobile])x.page.on('pageerror',e=>errors.push(e.message));
+  assert.equal(await page.locator('.day-column').count(),7);
+  assert.equal(await page.locator('.course-item').count(),14);
+  assert.equal(await page.locator('.study-item:not(.unavailable)').count(),3);
+  assert.equal(await page.locator('.study-item.unavailable').count(),4);
+  const day=page.locator('[data-day="2026-11-05"]'),course=day.locator('.course-item').first(),study=day.locator('.study-item');
+  const bounds=await day.boundingBox(),a=await course.boundingBox(),g=await study.boundingBox(),b=await day.locator('.course-item').last().boundingBox();
+  assert(Math.abs(a.y-bounds.y-70)<2);assert(Math.abs(g.y-bounds.y-240)<2);assert(Math.abs(g.height-110)<2);assert(g.y>a.y+a.height&&g.y+g.height<b.y);
+  assert.notEqual(await course.evaluate(e=>getComputedStyle(e).backgroundColor),await study.evaluate(e=>getComputedStyle(e).backgroundColor));
+  const header=await page.locator('[data-date="2026-11-05"]').boundingBox();assert(Math.abs(header.x-bounds.x)<2);assert(Math.abs(header.width-bounds.width)<2);
+  await course.click();assert.equal(await page.locator('#event-title').innerText(),'社会研究方法');await page.locator('#event-dialog .close-dialog').click();
+  await study.click();assert.match(await page.locator('#study-results').innerText(),/全程空闲/);assert.match(await page.locator('#study-results').innerText(),/同楼换教室/);
+  fs.mkdirSync(output,{recursive:true});await page.screenshot({path:output+'/alternatives.png'});await page.locator('#study-dialog .close-dialog').click();
+  await page.locator('#proximity').selectOption('previous');await page.waitForFunction(()=>!document.querySelector('#proximity').disabled);assert.match(await study.innerText(),/一教 101/);
+  await page.locator('#proximity').selectOption('next');await page.waitForFunction(()=>!document.querySelector('#proximity').disabled);assert.match(await study.innerText(),/二教 101/);
+  await page.locator('#proximity').selectOption('balanced');await page.waitForFunction(()=>!document.querySelector('#proximity').disabled);
+  await page.screenshot({path:output+'/desktop-week.png',fullPage:true});await mobile.page.screenshot({path:output+'/mobile-day.png',fullPage:true});
+  await page.locator('[data-day="2026-11-02"] .study-item').click();assert.match(await page.locator('#study-results').innerText(),/暂无完整教室数据/);await page.locator('#study-dialog .close-dialog').click();
+  // A data refresh must update both the schedule and an already open alternatives dialog.
+  await study.click();state.public=publicFixture(true);state.public.snapshot.fetched_at='2026-11-05T12:01:00+08:00';await page.evaluate(()=>window.dispatchEvent(new Event('pageshow')));
+  await page.waitForFunction(()=>document.querySelector('#study-results').textContent.includes('同楼换教室')&&!document.querySelector('#study-results').textContent.includes('全程空闲'));
+  assert.match(await study.innerText(),/102 → 103/);assert.match(await study.innerText(),/换 1 次/);await page.locator('#study-dialog .close-dialog').click();
+  await page.locator('#refresh-classrooms').click();await page.waitForFunction(()=>document.querySelector('#refresh-classrooms').textContent==='已刷新');
+  // Overlapping courses keep separate lanes; their adjacent study gap is not recommended.
+  state.events=initialEvents.map(e=>({...e,conflict:e.date==='2026-11-05'&&e.id.endsWith('a')}));
+  state.events.push({...event('2026-11-05','overlap','11:00','12:10','一教','重叠课程'),conflict:true});await refresh(page,state);
+  await day.locator('[data-course="overlap"]').waitFor();
+  const one=await day.locator('.course-item').filter({hasText:'社会研究方法'}).boundingBox(),two=await day.locator('[data-course="overlap"]').boundingBox();
+  assert(one.x+one.width<=two.x||two.x+two.width<=one.x);assert.equal(await day.locator('.study-item:not(.unavailable)').count(),0);assert.match(await day.locator('.study-item').innerText(),/时间冲突/);
+  // A calendar change invalidates an open recommendation instead of keeping a stale room.
+  await day.locator('.study-item').click();state.events=[];await refresh(page,state);await page.locator('#study-dialog').waitFor({state:'hidden'});await page.locator('.schedule-empty').waitFor();
+  assert.equal(await page.locator('.schedule-empty').count(),1);assert.equal(await page.locator('.study-item').count(),0);
+  // Early/late custom courses are not clipped off the timetable.
+  state.events=[event('2026-11-05','early','00:05','00:10','一教','凌晨课程'),event('2026-11-05','late','23:40','23:59','二教','晚课')];await refresh(page,state);
+  await page.locator('[data-course="late"]').waitFor();
+  const frame=await page.locator('#calendar').boundingBox();for(const id of ['early','late']){const box=await page.locator(`[data-course="${id}"]`).boundingBox();assert(box.y>=frame.y&&box.y+box.height<=frame.y+frame.height+1);}
+  for(const width of [393,320]){
+   await mobile.page.setViewportSize({width,height:852});await contained(mobile.page);assert.equal(await mobile.page.locator('.day-column').count(),1);
+   await mobile.page.locator('#week-view').click();assert.equal(await mobile.page.locator('.day-column').count(),7);await contained(mobile.page);
+   assert(await mobile.page.locator('#schedule-scroll').evaluate(e=>e.scrollWidth>e.clientWidth));
+   await mobile.page.locator('#schedule-scroll').evaluate(e=>e.scrollLeft=440);
+   const hb=await mobile.page.locator('[data-date="2026-11-05"]').boundingBox(),cb=await mobile.page.locator('[data-day="2026-11-05"]').boundingBox();assert(Math.abs(hb.x-cb.x)<2);
+   const axis=await mobile.page.locator('.time-axis').boundingBox(),scroll=await mobile.page.locator('#schedule-scroll').boundingBox();assert(Math.abs(axis.x-scroll.x)<2,'Time axis remains visible while swiping the week');
+   if(width===320)await mobile.page.screenshot({path:output+'/mobile-week-320.png',fullPage:true});
+   await mobile.page.locator('#day-view').click();await contained(mobile.page);
+  }
+  assert.deepEqual(errors,[]);
+  const result={url:base+'/my/',checked_at:new Date().toISOString(),mocked_apis:true,real_accounts_accessed:false,week_and_day:true,time_geometry:true,colors:true,full_and_transfer_options:true,preference_sort:true,refresh_updates_open_dialog:true,missing_data:true,overlap_lanes:true,phone_320_and_393:true};
+  fs.writeFileSync(output+'/result.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result));
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exit(1);});

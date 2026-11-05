@@ -22,15 +22,16 @@
       <div class="date-controls"><button type="button" class="quiet" id="previous-week" aria-label="上一周">‹</button><label class="date-jump"><span class="sr-only">跳转日期</span><input id="calendar-date" type="date" min="2000-01-01" max="2100-12-31" required></label><button type="button" class="quiet" id="next-week" aria-label="下一周">›</button><button type="button" class="text-button" id="today">今天</button></div>
       <div class="view-controls" role="group" aria-label="课表视图"><button type="button" class="quiet" id="day-view">日</button><button type="button" class="quiet" id="week-view">周</button></div>
     </div>
-    <div id="week-strip" class="week-strip" role="group" aria-label="本周日期"></div>
-    <div id="calendar" class="calendar" aria-live="polite"></div>
-    <section id="recommendations" class="recommendations">
-      <div id="study-heading-row" class="recommendation-heading" hidden><h2 id="study-heading">课间自习</h2><label id="study-preference"><span class="sr-only">推荐偏好</span><select id="proximity"><option value="balanced">兼顾前后两堂课</option><option value="next">靠近下一堂课</option><option value="previous">靠近上一堂课</option></select></label></div>
-      <div id="study-results" aria-live="polite"></div>
-      <div id="study-tools" class="study-tools" hidden><details id="study-notes"><summary>说明</summary><p>时间均为北京时间。距离与移动时间为估算；到下一堂课提前 5 分钟。</p><p id="snapshot-time"></p></details><button type="button" id="refresh-classrooms" class="text-button" aria-label="刷新教室数据">刷新</button></div>
-    </section>
+    <div class="schedule-heading"><div class="schedule-legend" aria-label="日程颜色"><span class="course-key">课程</span><span class="study-key">推荐自习</span></div><label id="study-preference" hidden><span class="sr-only">推荐偏好</span><select id="proximity"><option value="balanced">兼顾前后两堂课</option><option value="next">靠近下一堂课</option><option value="previous">靠近上一堂课</option></select></label></div>
+    <div id="schedule-scroll" class="schedule-scroll"><div id="schedule-content" class="schedule-content"><div id="week-strip" class="week-strip" role="group" aria-label="本周日期"></div><div id="calendar" class="calendar" aria-live="polite"></div></div></div>
+    <div id="study-tools" class="study-tools" hidden><details id="study-notes"><summary>说明</summary><p>时间均为北京时间。距离与移动时间为估算；到下一堂课提前 5 分钟。</p><p id="snapshot-time"></p></details><button type="button" id="refresh-classrooms" class="text-button" aria-label="刷新教室数据">刷新</button></div>
   </section>
 </main>
+
+<dialog id="study-dialog" aria-labelledby="study-heading">
+  <div class="dialog-heading"><h2 id="study-heading">课间自习</h2><button type="button" class="quiet close-dialog" aria-label="关闭自习推荐">×</button></div>
+  <div id="study-results" aria-live="polite"></div>
+</dialog>
 
 <dialog id="course-dialog" aria-labelledby="editor-title">
   <div class="dialog-heading"><h2 id="editor-title">添加课程</h2><button type="button" class="quiet close-dialog" aria-label="关闭课程编辑">×</button></div>

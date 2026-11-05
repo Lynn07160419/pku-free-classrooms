@@ -23,8 +23,9 @@ async function edit(page,label){await page.locator('.course-item').filter({hasTe
   await desktop.locator('#recovery-dialog .close-dialog').click();await desktop.locator('#timetable').waitFor({state:'visible'});
   assert.equal(await desktop.locator('.day-column').count(),7);
   await add(desktop,'10:10','12:00','社会学');await add(desktop,'15:10','17:00');
-  await desktop.waitForFunction(()=>document.querySelector('#study-results').textContent.includes('全程空闲'));
+  await desktop.locator('.study-item:not(.unavailable)').first().click();
   assert.match(await desktop.locator('#study-results').innerText(),/13:00–14:50/);assert.match(await desktop.locator('#study-results').innerText(),/同楼换教室/);
+  await desktop.locator('#study-dialog .close-dialog').click();
   assert.equal(await desktop.locator('.course-item').filter({hasText:'未命名课程'}).count(),1);
   await login(mobile);assert.equal(await mobile.locator('.day-column').count(),1);await mobile.locator('.course-item').filter({hasText:'社会学'}).waitFor();
   // Another device saves, and returning to the page reads the change.
@@ -55,8 +56,10 @@ async function edit(page,label){await page.locator('.course-item').filter({hasTe
   await desktop.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await desktop.waitForFunction(()=>document.querySelector('#proximity').value==='next');
   // Future dates keep the timetable, while recommendations explicitly lack room data.
   await mobile.locator('#calendar-date').fill('2026-11-12');await mobile.locator('#calendar-date').dispatchEvent('change');
-  await mobile.waitForFunction(()=>document.querySelector('#study-results').textContent.includes('暂无完整教室数据'));
-  await mobile.locator('#today').click();await mobile.waitForFunction(()=>document.querySelector('#study-results').textContent.includes('全程空闲'));
+  await mobile.locator('.study-item.unavailable').first().click();
+  assert.match(await mobile.locator('#study-results').innerText(),/暂无完整教室数据/);
+  await mobile.locator('#study-dialog .close-dialog').click();
+  await mobile.locator('#today').click();await mobile.locator('.study-item:not(.unavailable)').first().waitFor();
   for(const page of [desktop,mobile])assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   fs.mkdirSync('.runtime/personal-qa',{recursive:true});
   await desktop.screenshot({path:'.runtime/personal-qa/desktop.png',fullPage:true});await mobile.screenshot({path:'.runtime/personal-qa/mobile.png',fullPage:true});
