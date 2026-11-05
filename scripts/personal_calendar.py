@@ -38,6 +38,11 @@ def validate_course(raw):
     if not isinstance(raw, dict):
         raise Invalid('课程格式无效')
     first = day(raw.get('start_date'))
+    started, align_start = raw.get('started'), raw.get('align_start', False)
+    if ('started' in raw and type(started) is not bool) or type(align_start) is not bool:
+        raise Invalid('请选择课程是否已开始')
+    if align_start and not started:
+        raise Invalid('未开始的课程请填写第一次上课日期')
     times = [raw.get(k) for k in ('start_time', 'end_time')]
     if any(not isinstance(t, str) or not re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d', t) for t in times):
         raise Invalid('请输入有效的上课和下课时间')
@@ -88,12 +93,27 @@ def validate_course(raw):
                 rule['weekday'] = integer(repeat.get('weekday', first.weekday()), 0, 6, '星期')
                 if mode == 'nth_weekday':
                     rule['nth'] = integer(repeat.get('nth', (first.day - 1) // 7 + 1), 1, 5, '第几个星期')
+        if freq == 'yearly' and ('month' in repeat or 'month_day' in repeat):
+            rule['month'] = integer(repeat.get('month', first.month), 1, 12, '月份')
+            rule['month_day'] = integer(repeat.get('month_day', first.day), 1, 31, '日期')
+            try:
+                date(2000, rule['month'], rule['month_day'])  # February 29 is a valid yearly rule.
+            except ValueError:
+                raise Invalid('这个月份没有所选日期')
     result = {'title': text(raw.get('title', ''), 100, '课程名称'),
               'start_date': first.isoformat(), 'start_time': times[0], 'end_time': times[1],
               'building': building, 'place': place, 'reference_building': reference,
               'room': text(raw.get('room', ''), 30, '教室号'), 'recurrence': rule}
-    # The date really is the first class, rather than a hidden earlier anchor.
-    if next(iter(iter_rule(result)), None) != datetime.combine(first, time()):
+    if started is not None:
+        result['started'] = started
+    # Ongoing courses are entered by active week/month; store the actual first
+    # occurrence, not the temporary period boundary sent by the editor.
+    actual_first = next(iter(iter_rule(result)), None)
+    if align_start:
+        if actual_first is None or actual_first.year > 2100:
+            raise Invalid('所选范围没有上课日期，请检查重复规则和截止日期')
+        result['start_date'] = actual_first.date().isoformat()
+    elif actual_first != datetime.combine(first, time()):
         raise Invalid('首次上课日期与循环规则不一致，请调整日期或星期')
     return result
 
@@ -119,6 +139,8 @@ def iter_rule(course):
         else:
             kw['byweekday'] = r['weekday']
             kw['bysetpos'] = r['nth'] if mode == 'nth_weekday' else -1
+    if r['freq'] == 'yearly' and 'month' in r:
+        kw['bymonth'], kw['bymonthday'] = r['month'], r['month_day']
     return rrule({'daily': DAILY, 'weekly': WEEKLY, 'monthly': MONTHLY, 'yearly': YEARLY}[r['freq']], **kw)
 
 

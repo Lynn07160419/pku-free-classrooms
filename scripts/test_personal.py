@@ -15,6 +15,27 @@ def course(**kw):
 
 
 class CalendarTests(unittest.TestCase):
+    def test_ongoing_courses_resolve_active_period_without_historical_first_date(self):
+        c=validate_course(course(started=True,align_start=True,start_date='2026-11-09',
+            recurrence={'freq':'weekly','interval':2,'weekdays':[2,4],'end':'count','count':3}))
+        self.assertEqual(c['start_date'],'2026-11-11')
+        self.assertEqual(preview(c),['2026-11-11','2026-11-13','2026-11-25'])
+        self.assertTrue(c['started']);self.assertNotIn('align_start',c)
+        self.assertEqual(validate_course(c),c)
+        monthly=validate_course(course(started=True,align_start=True,start_date='2026-11-01',
+            recurrence={'freq':'monthly','mode':'date','month_day':31}))
+        self.assertEqual(preview(monthly),['2026-12-31','2027-01-31','2027-03-31'])
+        yearly=validate_course(course(started=True,align_start=True,start_date='2026-01-01',
+            recurrence={'freq':'yearly','month':2,'month_day':29}))
+        self.assertEqual(preview(yearly),['2028-02-29','2032-02-29','2036-02-29'])
+        self.assertEqual(validate_course(yearly),yearly)
+        with self.assertRaises(Invalid):validate_course(course(started=False,align_start=True))
+        with self.assertRaises(Invalid):validate_course(course(started='yes'))
+        with self.assertRaises(Invalid):validate_course(course(started=True,align_start=True,
+            recurrence={'freq':'yearly','month':2,'month_day':30}))
+        with self.assertRaises(Invalid):validate_course(course(start_date='2026-11-02',
+            started=False,recurrence={'freq':'weekly','weekdays':[3]}))
+
     def test_biweekly_and_triweekly_anchor_multiple_weekdays(self):
         for n,expected in [(2,['2026-11-05','2026-11-16','2026-11-19']),(3,['2026-11-05','2026-11-23','2026-11-26'])]:
             c=validate_course(course(recurrence={'freq':'weekly','interval':n,'weekdays':[0,3]}))
@@ -74,6 +95,21 @@ class PersonalTests(unittest.TestCase):
         self.api=PersonalAPI(Path(self.tmp.name)/'personal.db','https://test.local',now=lambda:self.clock)
         self.a=Client(self.api);self.b=Client(self.api)
     def tearDown(self):self.tmp.cleanup()
+    def test_ongoing_future_first_saved_across_devices_and_renamed_without_shift(self):
+        self.a.register('student1')
+        self.b.call('/api/auth/login',{'username':'student1','password':'test-password-123'})
+        raw=course(started=True,align_start=True,start_date='2026-11-09',
+            recurrence={'freq':'weekly','interval':3,'weekdays':[2],'end':'forever'})
+        status,result=self.a.call('/api/me/courses',raw);self.assertEqual(status,200)
+        saved=self.b.call('/api/me/courses')[1]['courses'][0]
+        self.assertTrue(saved['started']);self.assertEqual(saved['start_date'],'2026-11-11')
+        self.assertNotIn('align_start',saved)
+        saved['title']='Renamed'
+        self.assertEqual(self.b.call('/api/me/courses/'+result['id'],
+            {'version':1,'scope':'all','course':saved},'PATCH')[0],200)
+        events=self.a.call('/api/me/calendar?start=2026-11-01&end=2026-12-10')[1]['events']
+        self.assertEqual([e['date'] for e in events],['2026-11-11','2026-12-02'])
+
     def test_auth_recovery_revocation_password_delete(self):
         status,result=self.a.register('student1');self.assertEqual(status,200)
         recovery=result['recovery_code']
