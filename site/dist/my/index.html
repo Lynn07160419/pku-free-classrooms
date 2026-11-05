@@ -48,7 +48,7 @@
       <div id="yearly-fields" class="form-row" hidden><label>月份<input id="year-month" type="number" min="1" max="12" required></label><label>日期<input id="year-day" type="number" min="1" max="31" required></label></div>
       <div id="repeat-end-fields" class="form-row"><label>重复至<select id="repeat-end"><option value="forever">持续重复</option><option value="until">截止日期</option><option value="count">计划次数</option></select></label><label id="until-label" hidden>截止日期<input id="until" type="date" min="2000-01-01" max="2100-12-31"></label><label id="count-label" hidden><span id="count-title">计划次数（含首次）</span><input id="repeat-count" type="number" min="1" max="10000" value="16"></label></div>
     </section>
-    <p id="preview-dates" class="muted small" aria-live="polite"></p>
+    <p id="course-validation" class="error" role="status"></p>
     <p id="course-error" class="error" role="alert"></p><button type="button" class="text-button" id="reload-course" hidden>重新载入这门课</button>
     <div class="form-actions"><button type="button" class="quiet close-dialog">取消</button><button class="primary" id="save-course">保存课程</button></div>
   </form>

@@ -10,7 +10,7 @@ async function request(page,path,body,method){return page.evaluate(async({path,b
  const r=await fetch(path,{method:method||(body?'POST':'GET'),headers:body?{'Content-Type':'application/json','X-CSRF-Token':session.csrf}:{},body:body?JSON.stringify(body):undefined});
  const result=await r.json();if(!r.ok)throw Error(result.error);return result;
 },{path,body,method});}
-async function dates(page,expected){await page.waitForFunction(expected=>document.querySelector('#preview-dates').textContent.includes(expected),expected.replaceAll('-','/'));}
+async function ready(page){await page.waitForFunction(()=>!document.querySelector('#save-course').disabled);assert(await page.locator('#course-validation').isHidden());assert(!(await page.locator('#course-dialog').innerText()).includes('日期预览'));}
 async function save(page){await page.waitForFunction(()=>!document.querySelector('#save-course').disabled);await page.locator('#save-course').click();await page.waitForFunction(()=>!document.querySelector('#course-dialog').open);}
 async function weekday(page,values){for(let i=0;i<7;i++)await page.locator(`#weekdays input[value="${i}"]`).setChecked(values.includes(i));}
 async function openNew(page,title){await page.locator('#add-course').click();await page.locator('#course-title').fill(title);}
@@ -27,41 +27,43 @@ async function courses(page){return (await request(page,'/api/me/courses')).cour
   await page.locator('#recovery-dialog').waitFor({state:'visible'});await page.locator('#recovery-dialog .close-dialog').click();
   await openNew(page,'隔周课');assert.equal(await page.locator('#start-status').inputValue(),'started');assert(await page.locator('#first-date').isHidden());assert(await page.locator('#first-date').isDisabled());
   await page.locator('#interval').fill('2');await page.locator('#this-week').selectOption('no');await weekday(page,[0]);
-  assert(await page.locator('#next-class-week').isHidden());await dates(page,'2026-11-09');await save(page);
+  assert(await page.locator('#next-class-week').isHidden());await ready(page);await save(page);
   let saved=(await courses(page)).find(c=>c.title==='隔周课');assert.equal(saved.start_date,'2026-11-09');assert.equal(saved.started,true);
   // A course that already started may have its first recorded occurrence next week.
   await phone.goto(base+'/my/');await phone.locator('#username').fill(username);await phone.locator('#auth-password').fill(password);await phone.locator('#auth-submit').click();await phone.locator('#timetable').waitFor({state:'visible'});
   await goDate(phone,'2026-11-09');await edit(phone,'隔周课');assert.equal(await phone.locator('#start-status').inputValue(),'started');assert(await phone.locator('#first-date').isHidden());assert.equal(await phone.locator('#this-week').inputValue(),'no');
-  await phone.locator('#course-title').fill('隔周课已修改');await dates(phone,'2026-11-09');await save(phone);
+  await phone.locator('#course-title').fill('隔周课已修改');await ready(phone);await save(phone);
   saved=(await courses(page)).find(c=>c.title==='隔周课已修改');assert.equal(saved.start_date,'2026-11-09');
   await page.evaluate(()=>window.dispatchEvent(new Event('pageshow')));
-  await openNew(page,'三周课');await page.locator('#interval').fill('3');await page.locator('#this-week').selectOption('no');await page.locator('#next-class-week').selectOption('2');await weekday(page,[2]);await dates(page,'2026-11-18');
-  assert.match(await page.locator('#preview-dates').innerText(),/2026\/12\/09/);await save(page);
+  await openNew(page,'三周课');await page.locator('#interval').fill('3');await page.locator('#this-week').selectOption('no');await page.locator('#next-class-week').selectOption('2');await weekday(page,[2]);await ready(page);
+  await save(page);
   saved=(await courses(page)).find(c=>c.title==='三周课');assert.equal(saved.start_date,'2026-11-18');
+  const triple=await request(page,'/api/me/calendar?start=2026-11-01&end=2026-12-31');assert.deepEqual(triple.events.filter(c=>c.id===saved.id).map(c=>c.date),['2026-11-18','2026-12-09','2026-12-30']);
   // An explicitly scheduled course must have a first date and keeps it on reload.
   await openNew(page,'未开始的课');await page.locator('#start-status').selectOption('scheduled');assert(await page.locator('#first-date').isVisible());
   await page.locator('#first-date').fill('');await page.waitForFunction(()=>document.querySelector('#save-course').disabled);assert(await page.locator('#first-date').evaluate(el=>!el.validity.valid));
-  await page.locator('#first-date').fill('2026-11-20');await page.locator('#first-date').dispatchEvent('change');await dates(page,'2026-11-20');await save(page);
+  await page.locator('#first-date').fill('2026-11-20');await page.locator('#first-date').dispatchEvent('change');await ready(page);await save(page);
   saved=(await courses(page)).find(c=>c.title==='未开始的课');assert.equal(saved.start_date,'2026-11-20');assert.equal(saved.started,false);
   await goDate(page,'2026-11-20');await edit(page,'未开始的课');assert.equal(await page.locator('#start-status').inputValue(),'scheduled');assert(await page.locator('#first-date').isVisible());await page.locator('#course-dialog .close-dialog').first().click();
   // Weekly multi-day courses use this week's weekdays even on another displayed week.
-  await openNew(page,'本周多日课');await weekday(page,[0,3]);await page.locator('#interval').fill('2');await dates(page,'2026-11-02');assert.match(await page.locator('#preview-dates').innerText(),/2026\/11\/05.*2026\/11\/16/);await save(page);
-  await openNew(page,'月底课');await page.locator('#frequency').selectOption('monthly');await page.locator('#month-mode').selectOption('last_day');await dates(page,'2026-11-30');await save(page);
-  await openNew(page,'闰年课');await page.locator('#frequency').selectOption('yearly');await page.locator('#year-month').fill('2');await page.locator('#year-day').fill('29');await dates(page,'2028-02-29');await save(page);
+  await openNew(page,'本周多日课');await weekday(page,[0,3]);await page.locator('#interval').fill('2');await ready(page);await save(page);
+  const multi=await request(page,'/api/me/calendar?start=2026-11-01&end=2026-11-30');assert.deepEqual(multi.events.filter(c=>c.title==='本周多日课').map(c=>c.date),['2026-11-02','2026-11-05','2026-11-16','2026-11-19','2026-11-30']);
+  await openNew(page,'月底课');await page.locator('#frequency').selectOption('monthly');await page.locator('#month-mode').selectOption('last_day');await ready(page);await save(page);
+  await openNew(page,'闰年课');await page.locator('#frequency').selectOption('yearly');await page.locator('#year-month').fill('2');await page.locator('#year-day').fill('29');await ready(page);await save(page);
   // Existing historical series and its cancellation survive a title-only edit.
   const legacy={title:'原有课程',start_date:'2026-10-01',start_time:'08:00',end_time:'08:50',building:'一教',recurrence:{freq:'weekly',interval:2,weekdays:[3],end:'forever'}};
   const created=await request(page,'/api/me/courses',legacy);
   await request(page,'/api/me/courses/'+created.id,{version:1,scope:'one',original_date:'2026-10-15'},'DELETE');
-  await goDate(page,'2026-10-29');await edit(page,'原有课程');assert(await page.locator('#first-date').isHidden());await page.locator('#course-title').fill('原有课程改名');await dates(page,'2026-10-01');await save(page);
+  await goDate(page,'2026-10-29');await edit(page,'原有课程');assert(await page.locator('#first-date').isHidden());await page.locator('#course-title').fill('原有课程改名');await ready(page);await save(page);
   saved=(await courses(page)).find(c=>c.title==='原有课程改名');assert.equal(saved.start_date,'2026-10-01');
   let result=await request(page,'/api/me/calendar?start=2026-10-01&end=2026-11-30');assert.deepEqual(result.events.filter(c=>c.id===created.id).map(c=>c.date),['2026-10-01','2026-10-29','2026-11-12','2026-11-26']);
   // Single-occurrence rescheduling retains a date control; it is not a first-date question.
-  await edit(page,'原有课程改名','one');assert(await page.locator('#start-status').isHidden());assert.equal(await page.locator('#first-date-title').innerText(),'本次上课日期');await page.locator('#first-date').fill('2026-10-30');await dates(page,'2026-10-30');await save(page);
+  await edit(page,'原有课程改名','one');assert(await page.locator('#start-status').isHidden());assert.equal(await page.locator('#first-date-title').innerText(),'本次上课日期');await page.locator('#first-date').fill('2026-10-30');await ready(page);await save(page);
   result=await request(page,'/api/me/calendar?start=2026-10-29&end=2026-10-30');assert.equal(result.events.find(c=>c.id===created.id).date,'2026-10-30');
   fs.mkdirSync('.runtime/course-start-qa',{recursive:true});
   // Capture the actual form states at both widths.
   for(const [p,width] of [[page,1440],[phone,393]]){
-   await openNew(p,'');await p.locator('#interval').fill('2');await dates(p,'2026-11-');
+   await openNew(p,'');await p.locator('#interval').fill('2');await ready(p);
    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    await p.screenshot({path:`.runtime/course-start-qa/started-${width}.png`,fullPage:true});
    await p.locator('#start-status').selectOption('scheduled');await p.screenshot({path:`.runtime/course-start-qa/scheduled-${width}.png`,fullPage:true});

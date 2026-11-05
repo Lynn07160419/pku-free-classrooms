@@ -242,14 +242,14 @@ function formCourse(){
 }
 function schedulePreview(){
   clearTimeout(previewTimer);validPreview=false;$('save-course').disabled=true;const seq=++previewSequence;
-  if(!$('first-date').disabled&&!$('first-date').value){$('preview-dates').textContent='请选择'+$('first-date-title').textContent;return;}
-  $('preview-dates').textContent='核对上课日期…';
+  $('course-validation').textContent='';
+  if(!$('first-date').disabled&&!$('first-date').value){$('course-validation').textContent='请选择'+$('first-date-title').textContent;return;}
   previewTimer=setTimeout(async()=>{
     try {
       const r=await api('/api/me/courses/preview',{...formCourse(),edit:editing});
       if(seq!==previewSequence||!$('course-dialog').open)return;
-      $('preview-dates').textContent=r.dates.length?'日期预览：'+r.dates.map(d=>d.replaceAll('-','/')).join('、'):'此系列已没有上课日期，请检查截止日期或单次取消记录。';validPreview=r.dates.length>0;$('save-course').disabled=formBusy||!validPreview;
-    } catch(e){if(seq===previewSequence){$('preview-dates').textContent=e.message;}}
+      $('course-validation').textContent=r.dates.length?'':'此系列已没有上课日期，请检查截止日期或单次取消记录。';validPreview=r.dates.length>0;$('save-course').disabled=formBusy||!validPreview;
+    } catch(e){if(seq===previewSequence){$('course-validation').textContent=e.message;}}
   },350);
 }
 
