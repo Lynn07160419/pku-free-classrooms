@@ -1,0 +1,161 @@
+import copy
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from personal_api import PersonalAPI
+from personal_calendar import validate_course, dates_between, preview, expand, mark_conflicts, Invalid
+from backup_personal import backup
+
+
+def course(**kw):
+    return {**dict(title='',start_date='2026-11-05',start_time='10:10',end_time='12:00',building='一教',
+                   recurrence={'freq':'weekly','interval':1,'weekdays':[3],'end':'forever'}),**kw}
+
+
+class CalendarTests(unittest.TestCase):
+    def test_biweekly_and_triweekly_anchor_multiple_weekdays(self):
+        for n,expected in [(2,['2026-11-05','2026-11-16','2026-11-19']),(3,['2026-11-05','2026-11-23','2026-11-26'])]:
+            c=validate_course(course(recurrence={'freq':'weekly','interval':n,'weekdays':[0,3]}))
+            self.assertEqual(preview(c),expected)
+
+    def test_monthly_skips_and_last_day(self):
+        c=validate_course(course(start_date='2026-01-31',recurrence={'freq':'monthly','mode':'date','month_day':31}))
+        self.assertEqual(preview(c),['2026-01-31','2026-03-31','2026-05-31'])
+        c=validate_course(course(start_date='2028-01-31',recurrence={'freq':'monthly','mode':'last_day'}))
+        self.assertEqual(preview(c),['2028-01-31','2028-02-29','2028-03-31'])
+        c=validate_course(course(start_date='2026-11-05',recurrence={'freq':'monthly','mode':'nth_weekday','nth':1,'weekday':3}))
+        self.assertEqual(preview(c),['2026-11-05','2026-12-03','2027-01-07'])
+        c=validate_course(course(start_date='2026-11-26',recurrence={'freq':'monthly','mode':'last_weekday','weekday':3}))
+        self.assertEqual(preview(c),['2026-11-26','2026-12-31','2027-01-28'])
+
+    def test_leap_year_end_and_count(self):
+        c=validate_course(course(start_date='2028-02-29',recurrence={'freq':'yearly'}))
+        self.assertEqual(preview(c),['2028-02-29','2032-02-29','2036-02-29'])
+        c=validate_course(course(recurrence={'freq':'daily','end':'until','until':'2026-11-06'}))
+        self.assertEqual(preview(c),['2026-11-05','2026-11-06'])
+        c=validate_course(course(recurrence={'freq':'daily','end':'count','count':2}))
+        self.assertEqual(len(expand(c,'2026-11-05','2026-11-10',[{'original_date':'2026-11-05','payload':None}])),1)
+        with self.assertRaises(Invalid):dates_between(c,'2026-01-01','2026-12-31')
+        with self.assertRaises(Invalid):validate_course(course(end_time='09:00'))
+
+    def test_moved_in_and_conflicts(self):
+        c={**validate_course(course()),'id':'one','version':1}
+        moved=validate_course(course(start_date='2026-12-01',recurrence={'freq':'none'}))
+        events=expand(c,'2026-12-01','2026-12-01',[{'original_date':'2026-11-05','payload':moved}])
+        self.assertEqual(events[0]['original_date'],'2026-11-05')
+        events.append({**events[0],'id':'two','start_time':'11:00','end_time':'13:00'})
+        self.assertTrue(all(e['conflict'] for e in mark_conflicts(events)))
+        self.assertEqual(preview(c,'2026-11-12'),['2026-11-05'])
+        self.assertEqual(preview(c,exceptions=[{'original_date':'2026-11-05','payload':None}]),['2026-11-12','2026-11-19','2026-11-26'])
+
+
+class Client:
+    def __init__(self,api):self.api,self.cookie,self.csrf=api,'','';self.call('/api/auth/session')
+    def call(self,path,body=None,method=None,**extra):
+        data=json.dumps(body).encode() if body is not None else b''
+        path,_,query=path.partition('?')
+        env={'PATH_INFO':path,'QUERY_STRING':query,'HTTP_HOST':'test.local','HTTP_ORIGIN':'https://test.local',
+             'REQUEST_METHOD':method or ('POST' if body is not None else 'GET'),'HTTP_COOKIE':self.cookie,
+             'HTTP_X_CSRF_TOKEN':self.csrf,'CONTENT_LENGTH':str(len(data)),'wsgi.input':io.BytesIO(data),'REMOTE_ADDR':'127.0.0.1',**extra}
+        info=[]
+        result=json.loads(b''.join(self.api(env,lambda s,h:info.append((int(s.split()[0]),dict(h))))))
+        if 'Set-Cookie' in info[0][1]:self.cookie=info[0][1]['Set-Cookie'].split(';')[0]
+        if 'csrf' in result:self.csrf=result['csrf']
+        self.headers=info[0][1]
+        return info[0][0],result
+    def register(self,name):return self.call('/api/auth/register',{'username':name,'password':'test-password-123'})
+
+
+class PersonalTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory();self.clock=1800000000
+        self.api=PersonalAPI(Path(self.tmp.name)/'personal.db','https://test.local',now=lambda:self.clock)
+        self.a=Client(self.api);self.b=Client(self.api)
+    def tearDown(self):self.tmp.cleanup()
+    def test_auth_recovery_revocation_password_delete(self):
+        status,result=self.a.register('student1');self.assertEqual(status,200)
+        recovery=result['recovery_code']
+        self.assertIn('Secure',self.a.headers['Set-Cookie']);self.assertIn('HttpOnly',self.a.headers['Set-Cookie'])
+        self.assertEqual(self.b.call('/api/auth/login',{'username':'student1','password':'test-password-123'})[0],200)
+        self.a.call('/api/me/courses',course())
+        code,reset=self.a.call('/api/auth/recover',{'username':'student1','password':'new-password-123','recovery_code':recovery})
+        self.assertEqual(code,200);self.assertNotEqual(reset['recovery_code'],recovery)
+        self.assertEqual(self.b.call('/api/me/courses')[0],401)
+        self.assertEqual(self.a.call('/api/auth/recover',{'username':'student1','password':'new-password-123','recovery_code':recovery})[0],401)
+        self.assertEqual(self.a.call('/api/auth/password',{'password':'new-password-123','new_password':'third-password-123'})[0],200)
+        self.assertEqual(self.a.call('/api/auth/logout',{})[0],200)
+        self.assertEqual(self.a.call('/api/me/courses')[0],401)
+        self.a.call('/api/auth/login',{'username':'student1','password':'third-password-123'})
+        self.assertEqual(self.a.call('/api/auth/delete',{'password':'third-password-123'})[0],200)
+        with self.api.db() as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM courses').fetchone()[0],0)
+            self.assertEqual(db.execute('SELECT count(*) FROM users').fetchone()[0],0)
+
+    def test_isolation_csrf_origin_versions_and_sync(self):
+        self.a.register('student1');self.b.register('student2')
+        code,data=self.a.call('/api/me/courses',course());self.assertEqual(code,200);key=data['id']
+        self.assertEqual(self.b.call('/api/me/courses')[1]['courses'],[])
+        change={'scope':'all','version':1,'course':course(title='changed')}
+        self.assertEqual(self.b.call('/api/me/courses/'+key,change,'PATCH')[0],404)
+        self.assertEqual(self.a.call('/api/me/courses/'+key,change,'PATCH',HTTP_X_CSRF_TOKEN='wrong')[0],403)
+        self.assertEqual(self.a.call('/api/me/courses/'+key,change,'PATCH',HTTP_ORIGIN='https://evil.local')[0],403)
+        self.assertEqual(self.a.call('/api/me/courses/'+key,change,'PATCH')[0],200)
+        self.assertEqual(self.a.call('/api/me/courses/'+key,change,'PATCH')[0],409)
+        self.b.call('/api/auth/login',{'username':'student1','password':'test-password-123'})
+        self.assertEqual(self.b.call('/api/me/courses')[1]['courses'][0]['title'],'changed')
+        self.a.call('/api/me/preferences',{'proximity':'next'},'PATCH')
+        self.assertEqual(self.b.call('/api/me')[1]['preferences']['proximity'],'next')
+
+    def test_cancel_move_split_and_counts(self):
+        self.a.register('student1')
+        base=course(recurrence={'freq':'daily','end':'count','count':5})
+        key=self.a.call('/api/me/courses',base)[1]['id']
+        self.assertEqual(self.a.call('/api/me/courses/'+key,{'version':1,'scope':'one','original_date':'2026-11-06'},'DELETE')[0],200)
+        moved=course(start_date='2026-12-01',recurrence={'freq':'none'},building='',place='图书馆',reference_building='一教')
+        self.assertEqual(self.a.call('/api/me/courses/'+key,{'version':2,'scope':'one','original_date':'2026-11-05','course':moved},'PATCH')[0],200)
+        events=self.a.call('/api/me/calendar?start=2026-12-01&end=2026-12-01')[1]['events']
+        self.assertEqual(len(events),1);self.assertEqual(events[0]['place'],'图书馆')
+        future=course(start_date='2026-11-07',title='future',recurrence={'freq':'daily','end':'count','count':5})
+        self.assertEqual(self.a.call('/api/me/courses/'+key,{'version':3,'scope':'future','original_date':'2026-11-07','course':future},'PATCH')[0],200)
+        data=self.a.call('/api/me/calendar?start=2026-11-01&end=2026-12-05')[1]
+        self.assertEqual([e['date'] for e in data['events']],['2026-11-07','2026-11-08','2026-11-09','2026-12-01'])
+        self.assertEqual(data['events'][0]['title'],'future')
+        self.assertEqual(self.a.call('/api/me/calendar?start=2026-01-01&end=2026-12-31')[0],400)
+
+    def test_rate_limit_expiry_and_no_plaintext_storage(self):
+        self.a.register('student1')
+        for i in range(8):self.b.call('/api/auth/login',{'username':'student1','password':'wrong-password'})
+        self.assertEqual(self.b.call('/api/auth/login',{'username':'student1','password':'test-password-123'})[0],429)
+        with self.api.db() as db:
+            user=db.execute('SELECT * FROM users').fetchone()
+            self.assertTrue(user['password'].startswith('$argon2id$'))
+            self.assertNotIn('test-password',user['password'])
+            self.assertNotEqual(db.execute('SELECT token FROM sessions WHERE user_id IS NOT NULL').fetchone()[0],self.a.cookie.split('=')[1])
+        self.clock+=31*86400
+        self.assertEqual(self.a.call('/api/me')[0],401)
+
+    def test_online_backup_and_retention(self):
+        self.a.register('student1');self.a.call('/api/me/courses',course(title='saved'))
+        with self.api.db() as live:
+            for _ in range(9): saved=backup(self.api.database,Path(self.tmp.name)/'backups')
+            self.assertEqual(len(list(saved.parent.glob('*.sqlite3'))),7)
+            import sqlite3
+            with sqlite3.connect(saved) as restored:
+                self.assertEqual(restored.execute('PRAGMA integrity_check').fetchone()[0],'ok')
+                self.assertEqual(json.loads(restored.execute('SELECT payload FROM courses').fetchone()[0])['title'],'saved')
+        self.assertEqual(saved.stat().st_mode & 0o777,0o600)
+
+    def test_until_boundary_one_off_cancellation_and_future_stop(self):
+        self.a.register('student1')
+        base=course(recurrence={'freq':'weekly','interval':2,'weekdays':[0,3],'end':'until','until':'2026-12-03'})
+        key=self.a.call('/api/me/courses',base)[1]['id']
+        self.assertEqual(self.a.call('/api/me/courses/'+key,{'scope':'future','version':1,'original_date':'2026-11-19'},'DELETE')[0],200)
+        rows=self.a.call('/api/me/calendar?start=2026-11-01&end=2026-12-05')[1]['events']
+        self.assertEqual([e['date'] for e in rows],['2026-11-05','2026-11-16'])
+        single=self.a.call('/api/me/courses',course(recurrence={'freq':'none'}))[1]['id']
+        self.assertEqual(self.a.call('/api/me/courses/'+single,{'scope':'all','version':1},'DELETE')[0],200)
+
+
+if __name__ == '__main__':unittest.main()

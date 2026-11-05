@@ -1,0 +1,69 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const base=process.env.PKU_PERSONAL_TEST_URL||'http://127.0.0.1:8794';
+const username='browser_'+Date.now().toString(36),password='local-test-password-123';
+const freeze=()=>{const D=Date;globalThis.Date=class extends D{constructor(...args){super(...(args.length?args:['2026-11-05T12:00:00+08:00']));}static now(){return new D('2026-11-05T12:00:00+08:00').getTime();}};};
+async function login(page){await page.goto(base+'/my/');await page.locator('#username').fill(username);await page.locator('#auth-password').fill(password);await page.locator('#auth-submit').click();await page.locator('#timetable').waitFor({state:'visible'});await page.waitForFunction(()=>document.querySelectorAll('#week-strip button').length===7);}
+async function save(page){await page.waitForFunction(()=>!document.querySelector('#save-course').disabled);await page.locator('#save-course').click();try {await page.waitForFunction(()=>!document.querySelector('#course-dialog').open,{},{timeout:5000});}catch(e){console.log(await page.evaluate(()=>({error:document.querySelector('#course-error').textContent,preview:document.querySelector('#preview-dates').textContent,invalid:[...document.querySelectorAll('#course-form :invalid')].map(e=>e.id)})));throw e;}}
+async function add(page,begin,end,title=''){
+ await page.locator('#add-course').click();await page.locator('#course-title').fill(title);await page.locator('#course-start').fill(begin);await page.locator('#course-end').fill(end);await save(page);
+}
+async function edit(page,label){await page.locator('.course-item').filter({hasText:label}).first().click();await page.locator('#edit-scope').selectOption('all');await page.locator('#edit-course').click();}
+(async()=>{
+ const browser=await chromium.launch({channel:'chrome',headless:true});const errors=[];
+ try{
+  const a=await browser.newContext({viewport:{width:1440,height:1050}}),b=await browser.newContext({viewport:{width:393,height:852}});
+  await a.addInitScript(freeze);await b.addInitScript(freeze);
+  const desktop=await a.newPage(),mobile=await b.newPage();for(const page of [desktop,mobile])page.on('pageerror',e=>errors.push(e.message));
+  await desktop.goto(base+'/');await desktop.locator('nav a[href="/my/"]').click();await desktop.locator('#auth').waitFor({state:'visible'});
+  await desktop.locator('[data-auth="register"]').click();await desktop.locator('#username').fill(username);await desktop.locator('#auth-password').fill(password);await desktop.locator('#auth-submit').click();
+  await desktop.locator('#recovery-dialog').waitFor({state:'visible'});assert.match(await desktop.locator('#recovery-code').inputValue(),/^[A-F0-9-]{71}$/);
+  const download=desktop.waitForEvent('download');await desktop.locator('#download-recovery').click();assert.equal((await download).suggestedFilename(),'燕园课表-恢复码.txt');
+  await desktop.locator('#recovery-dialog .close-dialog').click();await desktop.locator('#timetable').waitFor({state:'visible'});
+  assert.equal(await desktop.locator('.day-column').count(),7);
+  await add(desktop,'10:10','12:00','社会学');await add(desktop,'15:10','17:00');
+  await desktop.waitForFunction(()=>document.querySelector('#study-results').textContent.includes('全程空闲'));
+  assert.match(await desktop.locator('#study-results').innerText(),/13:00–14:50/);assert.match(await desktop.locator('#study-results').innerText(),/同楼换教室/);
+  assert.equal(await desktop.locator('.course-item').filter({hasText:'未命名课程'}).count(),1);
+  await login(mobile);assert.equal(await mobile.locator('.day-column').count(),1);await mobile.locator('.course-item').filter({hasText:'社会学'}).waitFor();
+  // Another device saves, and returning to the page reads the change.
+  await edit(mobile,'社会学');await mobile.locator('#course-title').fill('手机修改');await save(mobile);
+  await desktop.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await desktop.locator('.course-item').filter({hasText:'手机修改'}).waitFor();
+  // Polling refreshes the calendar, but must never overwrite the open form.
+  await edit(desktop,'手机修改');await desktop.locator('#course-title').fill('本机未保存草稿');
+  await edit(mobile,'手机修改');await mobile.locator('#course-title').fill('另一台设备的新版本');await save(mobile);
+  await desktop.evaluate(()=>window.dispatchEvent(new Event('pageshow')));
+  await desktop.waitForFunction(()=>document.querySelector('#calendar').textContent.includes('另一台设备的新版本'));
+  assert.equal(await desktop.locator('#course-title').inputValue(),'本机未保存草稿');
+  await desktop.waitForFunction(()=>!document.querySelector('#save-course').disabled);await desktop.locator('#save-course').click();
+  await desktop.locator('#reload-course').waitFor({state:'visible'});assert.match(await desktop.locator('#course-error').innerText(),/另一台设备/);
+  await desktop.locator('#reload-course').click();await desktop.waitForFunction(()=>document.querySelector('#course-title').value==='另一台设备的新版本');
+  await desktop.locator('#course-dialog .close-dialog').first().click();
+  // A failed save preserves the entire form; custom places can use a known building reference.
+  await mobile.locator('#add-course').click();await mobile.locator('[data-building="其他地点"]').click();
+  await mobile.locator('#course-place').fill('图书馆研讨');await mobile.locator('#reference-building').selectOption('文史');await mobile.locator('#course-title').fill('地点测试');
+  await mobile.locator('#course-start').fill('18:40');await mobile.locator('#course-end').fill('19:30');
+  await mobile.route('**/api/me/courses',r=>r.request().method()==='POST'?r.fulfill({status:503,json:{error:'测试保存失败'}}):r.continue());
+  await mobile.waitForFunction(()=>!document.querySelector('#save-course').disabled);await mobile.locator('#save-course').click();
+  await mobile.waitForFunction(()=>document.querySelector('#course-error').textContent==='测试保存失败');
+  assert.equal(await mobile.locator('#course-place').inputValue(),'图书馆研讨');assert.equal(await mobile.locator('#reference-building').inputValue(),'文史');
+  assert(await mobile.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await mobile.unroute('**/api/me/courses');await save(mobile);
+  await desktop.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await desktop.locator('.course-item').filter({hasText:'地点测试'}).waitFor();
+  await mobile.locator('#proximity').selectOption('next');await mobile.waitForFunction(()=>!document.querySelector('#proximity').disabled);
+  await desktop.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await desktop.waitForFunction(()=>document.querySelector('#proximity').value==='next');
+  // Future dates keep the timetable, while recommendations explicitly lack room data.
+  await mobile.locator('#calendar-date').fill('2026-11-12');await mobile.locator('#calendar-date').dispatchEvent('change');
+  await mobile.waitForFunction(()=>document.querySelector('#study-results').textContent.includes('暂无完整教室数据'));
+  await mobile.locator('#today').click();await mobile.waitForFunction(()=>document.querySelector('#study-results').textContent.includes('全程空闲'));
+  for(const page of [desktop,mobile])assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  fs.mkdirSync('.runtime/personal-qa',{recursive:true});
+  await desktop.screenshot({path:'.runtime/personal-qa/desktop.png',fullPage:true});await mobile.screenshot({path:'.runtime/personal-qa/mobile.png',fullPage:true});
+  // Delete only the synthetic account created by this test.
+  await mobile.locator('#account-button').click();await mobile.locator('#account-dialog summary').click();
+  await mobile.locator('#delete-form input[type="password"]').fill(password);await mobile.locator('#delete-form input[type="checkbox"]').check();await mobile.locator('#delete-form button').click();await mobile.locator('#auth').waitFor({state:'visible'});
+  await desktop.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await desktop.locator('#auth').waitFor({state:'visible'});
+  assert.deepEqual(errors,[]);console.log('Personal browser checks passed: desktop/week, mobile/day, recovery download, saved account sync, unsaved edits, conflict reload, failed save, custom location reference, recommendations, delete/revoke.');
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exit(1);});

@@ -2,6 +2,7 @@
 import argparse
 import json
 import re
+import os
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -10,6 +11,7 @@ from snapshot_store import latest_complete
 
 ROOT = Path(__file__).resolve().parents[1]
 COLLECTOR = None
+PERSONAL = {}
 MAX_BODY = 2 * 1024 * 1024
 
 class Handler(SimpleHTTPRequestHandler):
@@ -22,7 +24,7 @@ class Handler(SimpleHTTPRequestHandler):
     def end_headers(self):
         self.send_header('Cache-Control', 'no-store')
         origin = self.headers.get('Origin', '')
-        if re.fullmatch(r'chrome-extension://[a-p]{32}', origin):
+        if not urlsplit(self.path).path.startswith(('/api/auth/', '/api/me')) and re.fullmatch(r'chrome-extension://[a-p]{32}', origin):
             self.send_header('Access-Control-Allow-Origin', origin)
             self.send_header('Vary', 'Origin')
         super().end_headers()
@@ -41,6 +43,8 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_error(403)
             return
         path = urlsplit(self.path).path
+        if self.personal_request(path):
+            return
         if path == '/api/collector/status':
             self.reply(200, COLLECTOR.status())
         elif path == '/api/data':
@@ -61,6 +65,8 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_error(403)
             return
         path = urlsplit(self.path).path
+        if self.personal_request(path):
+            return
         if path == '/api/refresh':
             if self.headers.get('Origin') != f'http://{self.headers.get("Host")}':
                 self.reply(403, {'error': '请求来源无效'})
@@ -91,6 +97,34 @@ class Handler(SimpleHTTPRequestHandler):
         except (ValueError, TypeError, KeyError) as exc:
             self.reply(400, {'error': str(exc)})
 
+    def personal_request(self, path):
+        if not (path == '/api/me' or path.startswith(('/api/me/', '/api/auth/'))):
+            return False
+        api = PERSONAL.get(self.headers.get('Host'))
+        if not api:
+            self.reply(503, {'error': '个人课表服务尚未启动'})
+            return True
+        env = {'PATH_INFO': path, 'QUERY_STRING': urlsplit(self.path).query, 'REQUEST_METHOD': self.command,
+               'CONTENT_LENGTH': self.headers.get('Content-Length', '0'), 'wsgi.input': self.rfile,
+               'REMOTE_ADDR': self.client_address[0]}
+        env.update({'HTTP_' + k.upper().replace('-', '_'): v for k, v in self.headers.items()})
+        def start_response(status, headers):
+            self.send_response(int(status.split()[0]))
+            for key, value in headers:
+                self.send_header(key, value)
+            self.end_headers()
+        for data in api(env, start_response):
+            self.wfile.write(data)
+        return True
+
+    def do_PATCH(self):
+        if not self.local_host():
+            self.send_error(403)
+        elif not self.personal_request(urlsplit(self.path).path):
+            self.send_error(404)
+
+    do_DELETE = do_PATCH
+
     def reply(self, status, payload):
         body = json.dumps(payload, ensure_ascii=False).encode()
         self.send_response(status)
@@ -103,6 +137,10 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--port', type=int, default=8791)
     args = parser.parse_args()
+    from personal_api import PersonalAPI
+    for host in (f'127.0.0.1:{args.port}', f'localhost:{args.port}'):
+        PERSONAL[host] = PersonalAPI(os.environ.get('CLASSROOM_PERSONAL_DB', ROOT / '.runtime/personal-dev.sqlite3'),
+                                     f'http://{host}', secure=False)
     COLLECTOR = Collector(ROOT)
     server = ThreadingHTTPServer(('127.0.0.1', args.port), Handler)
     print(f'Local preview: http://127.0.0.1:{args.port}', flush=True)

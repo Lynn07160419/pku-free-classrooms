@@ -8,10 +8,12 @@ import json
 import os
 import re
 import threading
+import sqlite3
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 from snapshot_store import complete, coverage, latest_complete, save_snapshot
+from personal_api import PersonalAPI
 
 TZ = ZoneInfo('Asia/Shanghai')
 MAX_BODY = 2 * 1024 * 1024
@@ -34,13 +36,14 @@ def clean_snapshot(snapshot):
 
 
 class MobileAPI:
-    def __init__(self, root, data_dir, token, now=None):
+    def __init__(self, root, data_dir, token, now=None, personal=None):
         if len(token) < 32:
             raise ValueError('Upload token must contain at least 32 characters')
         self.root, self.data_dir, self.token = Path(root), Path(data_dir), token
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.now = now or (lambda: datetime.now(TZ))
         self.lock = threading.RLock()
+        self.personal = personal
 
     def status(self, snapshot=None):
         if snapshot is None:
@@ -54,6 +57,8 @@ class MobileAPI:
                 'fetched_at': snapshot.get('fetched_at'), 'message': ''}
 
     def __call__(self, environ, start_response):
+        if self.personal and self.personal.handles(environ.get('PATH_INFO', '')):
+            return self.personal(environ, start_response)
         origin = environ.get('HTTP_ORIGIN', '')
         headers = [('Content-Type', 'application/json; charset=utf-8'), ('Cache-Control', 'no-store')]
         if re.fullmatch(r'(?:moz-extension://[a-f0-9-]+|chrome-extension://[a-p]{32})', origin):
@@ -119,10 +124,25 @@ class MobileAPI:
 
 
 _app = None
+_personal = None
 _app_lock = threading.Lock()
 
 def application(environ, start_response):
-    global _app
+    global _app, _personal
+    # A personal-database outage must not take down the public classroom query.
+    if PersonalAPI.handles(environ.get('PATH_INFO', '')):
+        try:
+            if _personal is None:
+                with _app_lock:
+                    if _personal is None:
+                        _personal = PersonalAPI(os.environ.get('CLASSROOM_PERSONAL_DB', '/var/lib/pku-classrooms/personal.sqlite3'),
+                                                os.environ.get('CLASSROOM_ORIGIN', 'https://39.96.206.228'))
+            return _personal(environ, start_response)
+        except (OSError, sqlite3.Error):
+            body = json.dumps({'error': '个人课表暂时不可用，请稍后重试'}, ensure_ascii=False).encode()
+            start_response('503 Service Unavailable', [('Content-Type', 'application/json; charset=utf-8'),
+                                                       ('Cache-Control', 'no-store'), ('Content-Length', str(len(body)))])
+            return [body]
     if _app is None:
         with _app_lock:
             if _app is None:

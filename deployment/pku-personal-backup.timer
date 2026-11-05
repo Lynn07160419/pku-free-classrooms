@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily personal timetable backup
+
+[Timer]
+OnCalendar=*-*-* 03:10:00 Asia/Shanghai
+RandomizedDelaySec=300
+Persistent=true
+Unit=pku-personal-backup.service
+
+[Install]
+WantedBy=timers.target

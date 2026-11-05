@@ -15,11 +15,25 @@
 ## 启动
 
 ```sh
+python3 -m venv .venv
+.venv/bin/pip install -r deployment/requirements.txt
 python3 scripts/prepare_extension.py
 python3 scripts/start_preview.py --open
 ```
 
 打开 http://127.0.0.1:8791 。仅监听本机，无需安装前端依赖。采集扩展固定连接本机的8791端口。
+
+## 我的课表
+
+入口为 [/my/](https://39.96.206.228/my/)。使用本站用户名和密码注册，保存注册时显示的恢复码；登录默认保持 30 天。课程保存在服务器，同一账号在手机和电脑同步。公共教室查询仍免登录。首版手动录入，不读取截图或学校账号。
+
+课程必填首次日期、起止时间和地点；标题与教室号选填。其他地点可指定已知教学楼作为距离参照，没有参照仍能保存课程。支持日、周、多星期、月、年及每隔 N 个周期；每月可选日期、月底或第几个／最后一个星期几。可以持续重复、设截止日期或计划次数，保存前显示三次日期。不存在的日期跳过；取消一次不补排。修改或取消可选本次、本次及以后、整个系列。时间采用北京时间，首版不支持跨夜课程。
+
+手机默认日视图、电脑默认周视图，支持日期跳转。页面返回前台及每 30 秒检查账号课表更新，正在编辑的内容不被轮询覆盖；同一课程发生并发修改会提示重新载入。账号菜单提供改密码、退出、删除账号；恢复码只能使用一次，换密后撤销原会话并发放新码。
+
+自习推荐只使用同一天两堂课之间完整空缺课时，短课间不超过 20 分钟时合并，午晚餐长间隔分开。例如第三、四节和第七、八节有课，推荐第五、六节 13:00–14:50。三个距离偏好随账号保存，先排除不能覆盖整段或来不及往返的教室，再从全部楼宇排序；最多各显示三条全程空闲及同楼换教室方案。移动估算为同楼 3 分钟，跨楼 `3 + ceil(直线距离米数 × 1.4 / 60)` 分钟，下一堂提前 5 分钟，换教室预留 5 分钟。缺少地点／参照或前后课程冲突时不生成附近推荐。教室推荐须有今天、明天、后天完整十楼数据，其他日期仍可查看个人课程。
+
+个人数据独立 SQLite 存储；本地 `.runtime/personal-dev.sqlite3` 与生产 `/var/lib/pku-classrooms/personal.sqlite3` 分开，均不进入仓库或静态目录。账号安全、接口、数据库备份及恢复见 [个人课表运维说明](deployment/personal-timetable.md)。
 
 页面支持：
 
@@ -46,7 +60,7 @@ python3 scripts/start_preview.py --open
 
 ```sh
 node --test tests/*.test.mjs tests/*.test.cjs
-python3 -m unittest discover -s scripts -p 'test_*.py'
+.venv/bin/python -m unittest discover -s scripts -p 'test_*.py'
 python3 -m unittest discover -s deployment -p 'test_*.py'
 ```
 

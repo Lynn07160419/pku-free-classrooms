@@ -1,0 +1,14 @@
+[Unit]
+Description=Back up personal timetables (retain seven copies)
+
+[Service]
+Type=oneshot
+User=pku-classrooms
+Group=pku-classrooms
+ExecStart=/usr/bin/python3 /opt/pku-classrooms/scripts/backup_personal.py
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/pku-classrooms /var/backups/pku-classrooms-personal
+UMask=0077

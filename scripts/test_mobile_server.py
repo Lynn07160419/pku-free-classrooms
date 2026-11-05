@@ -3,6 +3,7 @@ import io
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 from datetime import datetime, timedelta
 from pathlib import Path
 from mobile_server import MobileAPI, TZ
@@ -33,6 +34,19 @@ class MobileAPITests(unittest.TestCase):
         self.assertEqual(code,200);self.assertEqual(data['sync_mode'],'mobile')
         self.assertEqual(len(data['snapshot']['queries']),30)
         self.assertNotIn(self.api.token,json.dumps(data))
+
+    def test_personal_database_failure_does_not_break_public_query(self):
+        import mobile_server
+        self.request('/api/mobile/upload',self.snapshot)
+        def call(path):
+            status=[]
+            result=mobile_server.application({'PATH_INFO':path,'REQUEST_METHOD':'GET'},lambda s,h:status.append(s))
+            return int(status[0].split()[0]),json.loads(b''.join(result))
+        with patch.object(mobile_server,'_app',self.api), patch.object(mobile_server,'_personal',None), patch.object(mobile_server,'PersonalAPI') as factory:
+            factory.handles.side_effect=lambda p:p.startswith('/api/auth/')
+            factory.side_effect=OSError('synthetic unavailable database')
+            self.assertEqual(call('/api/auth/session')[0],503)
+            self.assertEqual(call('/api/data')[0],200)
 
     def test_complete_days_publish_immediately_then_missing_day_is_added(self):
         self.snapshot['schema_version'] = 2

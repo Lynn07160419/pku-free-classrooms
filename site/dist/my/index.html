@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="same-origin"><title>我的课表 · 燕园空闲教室</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/my/my.css"></head>
+<body>
+<header><a class="brand brand-link" href="/"><span class="brand-icon">燕</span><strong>燕园空闲教室</strong></a><button type="button" class="text-button" id="account-button" hidden>账号</button></header>
+<nav class="site-nav" aria-label="主导航"><a href="/">空闲教室</a><a href="/my/" aria-current="page">我的课表</a></nav>
+<main>
+  <p id="notice" class="error" role="status" aria-live="polite"></p>
+  <section id="auth" class="auth-section" hidden>
+    <h1>我的课表</h1><p class="muted">登录后，电脑和手机同步查看课程与课间自习推荐。</p>
+    <div class="mode-tabs auth-tabs" role="group" aria-label="账号操作"><button type="button" data-auth="login" class="active">登录</button><button type="button" data-auth="register">注册</button><button type="button" data-auth="recover">找回密码</button></div>
+    <form id="auth-form" class="stack">
+      <label>用户名<input id="username" name="username" autocomplete="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_-]+" placeholder="3–32 位字母、数字、_ 或 -"></label>
+      <label id="auth-password-label"><span id="auth-password-title">密码</span><input id="auth-password" name="password" type="password" autocomplete="current-password" minlength="10" maxlength="128" required placeholder="至少 10 个字符"></label>
+      <label id="recovery-input-label" hidden>恢复码<input id="recovery-input" autocomplete="off" spellcheck="false" maxlength="100"></label>
+      <p id="auth-hint" class="muted" hidden></p>
+      <p id="auth-error" class="error" role="alert"></p><button class="primary" id="auth-submit">登录</button>
+    </form>
+  </section>
+  <section id="timetable" hidden>
+    <div class="calendar-heading"><h1>我的课表</h1><button type="button" id="add-course" class="primary">＋ 添加课程</button></div>
+    <div class="calendar-toolbar">
+      <div class="date-controls"><button type="button" class="quiet" id="previous-week" aria-label="上一周">‹</button><label class="date-jump"><span class="sr-only">跳转日期</span><input id="calendar-date" type="date" min="2000-01-01" max="2100-12-31" required></label><button type="button" class="quiet" id="next-week" aria-label="下一周">›</button><button type="button" class="text-button" id="today">今天</button></div>
+      <div class="view-controls" role="group" aria-label="课表视图"><button type="button" class="quiet" id="day-view">日</button><button type="button" class="quiet" id="week-view">周</button></div>
+    </div>
+    <div id="week-strip" class="week-strip" role="group" aria-label="本周日期"></div>
+    <div id="calendar" class="calendar" aria-live="polite"></div>
+    <section id="recommendations" class="recommendations">
+      <div class="recommendation-heading"><h2 id="study-heading">课间自习</h2><label><span class="sr-only">推荐偏好</span><select id="proximity"><option value="balanced">兼顾前后两堂课</option><option value="next">靠近下一堂课</option><option value="previous">靠近上一堂课</option></select></label></div>
+      <p class="muted small">距离与移动时间为估算；到下一堂课另预留提前 5 分钟。</p>
+      <div id="study-results" aria-live="polite"></div>
+      <div class="snapshot-status"><span id="snapshot-time" class="muted small"></span><button type="button" id="refresh-classrooms" class="text-button">刷新教室数据</button></div>
+    </section>
+  </section>
+  <footer><span>燕园空闲教室 · 非官方查询工具</span><span>北京时间 UTC+8</span></footer>
+</main>
+
+<dialog id="course-dialog" aria-labelledby="editor-title">
+  <div class="dialog-heading"><h2 id="editor-title">添加课程</h2><button type="button" class="quiet close-dialog" aria-label="关闭课程编辑">×</button></div>
+  <form id="course-form" class="stack">
+    <label>课程标题 <small class="muted">选填</small><input id="course-title" maxlength="100" autocomplete="off"></label>
+    <div class="form-row"><label><span id="first-date-title">首次上课日期</span><input id="first-date" type="date" min="2000-01-01" max="2100-12-31" required></label><label>开始时间<input id="course-start" type="time" required></label><label>结束时间<input id="course-end" type="time" required></label></div>
+    <fieldset class="place-fieldset"><legend>上课地点</legend><div id="place-choices" class="place-choices" role="group" aria-label="上课地点"></div></fieldset>
+    <div id="custom-location" hidden><div class="form-row"><label>其他地点<input id="course-place" maxlength="100" placeholder="例如：图书馆"></label><label>参照教学楼 <small class="muted">选填</small><select id="reference-building"><option value="">暂不指定</option></select></label></div><p class="muted small">附近推荐按参照楼计算；不指定时只记录课程。</p></div>
+    <label>教室号 <small class="muted">选填</small><input id="course-room" maxlength="30" placeholder="例如：203"></label>
+    <section id="recurrence-fields">
+      <div class="form-row"><label>重复<select id="frequency"><option value="none">不重复</option><option value="daily">每天</option><option value="weekly" selected>每周</option><option value="monthly">每月</option><option value="yearly">每年</option></select></label><label id="interval-label"><span id="interval-title">每隔几周</span><input id="interval" type="number" min="1" max="99" value="1" required></label></div>
+      <fieldset id="weekly-fields"><legend>星期</legend><div id="weekdays" class="weekday-inputs"></div></fieldset>
+      <div id="monthly-fields" hidden><label>每月规则<select id="month-mode"><option value="date">指定日期</option><option value="last_day">最后一天</option><option value="nth_weekday">第几个星期几</option><option value="last_weekday">最后一个星期几</option></select></label><div class="form-row"><label id="month-day-label">日期<input id="month-day" type="number" min="1" max="31" value="1"></label><label id="nth-label" hidden>第几个<select id="nth"><option value="1">第一个</option><option value="2">第二个</option><option value="3">第三个</option><option value="4">第四个</option><option value="5">第五个</option></select></label><label id="month-weekday-label" hidden>星期<select id="month-weekday"></select></label></div></div>
+      <div id="repeat-end-fields" class="form-row"><label>重复至<select id="repeat-end"><option value="forever">持续重复</option><option value="until">截止日期</option><option value="count">计划次数</option></select></label><label id="until-label" hidden>截止日期<input id="until" type="date" min="2000-01-01" max="2100-12-31"></label><label id="count-label" hidden><span id="count-title">计划次数（含首次）</span><input id="repeat-count" type="number" min="1" max="10000" value="16"></label></div>
+    </section>
+    <p id="preview-dates" class="muted small" aria-live="polite"></p>
+    <p id="course-error" class="error" role="alert"></p><button type="button" class="text-button" id="reload-course" hidden>重新载入这门课</button>
+    <div class="form-actions"><button type="button" class="quiet close-dialog">取消</button><button class="primary" id="save-course">保存课程</button></div>
+  </form>
+</dialog>
+
+<dialog id="event-dialog" aria-labelledby="event-title">
+  <div class="dialog-heading"><h2 id="event-title">课程</h2><button type="button" class="quiet close-dialog" aria-label="关闭课程详情">×</button></div>
+  <p id="event-description"></p><label id="scope-label">操作范围<select id="edit-scope"><option value="one">仅本次</option><option value="future">本次及以后</option><option value="all">整个系列</option></select></label>
+  <p id="event-error" class="error" role="alert"></p><div class="form-actions"><button type="button" id="cancel-occurrence" class="quiet danger">取消课程</button><button type="button" id="edit-course" class="primary">修改课程</button></div>
+</dialog>
+
+<dialog id="recovery-dialog" aria-labelledby="recovery-title">
+  <div class="dialog-heading"><h2 id="recovery-title">保存你的恢复码</h2></div><p class="muted">忘记密码时，凭用户名和此码重设密码。恢复码只在此时展示，使用后会更换。</p><textarea id="recovery-code" readonly rows="3" aria-label="恢复码"></textarea><p id="recovery-notice" class="muted small" role="status"></p>
+  <div class="form-actions"><button type="button" class="quiet" id="copy-recovery">复制</button><button type="button" class="quiet" id="download-recovery">下载</button><button type="button" class="primary close-dialog">已保存</button></div>
+</dialog>
+
+<dialog id="account-dialog" aria-labelledby="account-title">
+  <div class="dialog-heading"><h2 id="account-title">账号</h2><button type="button" class="quiet close-dialog" aria-label="关闭账号设置">×</button></div>
+  <form id="password-form" class="stack"><h3>修改密码</h3><label>当前密码<input name="password" type="password" autocomplete="current-password" required minlength="10" maxlength="128"></label><label>新密码<input name="new_password" type="password" autocomplete="new-password" required minlength="10" maxlength="128"></label><button class="primary">保存新密码</button></form>
+  <p id="account-notice" class="error" role="status"></p><button type="button" id="logout" class="quiet">退出登录</button>
+  <details><summary>删除账号</summary><form id="delete-form" class="stack"><p>账号和全部个人课程将永久删除。</p><label>确认当前密码<input name="password" type="password" autocomplete="current-password" required minlength="10" maxlength="128"></label><label class="check-line"><input type="checkbox" required>确认删除账号及全部课程</label><button class="quiet danger">删除账号</button></form></details>
+</dialog>
+<script type="module" src="/my/my.mjs"></script>
+</body></html>

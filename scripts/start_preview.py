@@ -24,9 +24,14 @@ def main():
         runtime = ROOT / '.runtime'
         runtime.mkdir(exist_ok=True)
         log_path = runtime / 'preview.log'
+        candidates = [ROOT / '.venv/bin/python', runtime / 'personal-venv/bin/python', Path(sys.executable)]
+        executable = next((p for p in candidates if p.exists() and subprocess.run(
+            [str(p), '-c', 'import argon2, dateutil'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0), None)
+        if executable is None:
+            raise SystemExit('请先安装个人课表依赖：python3 -m venv .venv && .venv/bin/pip install -r deployment/requirements.txt')
         with log_path.open('ab') as log:
             process = subprocess.Popen(
-                [sys.executable, str(ROOT / 'scripts/serve.py'), '--port', '8791'],
+                [str(executable), str(ROOT / 'scripts/serve.py'), '--port', '8791'],
                 cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
                 start_new_session=True,
             )
