@@ -105,7 +105,7 @@ function renderCalendar() {
     return `<section class="day-column${d===today?' is-today':''}" data-day="${d}" aria-label="${shortDate(d)}日程">${courses}${studies}</section>`;
   }).join('');
   const axis=`<div class="time-axis" aria-hidden="true">${ticks.map(t=>`<span style="top:${(t-window.start)/duration*100}%">${clock(t)}</span>`).join('')}</div>`;
-  $('calendar').innerHTML=axis+columns+(!visibleEvents.length?'<p class="schedule-empty">暂无课程</p>':'');
+  $('calendar').innerHTML=axis+columns;
   $('study-tools').hidden=!scheduleSlots.size;
   $('study-preference').hidden=![...scheduleSlots.values()].some(s=>s.result.full.length||s.result.transfers.length);
   if(!scheduleSlots.size)$('study-notes').open=false;

@@ -74,7 +74,6 @@ dialog{color:inherit;width:600px;max-width:calc(100vw - 24px);max-height:calc(10
 .schedule-event.tiny{padding:1px 5px;display:flex;align-items:center;gap:5px}
 .schedule-event.tiny strong{margin:0;white-space:nowrap;display:block;text-overflow:ellipsis}
 .schedule-event.tiny time{display:none}.schedule-event.tiny small{display:none}
-.schedule-empty{position:absolute;top:42px;left:var(--axis-width);right:0;margin:0;text-align:center;color:var(--muted);font-size:.875rem;pointer-events:none}
 #study-dialog .dialog-heading{margin-bottom:10px}#study-dialog h2{font-size:1.125rem}
 .route-note{margin:18px 0 0}
 @media(max-width:760px){

@@ -68,8 +68,8 @@ async function contained(page){assert(await page.evaluate(()=>document.documentE
   const one=await day.locator('.course-item').filter({hasText:'社会研究方法'}).boundingBox(),two=await day.locator('[data-course="overlap"]').boundingBox();
   assert(one.x+one.width<=two.x||two.x+two.width<=one.x);assert.equal(await day.locator('.study-item:not(.unavailable)').count(),0);assert.match(await day.locator('.study-item').innerText(),/时间冲突/);
   // A calendar change invalidates an open recommendation instead of keeping a stale room.
-  await day.locator('.study-item').click();state.events=[];await refresh(page,state);await page.locator('#study-dialog').waitFor({state:'hidden'});await page.locator('.schedule-empty').waitFor();
-  assert.equal(await page.locator('.schedule-empty').count(),1);assert.equal(await page.locator('.study-item').count(),0);
+  await day.locator('.study-item').click();state.events=[];await refresh(page,state);await page.locator('#study-dialog').waitFor({state:'hidden'});await page.locator('.course-item').first().waitFor({state:'hidden'});
+  assert(await page.locator('.day-column').evaluateAll(columns=>columns.every(c=>!c.textContent)));assert.equal(await page.locator('.study-item').count(),0);
   // Early/late custom courses are not clipped off the timetable.
   state.events=[event('2026-11-05','early','00:05','00:10','一教','凌晨课程'),event('2026-11-05','late','23:40','23:59','二教','晚课')];await refresh(page,state);
   await page.locator('[data-course="late"]').waitFor();
