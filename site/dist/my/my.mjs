@@ -193,8 +193,8 @@ function openTimeFields(c){
   // Freeze the period table while editing, even if public data refreshes.
   const periods=publicData?.snapshot?.periods;
   editorPeriods=Array.isArray(periods)&&periods.length===12&&periods.every((p,i)=>p.period===i+1&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(p.start)&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(p.end)&&p.start<p.end&&(!i||p.start>=periods[i-1].end))?periods.map(p=>({...p})):schoolPeriods;
-  $('start-period').innerHTML=editorPeriods.map((p,i)=>`<option value="${i}">第 ${p.period} 节 · ${p.start}</option>`).join('');
-  $('end-period').innerHTML=editorPeriods.map((p,i)=>`<option value="${i}">第 ${p.period} 节 · ${p.end}</option>`).join('');
+  $('start-period').innerHTML=editorPeriods.map((p,i)=>`<option value="${i}">第${p.period}节 · ${p.start}</option>`).join('');
+  $('end-period').innerHTML=editorPeriods.map((p,i)=>`<option value="${i}">第${p.period}节 · ${p.end}</option>`).join('');
   customTimeDraft={start:c?.start_time||editorPeriods[2].start,end:c?.end_time||editorPeriods[3].end};
   const start=editorPeriods.findIndex(p=>p.start===customTimeDraft.start),end=editorPeriods.findIndex(p=>p.end===customTimeDraft.end);
   customTime=start<0||end<start;
