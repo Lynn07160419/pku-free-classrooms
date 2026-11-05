@@ -25,13 +25,11 @@
     <div id="week-strip" class="week-strip" role="group" aria-label="本周日期"></div>
     <div id="calendar" class="calendar" aria-live="polite"></div>
     <section id="recommendations" class="recommendations">
-      <div class="recommendation-heading"><h2 id="study-heading">课间自习</h2><label><span class="sr-only">推荐偏好</span><select id="proximity"><option value="balanced">兼顾前后两堂课</option><option value="next">靠近下一堂课</option><option value="previous">靠近上一堂课</option></select></label></div>
-      <p class="muted small">距离与移动时间为估算；到下一堂课另预留提前 5 分钟。</p>
+      <div id="study-heading-row" class="recommendation-heading" hidden><h2 id="study-heading">课间自习</h2><label id="study-preference"><span class="sr-only">推荐偏好</span><select id="proximity"><option value="balanced">兼顾前后两堂课</option><option value="next">靠近下一堂课</option><option value="previous">靠近上一堂课</option></select></label></div>
       <div id="study-results" aria-live="polite"></div>
-      <div class="snapshot-status"><span id="snapshot-time" class="muted small"></span><button type="button" id="refresh-classrooms" class="text-button">刷新教室数据</button></div>
+      <div id="study-tools" class="study-tools" hidden><details id="study-notes"><summary>说明</summary><p>时间均为北京时间。距离与移动时间为估算；到下一堂课提前 5 分钟。</p><p id="snapshot-time"></p></details><button type="button" id="refresh-classrooms" class="text-button" aria-label="刷新教室数据">刷新</button></div>
     </section>
   </section>
-  <footer><span>燕园空闲教室 · 非官方查询工具</span><span>北京时间 UTC+8</span></footer>
 </main>
 
 <dialog id="course-dialog" aria-labelledby="editor-title">

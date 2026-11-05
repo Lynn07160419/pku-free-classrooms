@@ -55,15 +55,17 @@ async function loadCalendar() {
   $('proximity').value=preference;renderCalendar();renderRecommendations();
 }
 
-async function loadPublic() {
+async function loadPublic(manual=false) {
   if(loadingPublic)return;
   loadingPublic=true;$('refresh-classrooms').disabled=true;
+  if(manual)$('refresh-classrooms').textContent='刷新中…';
   try {
     publicData=await api('/api/data');
     const fetched=publicData.snapshot.fetched_at;
     $('snapshot-time').textContent='教室数据更新 '+new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(fetched));
     renderRecommendations();
-  } catch(e) {$('snapshot-time').textContent=e.message;}
+    if(manual){$('refresh-classrooms').textContent='已刷新';setTimeout(()=>{if($('refresh-classrooms').textContent==='已刷新')$('refresh-classrooms').textContent='刷新';},1800);}
+  } catch(e) {$('snapshot-time').textContent=e.message;if(manual){$('study-notes').open=true;$('refresh-classrooms').textContent='重试';}}
   finally {loadingPublic=false;$('refresh-classrooms').disabled=false;}
 }
 
@@ -87,12 +89,15 @@ function routeLabel(c) {
 }
 function renderRecommendations() {
   if(!session.user)return;
-  $('study-heading').textContent=`课间自习 · ${shortDate(selectedDate)}`;
   const events=calendar.events.filter(e=>e.date===selectedDate);
   const periods=publicData?.snapshot?.periods||schoolPeriods,gaps=studyGaps(events,periods);
-  if(!gaps.length){$('study-results').innerHTML='<p class="muted">两堂课之间没有完整空缺课时。</p>';return;}
-  $('study-results').innerHTML=gaps.map(g=>{
-    const r=recommend(g,selectedDate,publicData?.snapshot,publicData?.config,preference);
+  $('recommendations').classList.toggle('is-empty',!gaps.length);
+  $('study-heading-row').hidden=!gaps.length;$('study-tools').hidden=!gaps.length;
+  if(!gaps.length){$('study-notes').open=false;$('study-results').innerHTML='<p class="muted">暂无课间自习推荐</p>';return;}
+  const options=gaps.map(g=>recommend(g,selectedDate,publicData?.snapshot,publicData?.config,preference));
+  $('study-preference').hidden=!options.some(r=>r.full.length||r.transfers.length);
+  $('study-results').innerHTML=gaps.map((g,i)=>{
+    const r=options[i];
     const reference=[g.before,g.after].filter(c=>!c.building&&c.reference_building).map(c=>`${place(c)}按${c.reference_building}估算`).join('；');
     return `<article class="study-gap"><h3>${clock(g.start)}–${clock(g.end)} <span class="muted small">第 ${g.periods.join('、')} 节</span></h3><p class="gap-anchors">${esc(title(g.before))}（${esc(place(g.before))}）→ 自习 → ${esc(title(g.after))}（${esc(place(g.after))}）${reference?`<br>${esc(reference)}`:''}</p>${r.message?`<p class="muted">${esc(r.message)}</p>`:''}
       ${r.full.length?`<h4>全程空闲</h4><div class="study-options">${r.full.map(c=>`<div class="study-option"><strong>${esc(c.building)} ${esc(c.room.room)}</strong>${routeLabel(c)}</div>`).join('')}</div>`:''}
@@ -111,7 +116,7 @@ $('previous-week').onclick=()=>goDate(addDays(selectedDate,-7));
 $('next-week').onclick=()=>goDate(addDays(selectedDate,7));
 $('week-strip').onclick=e=>{const b=e.target.closest('[data-date]');if(b)goDate(b.dataset.date);};
 for(const mode of ['day','week'])$(mode+'-view').onclick=()=>{view=mode;renderCalendar();};
-$('refresh-classrooms').onclick=loadPublic;
+$('refresh-classrooms').onclick=()=>loadPublic(true);
 $('proximity').onchange=async()=>{
   const next=$('proximity').value;$('proximity').disabled=true;
   try {const r=await api('/api/me/preferences',{proximity:next},'PATCH');preference=r.preferences.proximity;renderRecommendations();}
