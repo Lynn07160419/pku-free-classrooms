@@ -3,6 +3,7 @@ import argparse
 import asyncio
 import contextlib
 import fcntl
+import hashlib
 import json
 import os
 import signal
@@ -15,7 +16,7 @@ from urllib.parse import urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from zoneinfo import ZoneInfo
 
-from snapshot_store import complete, coverage
+from snapshot_store import BUILDINGS, complete, coverage
 
 TZ = ZoneInfo('Asia/Shanghai')
 PORTAL = 'https://portal.pku.edu.cn/publicQuery/#/freeClassroom'
@@ -38,6 +39,39 @@ def now():
 
 def midnight_after(at):
     return (at + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def safe_query_record(value):
+    """Allow only fixed classroom identifiers, timing and numeric response metadata."""
+    if not isinstance(value, dict):
+        return None
+    if (not isinstance(value.get('building'), str) or value.get('building') not in BUILDINGS
+            or value.get('day') not in ('今天', '明天', '后天')
+            or value.get('outcome') not in ('ok', 'empty', 'network', 'access', 'format')):
+        return None
+    try:
+        day = datetime.strptime(value['date'], '%Y-%m-%d').date().isoformat()
+        requested = datetime.fromisoformat(value['requested_at'])
+        if requested.tzinfo is None:
+            return None
+    except (KeyError, TypeError, ValueError):
+        return None
+    record = {k: value[k] for k in ('building', 'day', 'outcome')}
+    record.update(date=day, requested_at=requested.astimezone(TZ).isoformat())
+    for key, maximum in [('http_status', 599), ('reported_results', 100000),
+                         ('row_count', 100000), ('elapsed_ms', 300000)]:
+        number = value.get(key)
+        if type(number) is int and 0 <= number <= maximum:
+            record[key] = number
+    if value.get('transport_error') in ('timeout', 'aborted', 'request_failed'):
+        record['transport_error'] = value['transport_error']
+    try:
+        at = datetime.fromisoformat(value.get('response_date', '').replace('Z', '+00:00'))
+        if at.tzinfo is not None:
+            record['response_date'] = at.astimezone(TZ).isoformat()
+    except (TypeError, ValueError, AttributeError):
+        pass
+    return record
 
 
 def due_at(state, at):
@@ -96,6 +130,8 @@ class Worker:
         self.context = None
         self.lock = asyncio.Lock()
         self.stop = asyncio.Event()
+        self.diagnostic = None
+        self.diagnostic_path = None
 
     def save(self):
         self.state['updated_at'] = now().isoformat()
@@ -106,13 +142,14 @@ class Worker:
 
     def status(self):
         state = dict(self.state)
+        state['diagnostics_version'] = 1
         state['message'] = MESSAGES.get(state['status'], '查看服务状态')
         due = due_at(state, now())
         state['next_attempt'] = due.isoformat() if due else None
         state['running'] = bool(self.task and not self.task.done())
         return state
 
-    def start_collection(self):
+    def start_collection(self, trigger='manual'):
         if self.task and not self.task.done():
             return
         at = now()
@@ -122,7 +159,7 @@ class Worker:
         # Manual retries after a successful day do not change the daily schedule.
         self.state.update(status='collecting', completed=0, total=30,
                           attempts=self.state.get('attempts', 0)+1,
-                          last_attempt=at.isoformat())
+                          last_attempt=at.isoformat(), trigger=trigger)
         self.save()
         self.task = asyncio.create_task(self.collect())
 
@@ -131,8 +168,41 @@ class Worker:
             self.state['completed'] = value
             self.save()
 
+    def save_diagnostic(self):
+        try:
+            self.diagnostic_path.parent.mkdir(mode=0o700, exist_ok=True)
+            pending = self.diagnostic_path.with_suffix('.pending')
+            pending.write_text(json.dumps(self.diagnostic, ensure_ascii=False, indent=2))
+            pending.chmod(0o600)
+            pending.replace(self.diagnostic_path)
+        except OSError:
+            # An unavailable diagnostic directory must not prevent publication.
+            self.state['diagnostics_error'] = '诊断记录写入失败'
+
+    async def query_result(self, value):
+        if self.diagnostic is None or len(self.diagnostic['queries']) >= 30:
+            return
+        record = safe_query_record(value)
+        if record is None:
+            return
+        self.diagnostic['queries'].append(record)
+        if record['outcome'] != 'ok':
+            self.state['query_issues'].append(record)
+        self.save_diagnostic()
+
     async def collect(self):
         kind = 'network'
+        at = now()
+        self.diagnostic = {'version': 1, 'started_at': at.isoformat(),
+                           'trigger': self.state.get('trigger', 'manual'),
+                           'attempt': self.state.get('attempts', 0),
+                           'core_sha256': hashlib.sha256(self.core.encode()).hexdigest(),
+                           'queries': []}
+        self.diagnostic_path = self.directory/'diagnostics'/at.strftime('%Y-%m-%d_%H%M%S_%f.json')
+        self.state['diagnostics_file'] = str(self.diagnostic_path.relative_to(self.directory))
+        self.state['query_issues'] = []
+        self.state.pop('diagnostics_error', None)
+        self.save_diagnostic()
         try:
             # Reuse the same page and profile instead of repeatedly discarding sessions.
             response = await self.page.goto(PORTAL, wait_until='domcontentloaded', timeout=45000)
@@ -141,7 +211,8 @@ class Worker:
                 kind = 'access'
                 return
             expression = 'async () => {' + self.core + '''
-              try { return {snapshot: await PKUCollector.collect(n => window.pkuProgress(n))}; }
+              try { return {snapshot: await PKUCollector.collect(
+                n => window.pkuProgress(n), q => window.pkuQueryResult(q))}; }
               catch(e) { return {kind: e.kind || 'network'}; }
             }'''
             result = await asyncio.wait_for(self.page.evaluate(expression), timeout=240)
@@ -172,6 +243,13 @@ class Worker:
             pass
         finally:
             self.state['status'] = kind
+            self.diagnostic.update(finished_at=now().isoformat(), result=kind)
+            if kind in ('ready', 'partial'):
+                self.diagnostic.update(fetched_at=self.state['fetched_at'],
+                                       available_dates=self.state['available_dates'],
+                                       missing_dates=self.state['missing_dates'],
+                                       upload_skipped=self.state['upload_skipped'])
+            self.save_diagnostic()
             self.save()
             print(MESSAGES[kind], flush=True)
 
@@ -195,7 +273,7 @@ class Worker:
                     return {'error': '已有采集任务，无需重复运行'}
                 if action == 'run' and self.state['status'] == 'login':
                     return {'error': '请先使用 finish-login 结束人工登录'}
-                self.start_collection()
+                self.start_collection('login_recovery' if action == 'finish-login' else 'manual')
             elif action == 'enable':
                 if self.state.get('verified_upload_date') != now().date().isoformat():
                     return {'error': '请先完成今天的一次真实采集及上传，再启用每日定时任务'}
@@ -235,6 +313,7 @@ class Worker:
                 args=['--disable-dev-shm-usage', '--start-maximized'])
             self.page = self.context.pages[0] if self.context.pages else await self.context.new_page()
             await self.page.expose_function('pkuProgress', self.progress)
+            await self.page.expose_function('pkuQueryResult', self.query_result)
             self.socket_path.unlink(missing_ok=True)
             server = await asyncio.start_unix_server(self.client, path=str(self.socket_path), limit=4096)
             self.socket_path.chmod(0o600)
@@ -250,7 +329,7 @@ class Worker:
                             at = now()
                             due = due_at(self.state, at)
                             if due and at >= due and not (self.task and not self.task.done()):
-                                self.start_collection()
+                                self.start_collection('scheduled')
                         try:
                             await asyncio.wait_for(self.stop.wait(), timeout=5)
                         except asyncio.TimeoutError:

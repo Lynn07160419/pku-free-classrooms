@@ -63,21 +63,33 @@ async def main():
                     await context.add_init_script('const realTimer=setTimeout; window.setTimeout=(f,ms,...args)=>realTimer(f,ms===1000?1:ms,...args);')
                     worker.page=context.pages[0]
                     await worker.page.expose_function('pkuProgress',worker.progress)
+                    await worker.page.expose_function('pkuQueryResult',worker.query_result)
                     await worker.collect()
                     assert worker.state['status']=='ready',worker.status()
                     assert len(latest_complete(base/'data')['queries'])==30
                     assert worker.state['completed']==30
                     assert len([u for u in calls if u.endswith('retrClassRoomFree.do')])==30
+                    full_evidence=json.loads((base/worker.state['diagnostics_file']).read_text())
+                    assert len(full_evidence['queries'])==30
+                    assert all(q['http_status']==200 and q['outcome']=='ok' for q in full_evidence['queries'])
                     await context.add_cookies([{'name':'fixture-session','value':'retained','url':'https://portal.pku.edu.cn','expires':server_collector.now().timestamp()+3600}])
                     mode='partial'
                     await worker.collect()
                     assert worker.state['status']=='partial',worker.status()
                     previous=latest_complete(base/'data')
                     assert len(previous['queries'])==20
+                    partial_path=base/worker.state['diagnostics_file']
+                    partial_evidence=json.loads(partial_path.read_text())
+                    empty=[q for q in partial_evidence['queries'] if q['outcome']=='empty']
+                    assert len(empty)==10 and all(q['day']=='后天' and q['row_count']==0 for q in empty)
                     mode='access'
                     await worker.collect()
                     assert worker.state['status']=='access',worker.status()
                     assert latest_complete(base/'data')==previous
+                    access_evidence=json.loads((base/worker.state['diagnostics_file']).read_text())
+                    assert access_evidence['queries'][0]['http_status']==403
+                    assert access_evidence['queries'][0]['outcome']=='access'
+                    assert partial_path.exists()
                     assert (await context.cookies())[0]['value']=='retained'
                 finally:
                     await context.close()

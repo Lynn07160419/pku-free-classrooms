@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, patch
 from urllib.error import HTTPError
 
-from server_collector import TZ, Worker, due_at, upload
+from server_collector import TZ, Worker, due_at, safe_query_record, upload
 from build_server_collector import build, FILES
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -111,6 +111,51 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.worker.state['status'],'upload')
         self.assertNotIn('sensitive',self.worker.path.read_text())
 
+    async def test_query_evidence_is_private_and_not_sent_with_snapshot(self):
+        async def evaluate(_expression):
+            await self.worker.query_result({'date':'2026-09-30','day':'后天','building':'一教',
+                'requested_at':'2026-09-28T12:00:00+08:00','outcome':'empty','http_status':200,
+                'row_count':0,'reported_results':0,'elapsed_ms':81,
+                'response_date':'2026-09-28T04:00:00Z',
+                'url':'https://portal.pku.edu.cn/?secret=private-value','cookie':'private-value'})
+            return {'snapshot':self.snapshot}
+        self.page.evaluate.side_effect=evaluate
+        with patch('server_collector.upload',return_value={'ok':True}) as publish:
+            await self.worker.collect()
+        evidence=self.root/self.worker.state['diagnostics_file']
+        saved=json.loads(evidence.read_text())
+        self.assertEqual(saved['queries'][0]['outcome'],'empty')
+        self.assertEqual(saved['queries'][0]['http_status'],200)
+        self.assertEqual(saved['queries'][0]['row_count'],0)
+        self.assertNotIn('private-value',evidence.read_text()+self.worker.path.read_text())
+        self.assertEqual(evidence.stat().st_mode & 0o777,0o600)
+        self.assertEqual(evidence.parent.stat().st_mode & 0o777,0o700)
+        self.assertNotIn('diagnostics_file',publish.call_args.args[0])
+        self.assertEqual(self.worker.state['query_issues'][0]['building'],'一教')
+        self.page.evaluate.side_effect=None
+        with patch('server_collector.upload',return_value={'ok':True}):
+            await self.worker.collect()
+        self.assertTrue(evidence.exists())
+        self.assertNotEqual(self.root/self.worker.state['diagnostics_file'],evidence)
+        self.assertEqual(self.worker.state['query_issues'],[])
+
+    async def test_diagnostic_disk_failure_does_not_stop_upload(self):
+        (self.root/'diagnostics').write_text('A file blocks the diagnostic directory')
+        with patch('server_collector.upload',return_value={'ok':True}) as publish:
+            await self.worker.collect()
+        publish.assert_called_once()
+        self.assertEqual(self.worker.state['status'],'ready')
+        self.assertEqual(self.worker.state['diagnostics_error'],'诊断记录写入失败')
+
+    async def test_scheduled_and_manual_runs_are_distinguishable(self):
+        with patch.object(self.worker,'collect',new=AsyncMock()):
+            self.worker.start_collection('scheduled')
+            await self.worker.task
+            self.assertEqual(self.worker.state['trigger'],'scheduled')
+            await self.worker.command('run')
+            await self.worker.task
+            self.assertEqual(self.worker.state['trigger'],'manual')
+
     async def test_login_excludes_scheduled_and_manual_collection(self):
         self.worker.state['enabled']=True
         await self.worker.command('login')
@@ -126,6 +171,19 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
 
 
 class UploadAndPackageTests(unittest.TestCase):
+    def test_query_diagnostics_reject_private_identifiers_and_raw_errors(self):
+        record={'date':'2026-11-07','day':'后天','building':'一教',
+                'requested_at':'2026-11-05T00:00:00+08:00','outcome':'network',
+                'transport_error':'sensitive error URL','http_status':'private-value',
+                'response_date':'private-value','row_count':True,'token':'private-value'}
+        clean=safe_query_record(record)
+        self.assertEqual(clean['outcome'],'network')
+        self.assertNotIn('private',json.dumps(clean))
+        self.assertNotIn('row_count',clean)
+        for value in [None,[],{'building':[]},{**record,'building':'private-value'},
+                      {**record,'requested_at':'not-a-date'}]:
+            self.assertIsNone(safe_query_record(value))
+
     def test_upload_409_newer_is_non_destructive(self):
         with tempfile.TemporaryDirectory() as folder:
             token = Path(folder)/'token'

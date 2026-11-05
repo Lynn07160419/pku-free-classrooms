@@ -119,3 +119,15 @@ sudo journalctl -u pku-browser-collector -n 40 --no-pager
 
 采集程序只记录分类后的错误，不记录认证 URL、Cookie 或门户响应正文。
 上传沿用现有本机 API，由原服务统一校验、串行写入并拒绝旧快照，兼容手机与 Mac 上传。
+
+## 5. 缺失日期的诊断记录
+
+诊断版为每次采集保留独立记录：`/var/lib/pku-classrooms-collector/diagnostics/时间.json`。
+`sudo pku-browser status` 中的 `diagnostics_file` 指向最近一次记录，`query_issues` 汇总异常请求。
+记录包含教学楼、请求日期、HTTP 状态、返回教室数量、耗时及结果分类：`empty` 表示成功返回空列表，
+`network` 表示请求异常（可区分 HTTP 错误、超时和连接失败），`access` / `format` 表示访问受限或格式不符。
+`trigger` 区分 `scheduled`（定时）、`manual`（手动）和 `login_recovery`（登录后恢复）。
+
+这些记录仅留在服务器私有目录，不进入公网课表接口；写入失败不会阻止课表发布。
+每日零点及本轮开始后第 5、15、30 分钟的补试规则不变。
+2026-11-05 凌晨的原程序没有逐请求记录，历史原因只能缩小范围；新增日志不能补造当时的响应。
