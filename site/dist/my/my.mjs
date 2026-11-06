@@ -1,7 +1,7 @@
 import {beijingNow,clock} from '../engine.mjs';
 import {installPickers,syncPickers} from '../field-pickers.mjs';
 import {locations} from '../locations.mjs';
-import {studyGaps,recommend,addDays,schoolPeriods} from '../personal-engine.mjs';
+import {studySlots,recommend,hasCompleteClassroomData,addDays,schoolPeriods} from '../personal-engine.mjs';
 import {scheduleWindow,scheduleLanes,schedulePosition} from './schedule-layout.mjs';
 
 const $=id=>document.getElementById(id), days=['一','二','三','四','五','六','日'];
@@ -92,57 +92,68 @@ function renderCalendar() {
   $('week-strip').innerHTML=(view==='week'?'<span class="time-corner" aria-hidden="true"></span>':'')+dates.map((d,i)=>`<button type="button" data-date="${d}" aria-label="${shortDate(d)} 星期${days[i]}" aria-pressed="${d===selectedDate}" class="${d===today?'today':''}"><span>${days[i]}</span><b>${Number(d.slice(8))}</b></button>`).join('');
   const visibleDates=view==='day'?[selectedDate]:dates;
   const visibleEvents=calendar.events.filter(e=>visibleDates.includes(e.date));
-  const window=scheduleWindow(visibleEvents),duration=window.end-window.start;
+  scheduleSlots=new Map();
+  for(const d of visibleDates) {
+    const events=visibleEvents.filter(e=>e.date===d);
+    if(!events.length&&![today,addDays(today,1),addDays(today,2)].includes(d))continue;
+    for(const g of studySlots(events,d,publicData?.config,publicData?.snapshot?.periods||schoolPeriods)) {
+      const key=`${d}|${g.kind}|${g.start}|${g.end}`,r=recommend(g,d,publicData?.snapshot,publicData?.config,preference);
+      const best=r.full[0];
+      scheduleSlots.set(key,{date:d,gap:g,result:r,best,start:best?.start??g.start,end:best?.end??g.end});
+    }
+  }
+  const window=scheduleWindow(visibleEvents,[...scheduleSlots.values()]),duration=window.end-window.start;
   const ticks=Array.from({length:duration/60+1},(_,i)=>window.start+i*60);
   $('calendar').style.setProperty('--schedule-height',duration+'px');
   $('calendar').classList.toggle('day-view',view==='day');
-  scheduleSlots=new Map();
   const columns=visibleDates.map(d=>{
     const events=visibleEvents.filter(e=>e.date===d);
     const courses=scheduleLanes(events).map(({event:e,start,end,lane,columns})=>{
       const p=schedulePosition(start,end,window),description=`${e.start_time}–${e.end_time} ${title(e)} ${place(e)}${e.conflict?' · 时间冲突':''}`;
       return `<button type="button" class="schedule-event course-item${e.conflict?' conflict':''}${end-start<65?' compact':''}${end-start<35?' tiny':''}" data-course="${esc(e.id)}" data-original="${e.original_date}" style="top:${p.top}%;height:${p.height}%;left:calc(${lane/columns*100}% + 3px);width:calc(${100/columns}% - 6px)" aria-label="${esc(description)}" title="${esc(description)}"><time>${e.start_time}–${e.end_time}</time><strong>${esc(title(e))}</strong><small>${esc(place(e))}</small>${e.conflict?'<small class="conflict-note">时间冲突</small>':''}</button>`;
     }).join('');
-    const studies=studyGaps(events,publicData?.snapshot?.periods||schoolPeriods).map(g=>{
-      const key=`${d}|${g.start}|${g.end}`,r=recommend(g,d,publicData?.snapshot,publicData?.config,preference);
-      scheduleSlots.set(key,{date:d,gap:g,result:r});
-      const best=r.full[0]||r.transfers[0],p=schedulePosition(g.start,g.end,window);
-      const label=best?`${best.building} ${best.room?best.room.room:best.sessions.map(s=>s.room.room).join(' → ')}`:studyUnavailable(g,d);
-      const description=`${clock(g.start)}–${clock(g.end)} ${best?'推荐自习：':''}${label}，点击查看详情`;
-      return `<button type="button" class="schedule-event study-item${best?'':' unavailable'}${g.end-g.start<65?' compact':''}" data-study="${key}" style="top:${p.top}%;height:${p.height}%" aria-label="${esc(description)}" title="${esc(description)}"><time>${clock(g.start)}–${clock(g.end)}</time><strong>${esc(label)}</strong><small>${best?(best.room?'推荐自习':'自习 · 换 '+best.changes+' 次教室'):'自习空档'}</small></button>`;
+    const studies=[...scheduleSlots.entries()].filter(([,s])=>s.date===d).map(([key,{gap:g,best,start,end}])=>{
+      const p=schedulePosition(start,end,window,0);
+      const label=best?`${best.building} ${best.room.room}`:studyUnavailable(g,d);
+      const kind=studyLabel(g),description=`${clock(start)}–${clock(end)} ${kind}：${label}，点击查看详情`;
+      return `<button type="button" class="schedule-event study-item${best?'':' unavailable'}${end-start<65?' compact':''}${end-start<35?' tiny':''}" data-study="${key}" data-study-kind="${g.kind}" style="top:${p.top}%;height:${p.height}%" aria-label="${esc(description)}" title="${esc(description)}"><time>${clock(start)}–${clock(end)}</time><strong>${esc(label)}</strong><small>${kind}</small></button>`;
     }).join('');
     return `<section class="day-column${d===today?' is-today':''}" data-day="${d}" aria-label="${shortDate(d)}日程">${courses}${studies}</section>`;
   }).join('');
   const axis=`<div class="time-axis" aria-hidden="true">${ticks.map(t=>`<span style="top:${(t-window.start)/duration*100}%">${clock(t)}</span>`).join('')}</div>`;
   $('calendar').innerHTML=axis+columns;
   $('study-tools').hidden=!scheduleSlots.size;
-  $('study-preference').hidden=![...scheduleSlots.values()].some(s=>s.result.full.length||s.result.transfers.length);
+  $('study-preference').hidden=![...scheduleSlots.values()].some(s=>s.result.full.length&&s.gap.kind!=='all-day');
   if(!scheduleSlots.size)$('study-notes').open=false;
   if($('study-dialog').open)renderRecommendations();
 }
 
+const studyLabel=g=>({before:'课前自习',after:'课后自习',between:'课间自习',lunch:'午间自习','all-day':'全天自习'}[g.kind]||'自习');
 function studyUnavailable(g,date){
   if(g.conflict)return '课程时间冲突';
-  if(![g.before,g.after].every(c=>locations[c.building||c.reference_building]))return '请完善上课地点';
+  if(![g.before,g.after].filter(Boolean).every(c=>locations[c.building||c.reference_building]))return '请完善上课地点';
   if(!publicData)return '暂未读取教室数据';
-  const today=beijingNow().date;
-  if(![today,addDays(today,1),addDays(today,2)].includes(date)||Object.keys(locations).some(b=>!publicData.snapshot.queries.some(q=>q.date===date&&q.building===b&&q.rows?.length)))return '暂无教室数据';
-  return '暂无合适教室';
+  if(!hasCompleteClassroomData(publicData.snapshot,date))return '暂无教室数据';
+  return '暂无连续空闲教室';
 }
 
 function distanceLabel(n){return n<1?'同楼':n<1000?`约 ${Math.round(n/10)*10} 米`:`约 ${(n/1000).toFixed(1)} 公里`;}
 function routeLabel(c) {
-  return `<small>上一堂 → 这里：${distanceLabel(c.previousDistance)} · ${c.previousTravel} 分钟</small><small>这里 → 下一堂：${distanceLabel(c.nextDistance)} · ${c.nextTravel} 分钟</small>`;
+  return (c.previousTravel?`<small>上一堂 → 这里：${distanceLabel(c.previousDistance)} · ${c.previousTravel} 分钟</small>`:'')+
+    (c.nextTravel?`<small>这里 → 下一堂：${distanceLabel(c.nextDistance)} · ${c.nextTravel} 分钟</small>`:'');
 }
 function renderRecommendations() {
   const slot=scheduleSlots.get(activeStudyKey);
   if(!slot){$('study-dialog').close();$('study-results').replaceChildren();return;}
   const {date,gap:g,result:r}=slot;
-  $('study-heading').textContent=shortDate(date)+' · 课间自习';
-    const reference=[g.before,g.after].filter(c=>!c.building&&c.reference_building).map(c=>`${place(c)}按${c.reference_building}估算`).join('；');
-    $('study-results').innerHTML=`<article class="study-gap"><h3>${clock(g.start)}–${clock(g.end)} <span class="muted small">第 ${g.periods.join('、')} 节</span></h3><p class="gap-anchors">${esc(title(g.before))}（${esc(place(g.before))}）→ 自习 → ${esc(title(g.after))}（${esc(place(g.after))}）${reference?`<br>${esc(reference)}`:''}</p>${r.message?`<p class="muted">${esc(r.message)}</p>`:''}
-      ${r.full.length?`<h4>全程空闲</h4><div class="study-options">${r.full.map(c=>`<div class="study-option"><strong>${esc(c.building)} ${esc(c.room.room)}</strong>${routeLabel(c)}</div>`).join('')}</div>`:''}
-      ${r.transfers.length?`<h4>同楼换教室 <span class="muted small">每次预留 5 分钟</span></h4><div class="study-options">${r.transfers.map(c=>`<div class="study-option"><strong>${esc(c.building)} · 换 ${c.changes} 次${c.sameFloor?' · 同层':''}</strong><p>${c.sessions.map(s=>`${clock(s.start)}–${clock(s.end)} ${esc(s.room.room)}`).join('<br>')}</p>${routeLabel(c)}</div>`).join('')}</div>`:''}${r.full.length||r.transfers.length?'<p class="muted small route-note">距离与移动时间为估算，已为下一堂课预留提前 5 分钟。</p>':''}</article>`;
+  $('study-heading').textContent=shortDate(date)+' · '+studyLabel(g);
+  const reference=[g.before,g.after].filter(c=>c&&!c.building&&c.reference_building).map(c=>`${place(c)}按${c.reference_building}估算`).join('；');
+  const courseLabel=c=>`${esc(title(c))}（${esc(place(c))}）`;
+  const route=[g.before?courseLabel(g.before):'', '自习', g.after?courseLabel(g.after):''].filter(Boolean).join(' → ');
+  const anchored=!!(g.before||g.after);
+  $('study-results').innerHTML=`<article class="study-gap">${anchored?`<p class="gap-anchors">${route}${reference?`<br>${esc(reference)}`:''}</p>`:''}${r.message?`<p class="muted">${esc(r.message)}</p>`:''}
+    ${r.full.length?`<h4>全程空闲</h4><div class="study-options">${r.full.map(c=>`<div class="study-option"><strong>${esc(c.building)} ${esc(c.room.room)}</strong><div>${clock(c.start)}–${clock(c.end)}</div>${routeLabel(c)}</div>`).join('')}</div>`:''}
+    ${r.full.length&&anchored?`<p class="muted small route-note">距离与移动时间为估算${g.after?'，已为下一堂课预留提前 5 分钟':''}。</p>`:''}</article>`;
 }
 
 async function goDate(d) {

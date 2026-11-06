@@ -29,7 +29,7 @@ def resolve_hours(config, building, day):
         return {'kind': 'override', 'hours': selected.get('hours'), 'source': selected['source']}
     hours = config['buildings'].get(building)
     return {'kind': 'baseline' if hours else 'unknown', 'hours': hours,
-            'source': config['source'] if hours else None}
+            'source': hours.get('source', config['source']) if hours else None}
 
 
 def timeline(row, periods, opening):

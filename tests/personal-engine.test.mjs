@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {schoolPeriods,studyGaps,recommend,compareCandidates,travelMinutes,addDays} from '../site/dist/personal-engine.mjs';
+import {schoolPeriods,studyGaps,studySlots,recommend,compareCandidates,travelMinutes,addDays} from '../site/dist/personal-engine.mjs';
+import {minute,covers,roomsFor,planTransfers} from '../site/dist/engine.mjs';
 import {locations} from '../site/dist/locations.mjs';
 
 const date='2026-11-05';
@@ -9,41 +10,40 @@ const events=[event('10:10','12:00'),event('15:10','17:00')];
 const row=(room,overrides={})=>({room,cap:40,...Object.fromEntries(Array.from({length:12},(_,i)=>['c'+(i+1),''])),...overrides});
 const snapshot={periods:schoolPeriods,queries:Object.keys(locations).map(building=>({date,building,rows:[row('101'),row('102',{c6:'占用'}),row('103',{c5:'占用'})]}))};
 const config={buildings:Object.fromEntries(Object.keys(locations).map(b=>[b,{open:'07:00',close:'22:00'}]))};
+const between=()=>studyGaps(events).find(g=>g.kind==='between');
 
-test('3-4 to 7-8 yields exactly 5-6, without lunch',()=>{
- const gaps=studyGaps(events);assert.equal(gaps.length,1);
- assert.deepEqual([gaps[0].start,gaps[0].end,gaps[0].periods],[780,890,[5,6]]);
-});
-test('lunch and dinner split; partially occupied class periods are excluded',()=>{
- const gaps=studyGaps([event('08:00','09:50'),event('19:40','20:30')]);
- assert.deepEqual(gaps.map(g=>g.periods),[[3,4],[5,6,7,8,9],[10]]);
- const partial=studyGaps([...events,event('12:59','13:01')]);
- assert.deepEqual(partial.map(g=>g.periods),[[6]]);
+test('all free intervals are included, with noon separated and custom class times preserved',()=>{
+ assert.deepEqual(studyGaps(events).map(g=>[g.kind,g.start,g.end]),[['lunch',720,780],['between',780,910]]);
+ assert.deepEqual(studyGaps([event('08:00','09:50'),event('19:40','20:30')]).map(g=>[g.start,g.end]),[[590,720],[720,780],[780,1180]]);
+ assert.deepEqual(studyGaps([...events,event('12:59','13:01')]).map(g=>[g.start,g.end]),[[720,779],[781,910]]);
+ assert.deepEqual(studyGaps([event('10:10','12:20'),event('12:40','13:00')]).map(g=>[g.kind,g.start,g.end]),[['lunch',740,760]]);
  assert.equal(studyGaps([events[0]]).length,0);
 });
-test('full and transfer options coexist, with fixed five-minute transfer gaps',()=>{
- const r=recommend(studyGaps(events)[0],date,snapshot,config,'balanced',date);
- assert.equal(r.full.length,3);assert(r.transfers.length>0);assert.equal(r.full[0].building,'一教');
- for(const p of r.transfers){assert(p.sessions.length>=2);assert.equal(p.sessions[0].start,780);assert.equal(p.sessions.at(-1).end,890);
-  for(let i=1;i<p.sessions.length;i++)assert.equal(p.sessions[i].start-p.sessions[i-1].end,5);
- }
-});
-test('all candidates ranked before the top three; preference actually changes closest options',()=>{
- const gap=studyGaps([event('10:10','12:00','一教'),event('15:10','17:00','二教')])[0];
+
+test('all buildings are ranked before the top three; distance preference changes the result',()=>{
+ const gap=studyGaps([event('10:10','12:00','一教'),event('15:10','17:00','二教')]).find(g=>g.kind==='between');
  assert.equal(recommend(gap,date,snapshot,config,'previous',date).full[0].building,'一教');
  assert.equal(recommend(gap,date,snapshot,config,'next',date).full[0].building,'二教');
  const a={building:'一教',previousDistance:0,nextDistance:100},b={building:'二教',previousDistance:50,nextDistance:50};
  assert(compareCandidates(a,b,'balanced')>0);assert(compareCandidates(a,b,'previous')<0);assert(compareCandidates(a,b,'next')>0);
 });
-test('travel uses explicit rule and candidates do not shorten the interval',()=>{
+
+test('classroom routes reserve movement and five-minute arrival buffers, including the lunch hour',()=>{
  assert.equal(travelMinutes(0,true),3);assert.equal(travelMinutes(100),6);
- const gap=studyGaps([event('12:00','12:59'),events[1]])[0];
- const r=recommend(gap,date,snapshot,config,'balanced',date);assert.equal(r.full.length,0);assert.equal(r.transfers.length,0);assert.match(r.message,/不足/);
- const next=studyGaps([events[0],event('14:55','17:00')])[0];
- assert.equal(recommend(next,date,snapshot,config,'balanced',date).full.length,0);
+ const afternoon=recommend(between(),date,snapshot,config,'balanced',date).full[0];
+ assert.deepEqual([afternoon.start,afternoon.end],[780,902]);
+ const lunch=recommend(studyGaps(events)[0],date,snapshot,config,'balanced',date).full[0];
+ assert.deepEqual([lunch.start,lunch.end],[723,780]);
+ const noonGap=studyGaps([events[0],event('13:00','14:50')])[0];
+ const noon=recommend(noonGap,date,snapshot,config,'balanced',date).full[0];
+ assert.deepEqual([noon.start,noon.end],[723,772]);
+ for(const c of [afternoon,lunch,noon])assert(covers(c.room,c.start,c.end));
+ const tooShort=studyGaps([event('12:00','12:55'),event('13:00','14:50')])[0];
+ assert.equal(recommend(tooShort,date,snapshot,config,'balanced',date).message,'暂无连续空闲教室');
 });
-test('missing dates/buildings, custom reference, overlaps, and opening hours are respected',()=>{
- const gap=studyGaps(events)[0];
+
+test('missing dates/buildings, custom references and overlaps cannot produce false recommendations',()=>{
+ const gap=between();
  assert.match(recommend(gap,date,{...snapshot,queries:snapshot.queries.slice(1)},config,'balanced',date).message,/完整/);
  assert.match(recommend(gap,'2026-11-09',snapshot,config,'balanced',date).message,/完整/);
  const unmapped={...gap,before:{...gap.before,building:'',place:'图书馆'}};
@@ -52,4 +52,67 @@ test('missing dates/buildings, custom reference, overlaps, and opening hours are
  const conflicted=studyGaps([...events,event('11:00','12:10')])[0];assert.match(recommend(conflicted,date,snapshot,config,'balanced',date).message,/冲突/);
  assert.equal(recommend(gap,date,snapshot,{buildings:{}},'balanced',date).full.length,0);
  assert.equal(addDays('2028-02-28',1),'2028-02-29');
+});
+
+test('no courses create an all-day slot; one course still gets morning, noon and evening opportunities',()=>{
+ const slots=studySlots([...events].reverse(),date,config);
+ assert.deepEqual(slots.map(g=>[g.kind,g.start,g.end]),[['before',420,610],['lunch',720,780],['between',780,910],['after',1020,1320]]);
+ assert.equal(slots[0].before,null);assert.equal(slots.at(-1).after,null);
+ assert.deepEqual(studySlots([events[0]],date,config).map(g=>g.kind),['before','lunch','after']);
+ assert.deepEqual(studySlots([],date,config).map(g=>[g.kind,g.start,g.end]),[['all-day',420,1320]]);
+ assert.deepEqual(studySlots([event('00:05','23:59')],date,config),[]);
+ assert.deepEqual(studySlots([events[0]],date,{buildings:{}}),[]);
+});
+
+test('boundary recommendations use each building opening hours and only the adjacent class',()=>{
+ const timetable=[events[0],event('15:10','17:00','二教')];
+ const hours={buildings:Object.fromEntries(Object.keys(locations).map(b=>[b,{open:b==='一教'?'07:00':'07:30',close:b==='一教'?'22:30':'22:00'}]))};
+ const publicData={...snapshot,queries:snapshot.queries.map(q=>({...q,rows:[row('101')]}))};
+ const slots=studySlots(timetable,date,hours);
+ const before=recommend(slots[0],date,publicData,hours,'previous',date);
+ const after=recommend(slots.at(-1),date,publicData,hours,'next',date);
+ assert.equal(before.full[0].building,'一教');assert.equal(after.full[0].building,'二教');
+ assert.deepEqual([before.full[0].start,before.full[0].end],[420,602]);
+ assert.deepEqual([after.full[0].start,after.full[0].end],[1023,1320]);
+ for(const c of before.full){assert.equal(c.start,minute(hours.buildings[c.building].open));assert.equal(c.end+c.nextTravel+5,610);assert.equal(c.previousTravel,0);assert(covers(c.room,c.start,c.end));}
+ for(const c of after.full){assert.equal(c.start,1020+c.previousTravel);assert.equal(c.end,minute(hours.buildings[c.building].close));assert.equal(c.nextTravel,0);assert(covers(c.room,c.start,c.end));}
+ for(const preference of ['previous','next','balanced']){
+  assert.equal(recommend(slots[0],date,publicData,hours,preference,date).full[0].building,'一教');
+  assert.equal(recommend(slots.at(-1),date,publicData,hours,preference,date).full[0].building,'二教');
+ }
+});
+
+test('all-day options cover opening through closing without requiring a class location',()=>{
+ const hours={buildings:Object.fromEntries(Object.keys(locations).map(b=>[b,{open:b==='一教'?'07:00':'07:30',close:b==='一教'?'22:30':'22:00'}]))};
+ const gap=studySlots([],date,hours)[0],r=recommend(gap,date,snapshot,hours,'balanced',date);
+ assert.equal(r.full.length,3);assert.equal(r.full[0].building,'一教');assert.deepEqual([r.full[0].start,r.full[0].end],[420,1350]);
+ for(const c of r.full){assert.equal(c.start,minute(hours.buildings[c.building].open));assert.equal(c.end,minute(hours.buildings[c.building].close));assert.equal(c.previousTravel+c.nextTravel,0);assert(covers(c.room,c.start,c.end));}
+ const closed={...hours,overrides:[{buildings:['一教'],start_date:date,end_date:date,hours:null}]};
+ assert(recommend(gap,date,snapshot,closed,'balanced',date).full.every(c=>c.building!=='一教'));
+});
+
+test('a possible transfer never substitutes for a continuously free room',()=>{
+ const publicData={...snapshot,queries:snapshot.queries.map(q=>({...q,rows:q.rows.slice(1)}))};
+ const gap=between();
+ assert(planTransfers(roomsFor(publicData,config,date,true),780,902,5).length>0);
+ for(const g of [gap,studySlots([],date,config)[0]]){
+  const r=recommend(g,date,publicData,config,'balanced',date);assert.deepEqual(r.full,[]);assert.equal(r.message,'暂无连续空闲教室');assert(!r.transfers?.length);
+ }
+ const r=recommend(gap,date,snapshot,config,'balanced',date);
+ assert.equal(r.full.length,3);assert.equal(r.message,'');assert(r.full.every(c=>c.room.room==='101'));
+});
+
+test('closed buildings, insufficient travel time, missing fields and overlapping boundary courses are excluded',()=>{
+ const hours={...config,overrides:[{buildings:['一教'],start_date:date,end_date:date,hours:null}]};
+ const slots=studySlots(events,date,hours);
+ for(const gap of [slots[0],slots.at(-1)])assert(recommend(gap,date,snapshot,hours,'balanced',date).full.every(c=>c.building!=='一教'));
+ for(const eventTimes of [['07:05','08:00'],['21:00','21:59']]){
+  const gaps=studySlots([event(...eventTimes)],date,config),gap=eventTimes[0]==='07:05'?gaps[0]:gaps.at(-1);
+  assert.equal(recommend(gap,date,snapshot,config,'balanced',date).message,'暂无连续空闲教室');
+ }
+ const gap=studySlots([],date,config)[0],incomplete=structuredClone(snapshot);delete incomplete.queries[0].rows[0].c12;
+ assert.match(recommend(gap,date,incomplete,config,'balanced',date).message,/完整/);
+ assert.match(recommend(gap,addDays(date,3),snapshot,config,'balanced',date).message,/完整/);
+ for(const g of studySlots([event('10:10','12:00','')],date,config))assert.match(recommend(g,date,snapshot,config,'balanced',date).message,/参照/);
+ for(const g of studySlots([event('10:10','12:00'),event('11:00','11:50')],date,config))assert.match(recommend(g,date,snapshot,config,'balanced',date).message,/冲突/);
 });

@@ -1,10 +1,13 @@
 import {minute} from '../engine.mjs';
 
-export function scheduleWindow(events) {
-  if(!events.length)return {start:480,end:1080};
-  const first=Math.min(...events.map(e=>minute(e.start_time)));
-  const last=Math.max(...events.map(e=>minute(e.end_time)));
-  return {start:Math.max(0,Math.floor((first-30)/60)*60),end:Math.min(1440,Math.ceil((last+30)/60)*60)};
+export function scheduleWindow(events,studies=[]) {
+  let start=480,end=1080;
+  if(events.length) {
+    start=Math.floor((Math.min(...events.map(e=>minute(e.start_time)))-30)/60)*60;
+    end=Math.ceil((Math.max(...events.map(e=>minute(e.end_time)))+30)/60)*60;
+  }
+  return {start:Math.max(0,Math.min(start,...studies.map(s=>Math.floor(s.start/60)*60))),
+    end:Math.min(1440,Math.max(end,...studies.map(s=>Math.ceil(s.end/60)*60)))};
 }
 
 // Give overlapping courses separate lanes. The small visual minimum keeps a
@@ -25,7 +28,7 @@ export function scheduleLanes(events) {
   finish();return result;
 }
 
-export function schedulePosition(start,end,window) {
+export function schedulePosition(start,end,window,minimum=18) {
   const duration=window.end-window.start;
-  return {top:(start-window.start)/duration*100,height:Math.min(window.end-start,Math.max(18,end-start))/duration*100};
+  return {top:(start-window.start)/duration*100,height:Math.min(window.end-start,Math.max(minimum,end-start))/duration*100};
 }

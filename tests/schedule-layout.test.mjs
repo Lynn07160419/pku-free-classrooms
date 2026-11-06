@@ -25,3 +25,9 @@ test('events and study gaps use the same minute scale and stay within the axis',
   const tiny=schedulePosition(1079,1080,window);
   assert.equal(tiny.top+tiny.height,100);
 });
+test('boundary study intervals extend the axis to opening and closing, without adding an extra hour',()=>{
+ const window=scheduleWindow([event('a','10:10','12:00'),event('b','15:10','17:00')],[{start:420,end:602},{start:1023,end:1350}]);
+ assert.deepEqual(window,{start:420,end:1380});
+ const tiny=schedulePosition(420,425,window,0);
+ assert.equal(tiny.height,5/960*100);
+});

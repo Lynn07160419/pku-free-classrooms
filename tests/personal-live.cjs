@@ -23,8 +23,8 @@ async function save(page){await page.waitForFunction(()=>!document.querySelector
    await desktop.locator('#add-course').click();await desktop.locator('#course-title').fill(title);await desktop.locator('#course-room').fill('203');await desktop.locator('#toggle-custom-time').click();await desktop.locator('#course-start').fill(start);await desktop.locator('#course-end').fill(end);await save(desktop);
   }
   await desktop.waitForFunction(()=>document.querySelectorAll('.course-item').length===2);
-  await desktop.locator('.study-item').filter({hasText:'13:00–14:50'}).first().click();
-  assert.match(await desktop.locator('#study-results').innerText(),/13:00–14:50/);
+  await desktop.locator('.study-item').filter({hasText:'13:00–15:02'}).first().click();
+  assert.match(await desktop.locator('#study-results').innerText(),/13:00–15:02/);
   await desktop.locator('#study-dialog .close-dialog').click();
   await mobile.goto(base+'/my/');await mobile.locator('#username').fill(username);await mobile.locator('#auth-password').fill(password);await mobile.locator('#auth-submit').click();
   await mobile.waitForFunction(()=>document.querySelectorAll('.course-item').length===2);

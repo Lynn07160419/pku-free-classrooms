@@ -23,7 +23,7 @@ class OpeningHoursTests(unittest.TestCase):
         self.assertEqual(self.state(segments, '22:00')['availability'], 'closed')
 
     def test_unknown_building_not_recommended(self):
-        opening = resolve_hours(self.config, '哲学', '2026-09-28')
+        opening = resolve_hours(self.config, '未知教学楼', '2026-09-28')
         self.assertEqual(opening['kind'], 'unknown')
         self.assertEqual(self.state(timeline({'c1': ''}, self.periods, opening), '08:00')['availability'], 'unknown')
 

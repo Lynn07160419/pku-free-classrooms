@@ -12,7 +12,7 @@ const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_10
    window.geoCalls=0;Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition(success,error){window.geoCalls++;if(behavior.error)error({code:behavior.error});else success({coords:behavior.coords});}}});
   },behavior);
   await page.route('**/api/data',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(fixture)}));
-  await page.goto('http://127.0.0.1:8791/');await page.waitForSelector('.room');
+  await page.goto((process.env.PKU_SITE_URL||'http://127.0.0.1:8791')+'/');await page.waitForSelector('.room');
   assert.equal(await page.evaluate(()=>window.geoCalls),0);
   return {page,errors};
  }
@@ -29,6 +29,8 @@ const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_10
  await page.locator('#clear-location').click();assert.equal(await page.locator('#location-status').innerText(),'');assert(!/直线约/.test(await page.locator('.building').innerText()));
  await page.locator('[data-choose=""]').click();assert.equal(await page.locator('.building').count(),10);
  // Even if closest, a building with unverified opening hours is never recommended.
+ delete fixture.config.buildings['国关'];
+ await page.reload();await page.waitForSelector('.room');
  await page.evaluate(()=>Object.defineProperty(navigator,'geolocation',{value:{getCurrentPosition(success){success({coords:{latitude:39.9904487,longitude:116.3007181,accuracy:10}});}},configurable:true}));
  await page.locator('#locate').click();assert.equal(await page.locator('.building h3').first().innerText(),'国关');assert(!/国关/.test(await page.locator('#location-status').innerText()));
  await page.locator('#range-mode').click();await page.locator('#start').fill('23:00');await page.locator('#end').fill('23:30');await page.locator('.primary').click();assert.match(await page.locator('#location-status').innerText(),/没有可直接使用/);
