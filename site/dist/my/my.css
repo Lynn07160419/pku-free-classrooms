@@ -17,6 +17,7 @@ dialog{color:inherit;width:600px;max-width:calc(100vw - 24px);max-height:calc(10
 #course-form input:not([type=checkbox]),#course-form select{min-height:40px;height:40px;padding:7px 10px;font-size:.875rem;color:#202a36}
 #course-form .course-basics #start-status-label{flex:0 0 160px}
 #first-date-label{max-width:220px;margin-bottom:12px}
+input[type=date]:not(:disabled){cursor:pointer}
 .direct-choices{display:flex;gap:4px;margin-top:7px}
 .direct-choices button,.place-choices button{border:1px solid #dce2e9;background:#f4f6f8;color:#354253;border-radius:5px;font-size:.8125rem;min-height:36px;padding:6px 8px}
 .direct-choices button{flex:1;min-height:40px;white-space:nowrap}
@@ -35,6 +36,7 @@ dialog{color:inherit;width:600px;max-width:calc(100vw - 24px);max-height:calc(10
 .period-choices{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
 .period-choices button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;min-height:46px;padding:4px 2px;border:1px solid #e2e6eb;border-radius:5px;background:#f4f6f8;color:#354253;font-variant-numeric:tabular-nums}
 .period-choices button b{font-size:.875rem;font-weight:600}.period-choices button small{font-size:.625rem}
+.period-choices button .period-edge{font-size:.6875rem;font-weight:600}
 .period-choices button:hover{background:#e9edf2}.period-choices button[aria-pressed=true]{background:#f8edf0;color:var(--red);border-color:#e5c6ce}
 .period-choices button.range-start,.period-choices button.range-end{background:var(--red);border-color:var(--red);color:white}
 .period-caption{font-size:.75rem;line-height:1.5;margin-top:8px;font-variant-numeric:tabular-nums}

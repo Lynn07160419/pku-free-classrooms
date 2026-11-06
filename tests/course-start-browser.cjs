@@ -17,9 +17,10 @@ async function openNew(page,title){await page.locator('#add-course').click();awa
 async function flag(page,id,value){await page.locator(`[data-choice-for="${id}"] [data-value="${value}"]`).click();}
 async function pickPeriods(page,start,end,touch=false){
  const pick=async i=>{const button=page.locator(`#period-choices [data-period="${i}"]`);if(touch)await button.tap();else await button.click();};
- await pick(start);assert(await page.locator('#save-course').isDisabled());assert.equal(await page.locator('#period-hint').innerText(),'再点结束节次');
+ await pick(start);assert(await page.locator('#save-course').isDisabled());assert.equal(await page.locator(`#period-choices [data-period="${start}"] small`).innerText(),'开始');
  await pick(end);
  assert.deepEqual(await page.locator('#period-choices [aria-pressed="true"]').evaluateAll(buttons=>buttons.map(b=>Number(b.dataset.period))),Array.from({length:Math.abs(end-start)+1},(_,i)=>Math.min(start,end)+i));
+ assert.deepEqual(await page.locator('#period-choices .period-edge').allTextContents(),start===end?['起止']:['开始','结束']);
 }
 async function goDate(page,date){await page.locator('#calendar-date').fill(date);await page.locator('#calendar-date').dispatchEvent('change');}
 async function edit(page,title,scope='all'){await page.locator('.course-item').filter({hasText:title}).first().click();await page.locator('#edit-scope').selectOption(scope);await page.locator('#edit-course').click();}

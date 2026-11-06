@@ -143,6 +143,10 @@ async function goDate(d) {
   try {await loadCalendar();}catch(e){$('notice').textContent=e.message;}
 }
 $('calendar-date').addEventListener('change',e=>goDate(e.target.value));
+for(const input of document.querySelectorAll('input[type="date"]'))input.addEventListener('click',()=>{
+  if(input.disabled||input.readOnly||typeof input.showPicker!=='function')return;
+  try{input.showPicker();}catch{/* Keep native date entry available when the browser cannot open its picker. */}
+});
 $('today').onclick=()=>goDate(beijingNow().date);
 $('previous-week').onclick=()=>goDate(addDays(selectedDate,-7));
 $('next-week').onclick=()=>goDate(addDays(selectedDate,7));
@@ -212,17 +216,18 @@ function timeFields(){
   for(const id of ['course-start','course-end'])$(id).disabled=!customTime;
   $('toggle-custom-time').textContent=customTime?'按节次选择':'自定义时间';
   $('toggle-custom-time').setAttribute('aria-expanded',String(customTime));
-  $('period-hint').hidden=customTime;
   if(customTime)return;
   const start=periodAnchor??periodStart,end=periodAnchor??periodEnd,pending=periodAnchor!==null;
   for(const button of $('period-choices').children){
     const i=Number(button.dataset.period),p=editorPeriods[i],selected=i>=start&&i<=end;
     button.setAttribute('aria-pressed',String(selected));
     button.classList.toggle('range-start',i===start);button.classList.toggle('range-end',i===end);
-    button.setAttribute('aria-label',`第${p.period}节，${p.start}–${p.end}，${pending?'选择结束节次':'选择开始节次'}`);
+    const edge=i===start&&i===end?(pending?'开始':'起止'):i===start?'开始':i===end?'结束':'';
+    button.querySelector('small').textContent=edge||(pending?p.end:p.start);
+    button.querySelector('small').classList.toggle('period-edge',!!edge);
+    button.setAttribute('aria-label',`第${p.period}节，${p.start}–${p.end}，${edge?edge+'，':''}${pending?'选择结束节次':'选择开始节次'}`);
   }
   $('period-selection').textContent=pending?`第${editorPeriods[start].period}节起 · ${editorPeriods[start].start}`:`第${editorPeriods[start].period}${end===start?'':'–'+editorPeriods[end].period}节 · ${editorPeriods[start].start}–${editorPeriods[end].end}`;
-  $('period-hint').textContent=pending?'再点结束节次':'点开始，再点结束';
   if(!pending){$('course-start').value=editorPeriods[start].start;$('course-end').value=editorPeriods[end].end;}
 }
 function openTimeFields(c){
