@@ -1,0 +1,23 @@
+.web-field{display:inline-grid;grid-template-columns:minmax(0,1fr);vertical-align:middle;min-width:0;max-width:100%;position:relative}
+.web-field>.web-native,.web-field>.web-trigger{grid-area:1/1}
+.web-field>.web-native{opacity:0;pointer-events:none;min-width:0}
+.web-trigger{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-width:0;contain:inline-size;border:1px solid #cbd2da;border-radius:6px;background:white;color:inherit;padding:7px 10px;font:inherit;text-align:left;cursor:pointer}
+.web-trigger>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.web-trigger:after{content:'';width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);flex-shrink:0;margin:0 2px 3px 0}
+.web-trigger.placeholder{color:#697382}.web-trigger:hover{border-color:#9ba7b6}.web-trigger[aria-expanded=true]{border-color:#8d2035}.web-trigger:disabled{cursor:default}
+label>.web-field{display:grid;margin-top:7px}label>.web-field>.web-native{margin-top:0!important}.web-field>.web-native:disabled+.web-trigger{cursor:default}
+.date-jump>.web-field{margin:0;max-width:150px}.date-jump .web-trigger{background:transparent;border:0;padding:0 2px;font:inherit}
+.repeat-rule>.web-field{flex:0 0 90px}#course-form .repeat-rule.is-once>.web-field{flex-basis:116px}#repeat-end-label>.web-field{margin:0}
+#course-form .web-trigger{font-size:.875rem}#study-preference>.web-field{margin:0;width:160px}#study-preference .web-trigger{font-size:.8125rem;background:transparent;border:0}
+.fields label>.web-field,.time-field>.web-field{width:100%}.options .web-field{margin:0}
+.field-picker{position:fixed;z-index:1000;inset:auto;margin:0;padding:6px;min-width:140px;max-width:calc(100vw - 16px);max-height:min(420px,calc(100dvh - 24px));overflow:auto;border:1px solid #dce2e9;border-radius:8px;background:white;color:#202a36;box-shadow:0 8px 28px #172d4326;font:14px/1.4 Inter,-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+.field-picker button{font:inherit;min-height:36px;cursor:pointer;border:0;border-radius:5px;background:transparent;color:inherit}
+.field-picker button:hover,.field-picker button:focus-visible{background:#f8edf0;color:#8d2035;outline:2px solid #bd7f8d;outline-offset:-2px}
+.field-picker button:disabled{opacity:.35;cursor:default}.picker-option{display:block;width:100%;padding:8px 26px 8px 12px;text-align:left;position:relative;white-space:nowrap}
+.picker-option[aria-selected=true]{background:#f8edf0;color:#8d2035}.picker-option[aria-selected=true]:after{content:'✓';position:absolute;right:8px}
+.calendar-picker,.time-picker{width:292px;padding:12px}.picker-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.picker-month{width:36px;font-size:22px!important}
+.picker-week,.picker-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;text-align:center}.picker-week{color:#697382;font-size:12px;margin-bottom:4px}.picker-week span{padding:4px 0}
+.picker-days button{padding:0;font-variant-numeric:tabular-nums}.picker-days .outside-month{color:#a5adba}.picker-days .selected{background:#8d2035;color:white}.picker-days [aria-current=date]{text-decoration:underline;text-underline-offset:4px}.picker-today{width:100%;margin-top:6px;color:#8d2035!important}
+.picker-time-entry{display:flex;gap:8px;margin-top:10px}.field-picker .picker-time-entry input{font:inherit;width:100%;min-width:0;height:38px;padding:7px 9px;border:1px solid #cbd2da;border-radius:5px;margin:0}.picker-apply{flex:0 0 54px;background:#8d2035!important;color:white!important}
+.picker-time-label{display:block;color:#697382;font-size:12px;margin:12px 0 6px}.picker-time-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px}.picker-time-back{grid-column:1/-1}.picker-error{color:#ae2632;font-size:12px;margin:6px 0}.picker-error:empty{display:none}
+@media(max-width:760px){.field-picker button{min-height:42px}.date-jump>.web-field{max-width:132px}.date-jump .web-trigger{font-size:.875rem}#study-preference>.web-field{width:138px}.calendar-toolbar #study-preference .web-trigger{font-size:.75rem;padding:5px 2px}}

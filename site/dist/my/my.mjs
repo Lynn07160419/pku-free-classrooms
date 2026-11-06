@@ -1,4 +1,5 @@
 import {beijingNow,clock} from '../engine.mjs';
+import {installPickers,syncPickers} from '../field-pickers.mjs';
 import {locations} from '../locations.mjs';
 import {studyGaps,recommend,addDays,schoolPeriods} from '../personal-engine.mjs';
 import {scheduleWindow,scheduleLanes,schedulePosition} from './schedule-layout.mjs';
@@ -82,6 +83,7 @@ function renderCalendar() {
   if($('course-dialog').open){calendarRenderPending=true;return;}
   calendarRenderPending=false;
   $('calendar-date').value=selectedDate;
+  syncPickers();
   $('day-view').setAttribute('aria-pressed',String(view==='day'));
   $('week-view').setAttribute('aria-pressed',String(view==='week'));
   const first=addDays(selectedDate,-weekday(selectedDate)),today=beijingNow().date;
@@ -149,10 +151,6 @@ async function goDate(d) {
   try {await loadCalendar();}catch(e){$('notice').textContent=e.message;}
 }
 $('calendar-date').addEventListener('change',e=>goDate(e.target.value));
-for(const input of document.querySelectorAll('input[type="date"]'))input.addEventListener('click',()=>{
-  if(input.disabled||input.readOnly||typeof input.showPicker!=='function')return;
-  try{input.showPicker();}catch{/* Keep native date entry available when the browser cannot open its picker. */}
-});
 $('today').onclick=()=>goDate(beijingNow().date);
 $('previous-week').onclick=()=>goDate(addDays(selectedDate,-7));
 $('next-week').onclick=()=>goDate(addDays(selectedDate,7));
@@ -222,7 +220,7 @@ function timeFields(){
   for(const id of ['course-start','course-end'])$(id).disabled=!customTime;
   $('toggle-custom-time').textContent=customTime?'按节次选择':'自定义时间';
   $('toggle-custom-time').setAttribute('aria-expanded',String(customTime));
-  if(customTime)return;
+  if(customTime){syncPickers();return;}
   const start=periodAnchor??periodStart,end=periodAnchor??periodEnd,pending=periodAnchor!==null;
   for(const button of $('period-choices').children){
     const i=Number(button.dataset.period),p=editorPeriods[i],selected=start!==null&&end!==null&&i>=start&&i<=end;
@@ -236,6 +234,7 @@ function timeFields(){
   $('period-selection').parentElement.hidden=start===null;
   $('period-selection').textContent=start===null?'':pending?`第${editorPeriods[start].period}节起 · ${editorPeriods[start].start}`:`第${editorPeriods[start].period}${end===start?'':'–'+editorPeriods[end].period}节 · ${editorPeriods[start].start}–${editorPeriods[end].end}`;
   if(!pending){$('course-start').value=start===null?'':editorPeriods[start].start;$('course-end').value=end===null?'':editorPeriods[end].end;}
+  syncPickers();
 }
 function openTimeFields(c){
   // Freeze the period table while editing, even if public data refreshes.
@@ -290,8 +289,9 @@ function recurrenceFields(){
   $('first-date').disabled=$('first-date-label').hidden;
   $('first-date-title').textContent=occurrence?(editing.scope==='future'?'本次起上课日期':'本次上课日期'):freq==='none'?'上课日期':'第一次上课日期';
   for(const id of ['interval-label','interval','interval-title'])$(id).hidden=!freq||freq==='none';
-  $('frequency').parentElement.classList.toggle('is-once',!freq||freq==='none');
-  $('weekly-fields').hidden=!!freq&&freq!=='weekly'||occurrence&&editing.scope==='one';$('monthly-fields').hidden=freq!=='monthly';$('repeat-end-fields').hidden=!freq||freq==='none';
+  $('frequency').closest('.repeat-rule').classList.toggle('is-once',!freq||freq==='none');
+  $('weekly-fields').hidden=!!freq&&freq!=='weekly'||occurrence&&editing.scope==='one';$('monthly-fields').hidden=freq!=='monthly';
+  $('repeat-end-label').hidden=!freq||freq==='none';$('repeat-end-fields').hidden=!freq||freq==='none'||!['until','count'].includes(end);
   $('yearly-fields').hidden=freq!=='yearly';
   $('current-week-fields').hidden=freq!=='weekly'||!ongoing||interval===1;
   const choices=Math.max(1,interval-1),next=$('next-class-week');
@@ -303,6 +303,7 @@ function recurrenceFields(){
   for(const el of $('recurrence-fields').querySelectorAll('input,select'))el.disabled=!!el.closest('[hidden]');
   for(const el of $('weekdays').querySelectorAll('input'))el.disabled=$('weekly-fields').hidden;
   for(const group of document.querySelectorAll('[data-choice-for]'))for(const button of group.children)button.setAttribute('aria-pressed',String(button.dataset.value===$(group.dataset.choiceFor).value));
+  syncPickers();
 }
 for(const group of document.querySelectorAll('[data-choice-for]'))group.onclick=e=>{
   const button=e.target.closest('[data-value]');if(!button)return;
@@ -365,7 +366,8 @@ function schedulePreview(){
   const key=course?JSON.stringify([course.start_date,course.started,course.align_start,course.recurrence,editing]):'';
   if(key&&key===previewKey){$('save-course').disabled=formBusy||!validPreview;return;}
   cancelPreview();previewKey=key;validPreview=false;$('save-course').disabled=true;
-  $('course-validation').textContent=customTime&&$('course-start').value&&$('course-end').value&&$('course-end').value<=$('course-start').value?'结束时间须晚于开始时间，课程不能跨天':'';
+  $('course-validation').textContent=customTime&&$('course-start').value&&$('course-end').value&&$('course-end').value<=$('course-start').value?'结束时间须晚于开始时间，课程不能跨天':
+    $('frequency').value&&$('frequency').value!=='none'&&!$('repeat-end').value?'请选择重复安排的结束方式':'';
   if(!ready)return;
   if(previewCache.has(key)){acceptPreview(previewCache.get(key));return;}
   const seq=previewSequence;
@@ -490,5 +492,5 @@ async function checkSync(){
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkSync();});
 window.addEventListener('pageshow',checkSync);
 setInterval(checkSync,30000);
-changeAuth('login');renderCalendar();
+installPickers();changeAuth('login');renderCalendar();
 await checkSync();

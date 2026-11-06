@@ -11,7 +11,7 @@ query.rows.push({...query.rows[0],room:'199',...Object.fromEntries(Array.from({l
   for(const viewport of [{width:1440,height:1050},{width:393,height:852}]){
    const page=await browser.newPage({viewport});const errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.route('**/api/data',r=>r.fulfill({json:fixture}));
-   await page.goto('http://127.0.0.1:8791/');await page.waitForSelector('#date option',{state:'attached'});
+   await page.goto((process.env.PKU_SITE_URL||'http://127.0.0.1:8791')+'/');await page.waitForSelector('#date option',{state:'attached'});
    await page.locator('#range-mode').click();await page.locator('#date').selectOption('2026-09-28');
    await page.locator('[data-choose="一教"]').click();await page.locator('#start').fill('13:00');await page.locator('#end').fill('18:00');await page.locator('.primary').click();
    assert(await page.locator('.status.free').count()>0);assert.equal(await page.locator('.plan').count(),1);
