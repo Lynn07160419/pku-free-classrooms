@@ -1,0 +1,12 @@
+[Unit]
+Description=Start one-off PKU readiness observation before 2026-11-07 midnight
+
+[Timer]
+OnCalendar=2026-11-06 23:55:00 Asia/Shanghai
+AccuracySec=1s
+RandomizedDelaySec=0
+Persistent=true
+Unit=pku-data-readiness-20261107.service
+
+[Install]
+WantedBy=timers.target

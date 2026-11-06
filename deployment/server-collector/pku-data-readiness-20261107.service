@@ -1,0 +1,32 @@
+[Unit]
+Description=One-night read-only PKU classroom data readiness observation
+Wants=network-online.target
+After=network-online.target pku-browser-collector.service
+StartLimitIntervalSec=3600
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=pku-collector
+Group=pku-collector
+WorkingDirectory=/opt/pku-classrooms-collector/readiness-20261107
+Environment=HOME=/var/lib/pku-classrooms-collector/readiness-20261107
+Environment=PLAYWRIGHT_BROWSERS_PATH=/opt/pku-classrooms-collector/browsers
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/pku-classrooms-collector/venv/bin/python /opt/pku-classrooms-collector/readiness-20261107/readiness_observer.py --target-date 2026-11-07 --state-dir /var/lib/pku-classrooms-collector/readiness-20261107
+Restart=on-failure
+RestartSec=60
+RuntimeMaxSec=13h
+TimeoutStopSec=20
+KillMode=control-group
+MemoryMax=576M
+OOMScoreAdjust=500
+CPUWeight=10
+Nice=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/pku-classrooms-collector/readiness-20261107
+UMask=0077
