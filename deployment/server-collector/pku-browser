@@ -37,7 +37,7 @@ case "${1:-status}" in
   enable-daily)
     ctl enable
     systemctl enable pku-browser-collector.service
-    echo '已启用北京时间每日零点采集及开机恢复。'
+    echo '已启用北京时间每日 02:10 采集及开机恢复。'
     ;;
   disable-daily) ctl disable ;;
   stop)

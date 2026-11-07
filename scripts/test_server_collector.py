@@ -3,7 +3,7 @@ import io
 import json
 import tempfile
 import unittest
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 from urllib.error import HTTPError
@@ -23,14 +23,28 @@ class CalendarTests(unittest.TestCase):
     def test_finished_batch_never_schedules_another_run_on_the_same_day(self):
         for attempts in (1,2,3,4):
             self.state['attempts'] = attempts
-            for minute in (0,5,15,30,480):
-                self.assertEqual(due_at(self.state,self.at+timedelta(minutes=minute)),self.at+timedelta(days=1))
+            for minute in (0,5,15,30,129,130,131,480):
+                self.assertEqual(due_at(self.state,self.at+timedelta(minutes=minute)),
+                                 (self.at+timedelta(days=1)).replace(hour=2,minute=10))
 
     def test_success_waits_until_tomorrow_and_restart_catches_up(self):
         self.state['full_day'] = True
-        self.assertEqual(due_at(self.state, self.at+timedelta(hours=12)), self.at+timedelta(days=1))
+        self.assertEqual(due_at(self.state, self.at+timedelta(hours=12)),
+                         (self.at+timedelta(days=1)).replace(hour=2,minute=10))
         later = self.at+timedelta(days=3, hours=9)
-        self.assertEqual(due_at(self.state, later), later.replace(hour=0))
+        self.assertEqual(due_at(self.state, later), later.replace(hour=2,minute=10))
+
+    def test_new_day_waits_until_0210_then_becomes_due(self):
+        day=self.at+timedelta(days=1)
+        planned=day.replace(hour=2,minute=10)
+        for at in (day,planned-timedelta(seconds=1),planned,planned+timedelta(seconds=5)):
+            due=due_at(self.state,at)
+            self.assertEqual(due,planned)
+            self.assertEqual(at>=due,at>=planned)
+
+    def test_schedule_uses_beijing_day_even_when_clock_is_utc(self):
+        at=datetime(2026,11,4,16,30,tzinfo=timezone.utc)
+        self.assertEqual(due_at(self.state,at),datetime(2026,11,5,2,10,tzinfo=TZ))
 
     def test_disabled_and_manual_attention_never_autoretry(self):
         for status in ['access','format','login']:
@@ -41,9 +55,10 @@ class CalendarTests(unittest.TestCase):
 
     def test_delayed_first_batch_runs_once_without_an_additional_time_slot(self):
         self.state['cycle_started'] = self.at.replace(hour=8).isoformat()
-        self.assertEqual(due_at(self.state,self.at.replace(hour=8)),self.at+timedelta(days=1))
+        self.assertEqual(due_at(self.state,self.at.replace(hour=8)),
+                         (self.at+timedelta(days=1)).replace(hour=2,minute=10))
         self.state['attempts']=0
-        self.assertEqual(due_at(self.state,self.at.replace(hour=8)),self.at)
+        self.assertEqual(due_at(self.state,self.at.replace(hour=8)),self.at.replace(hour=2,minute=10))
 
 
 class WorkerTests(unittest.IsolatedAsyncioTestCase):
@@ -63,6 +78,15 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def test_status_reports_daily_time_and_next_attempt(self):
+        self.worker.state.update(enabled=True,status='ready',cycle_date='2026-09-28',attempts=1)
+        with patch('server_collector.now',return_value=self.at):
+            status=self.worker.status()
+        self.assertEqual(status['schedule'],'daily_single_batch')
+        self.assertEqual(status['schedule_time'],'02:10')
+        self.assertEqual(status['schedule_timezone'],'Asia/Shanghai')
+        self.assertEqual(status['next_attempt'],'2026-09-29T02:10:00+08:00')
 
     async def test_success_requires_real_upload_to_enable(self):
         with patch('server_collector.now',return_value=self.at):

@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 from snapshot_store import BUILDINGS, complete, coverage
 
 TZ = ZoneInfo('Asia/Shanghai')
+DAILY_COLLECTION_TIME = (2, 10)
 PORTAL = 'https://portal.pku.edu.cn/publicQuery/#/freeClassroom'
 UPLOAD = 'http://127.0.0.1:8792/api/mobile/upload'
 COLLECTION_POLICY = {'maxAttempts': 4, 'maxDurationMs': 180000, 'requireAllDates': True}
@@ -38,10 +39,6 @@ MESSAGES = {
 
 def now():
     return datetime.now(TZ)
-
-
-def midnight_after(at):
-    return (at + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
 
 
 def safe_query_record(value):
@@ -82,9 +79,12 @@ def due_at(state, at):
     """One daily batch; retries of missing queries happen inside that batch."""
     if not state.get('enabled') or state.get('status') in ('access', 'format', 'login'):
         return None
+    at = at.astimezone(TZ)
+    planned = at.replace(hour=DAILY_COLLECTION_TIME[0], minute=DAILY_COLLECTION_TIME[1],
+                         second=0, microsecond=0)
     if state.get('cycle_date') != at.date().isoformat() or not state.get('attempts'):
-        return at.replace(hour=0, minute=0, second=0, microsecond=0)
-    return midnight_after(at)
+        return planned
+    return planned + timedelta(days=1)
 
 
 class UploadFailure(ValueError):
@@ -153,6 +153,8 @@ class Worker:
         state['diagnostics_version'] = 2
         state['collection_policy'] = dict(COLLECTION_POLICY)
         state['schedule'] = 'daily_single_batch'
+        state['schedule_time'] = '%02d:%02d' % DAILY_COLLECTION_TIME
+        state['schedule_timezone'] = str(TZ)
         state['message'] = MESSAGES.get(state['status'], '查看服务状态')
         due = due_at(state, now())
         state['next_attempt'] = due.isoformat() if due else None
