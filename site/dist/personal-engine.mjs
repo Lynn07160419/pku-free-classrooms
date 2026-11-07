@@ -81,7 +81,7 @@ export function hasCompleteClassroomData(snapshot,date,today=beijingNow().date) 
       q.rows.every(row=>snapshot.periods.every(p=>row['c'+p.period]===''||row['c'+p.period]==='占用'))));
 }
 
-export function recommend(gap,date,snapshot,config,preference='balanced',today=beijingNow().date) {
+export function recommend(gap,date,snapshot,config,preference='balanced',today=beijingNow().date,choice=null) {
   const result={full:[],message:''};
   if(gap.conflict) return {...result,message:'相邻课程有时间冲突，请先调整课表。'};
   const previous=anchor(gap.before),next=anchor(gap.after);
@@ -105,7 +105,9 @@ export function recommend(gap,date,snapshot,config,preference='balanced',today=b
     for(const room of group.filter(r=>covers(r,start,end))) result.full.push({...route,room});
   }
   result.full.sort((a,b)=>(gap.kind==='all-day'?(b.end-b.start)-(a.end-a.start):0)||compareCandidates(a,b,preference));
+  const chosen=result.full.find(c=>c.building===choice?.building&&String(c.room.room)===choice?.room);
   result.full=result.full.slice(0,3);
+  if(chosen&&!result.full.includes(chosen))result.full=[...result.full.slice(0,2),chosen];
   if(!result.full.length)result.message='暂无连续空闲教室';
   return result;
 }

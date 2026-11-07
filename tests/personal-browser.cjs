@@ -30,8 +30,23 @@ async function edit(page,label){await page.locator('.course-item').filter({hasTe
   await desktop.locator('[data-study-kind="between"]:not(.unavailable)').first().click();
   assert.match(await desktop.locator('#study-results').innerText(),/13:00–15:02/);assert.doesNotMatch(await desktop.locator('#study-results').innerText(),/换教室/);
   await desktop.locator('#study-dialog .close-dialog').click();
+  const morning=desktop.locator('[data-study-kind="before"]:not(.unavailable)').first();
+  await morning.click();
+  const selectedCard=desktop.locator('.study-option[aria-pressed="true"]'),otherCard=desktop.locator('.study-option[data-study-room="一教-102"]');
+  assert.equal(await otherCard.evaluate(e=>getComputedStyle(e).borderLeftWidth),'0px');
+  assert.notEqual(await otherCard.evaluate(e=>getComputedStyle(e).backgroundColor),await selectedCard.evaluate(e=>getComputedStyle(e).backgroundColor));
+  await otherCard.focus();await desktop.keyboard.press('Enter');await desktop.locator('#study-dialog').waitFor({state:'hidden'});assert.match(await morning.innerText(),/一教 102/);
+  await desktop.reload();await morning.waitFor();assert.match(await morning.innerText(),/一教 102/);
+  // Failed choice saves leave the existing plan intact and the dialog usable.
+  await morning.click();await desktop.route('**/api/me/preferences',r=>r.request().method()==='PATCH'?r.fulfill({status:503,json:{error:'测试方案保存失败'}}):r.continue());
+  await desktop.locator('.study-option[data-study-room="一教-103"]').click();await desktop.locator('#study-choice-error').filter({hasText:'测试方案保存失败'}).waitFor();
+  assert.equal(await desktop.locator('.study-option[aria-pressed="true"]').getAttribute('data-study-room'),'一教-102');assert.match(await morning.innerText(),/一教 102/);
+  await desktop.unroute('**/api/me/preferences');await desktop.locator('#study-dialog .close-dialog').click();
   assert.equal(await desktop.locator('.course-item').filter({hasText:'未命名课程'}).count(),1);
   await login(mobile);assert.equal(await mobile.locator('.day-column').count(),1);await mobile.locator('.course-item').filter({hasText:'社会学'}).waitFor();
+  assert.match(await mobile.locator('[data-study-kind="before"]').innerText(),/一教 102/);
+  await mobile.locator('[data-study-kind="before"]').click();await mobile.locator('.study-option[data-study-room="一教-103"]').click();await mobile.locator('#study-dialog').waitFor({state:'hidden'});
+  await desktop.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await morning.filter({hasText:'一教 103'}).waitFor();
   // Another device saves, and returning to the page reads the change.
   await edit(mobile,'社会学');await mobile.locator('#course-title').fill('手机修改');await save(mobile);
   await desktop.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await desktop.locator('.course-item').filter({hasText:'手机修改'}).waitFor();
@@ -60,6 +75,7 @@ async function edit(page,label){await page.locator('.course-item').filter({hasTe
   await desktop.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await desktop.locator('.course-item').filter({hasText:'地点测试'}).waitFor();
   await mobile.locator('#proximity').selectOption('next');await mobile.waitForFunction(()=>!document.querySelector('#proximity').disabled);
   await desktop.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await desktop.waitForFunction(()=>document.querySelector('#proximity').value==='next');
+  assert.match(await morning.innerText(),/一教 103/);
   // Future dates keep the timetable, while recommendations explicitly lack room data.
   await mobile.locator('#calendar-date').fill('2026-11-12');await mobile.locator('#calendar-date').dispatchEvent('change');
   await mobile.locator('.study-item.unavailable').first().click();

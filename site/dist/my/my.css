@@ -116,6 +116,15 @@ input[type=date]:not(:disabled){cursor:pointer}
 .schedule-event.tiny time{display:none}.schedule-event.tiny small{display:none}
 #study-dialog .dialog-heading{margin-bottom:10px}#study-dialog h2{font-size:1.125rem}
 .route-note{margin:18px 0 0}
+.study-option{border:0;border-radius:6px;background:#e0f2e9;color:#21684f;padding:12px 14px;text-align:left;width:100%;font:inherit;font-size:.875rem;cursor:pointer;line-height:1.7}
+.study-option:hover{background:#d1eadd}.study-option[aria-pressed=true]{background:#28785c;color:white}
+.study-option[aria-pressed=true]:hover{background:#226b51}
+.study-option:focus-visible{outline:3px solid #4278bb;outline-offset:2px}
+.study-option:disabled{cursor:wait;opacity:.65}
+.study-option-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.study-option small{color:inherit}.study-option-heading small{white-space:nowrap;font-size:.75rem}
+.study-option-time{display:block;font-variant-numeric:tabular-nums}
+#study-choice-error:empty{display:none}
 @media(max-width:760px){
  .calendar-toolbar{gap:4px 10px}.calendar-toolbar .view-controls{margin-left:auto;gap:0}
  .calendar-toolbar .schedule-legend{padding:4px 0;gap:12px;font-size:.75rem}

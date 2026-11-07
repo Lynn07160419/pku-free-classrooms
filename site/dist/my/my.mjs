@@ -19,6 +19,7 @@ let editorPeriods=schoolPeriods,customTime=false,customTimeDraft=null;
 let periodStart=null,periodEnd=null,periodAnchor=null;
 let calendarSequence=0, checking=false, loadingPublic=false, formBusy=false;
 let scheduleSlots=new Map(),activeStudyKey=null;
+let studyChoices={},savingStudyChoice=false,studyChoiceError='';
 
 async function api(path,body,method=body===undefined?'GET':'POST',signal) {
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),15000);
@@ -41,6 +42,7 @@ async function api(path,body,method=body===undefined?'GET':'POST',signal) {
 
 function acceptSession(result) {
   const old=session.user?.username, name=result.user?.username;
+  if(old===name&&result.user&&result.user.revision<session.user.revision)return;
   if(old!==name) {
     calendar={events:[],courses:[]};revision=null;editing=null;selectedEvent=null;scheduleSlots.clear();activeStudyKey=null;
     for(const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
@@ -48,6 +50,7 @@ function acceptSession(result) {
   }
   session={user:result.user,csrf:result.csrf};
   preference=result.preferences?.proximity||'balanced';
+  studyChoices=result.preferences?.study_choices||{};
   $('proximity').value=preference;
   $('auth').hidden=!!session.user;$('timetable').hidden=!session.user;$('account-button').hidden=!session.user;
   $('account-button').textContent=session.user?.username||'账号';
@@ -59,9 +62,11 @@ async function loadCalendar() {
   const seq=++calendarSequence,weekStart=addDays(selectedDate,-weekday(selectedDate));
   const result=await api(`/api/me/calendar?start=${weekStart}&end=${addDays(weekStart,6)}`);
   if(seq!==calendarSequence)return;
+  if(result.user?.username===session.user?.username&&result.user?.revision<session.user?.revision)return;
   if(result.user?.username!==session.user?.username)acceptSession(result);
   if(!result.user)return;
   calendar=result;revision=result.user.revision;preference=result.preferences.proximity;
+  studyChoices=result.preferences.study_choices||{};
   $('proximity').value=preference;renderCalendar();
 }
 
@@ -97,8 +102,9 @@ function renderCalendar() {
     const events=visibleEvents.filter(e=>e.date===d);
     if(!events.length&&![today,addDays(today,1),addDays(today,2)].includes(d))continue;
     for(const g of studySlots(events,d,publicData?.config,publicData?.snapshot?.periods||schoolPeriods)) {
-      const key=`${d}|${g.kind}|${g.start}|${g.end}`,r=recommend(g,d,publicData?.snapshot,publicData?.config,preference);
-      const best=r.full[0];
+      const key=`${d}|${g.kind}|${g.start}|${g.end}`,choice=studyChoices[key];
+      const r=recommend(g,d,publicData?.snapshot,publicData?.config,preference,today,choice);
+      const best=r.full.find(c=>c.building===choice?.building&&String(c.room.room)===choice?.room)||r.full[0];
       scheduleSlots.set(key,{date:d,gap:g,result:r,best,start:best?.start??g.start,end:best?.end??g.end});
     }
   }
@@ -145,16 +151,43 @@ function routeLabel(c) {
 function renderRecommendations() {
   const slot=scheduleSlots.get(activeStudyKey);
   if(!slot){$('study-dialog').close();$('study-results').replaceChildren();return;}
-  const {date,gap:g,result:r}=slot;
+  const {date,gap:g,result:r,best}=slot;
+  const focused=document.activeElement?.dataset.studyRoom;
+  $('study-results').setAttribute('aria-busy',String(savingStudyChoice));
   $('study-heading').textContent=shortDate(date)+' · '+studyLabel(g);
   const reference=[g.before,g.after].filter(c=>c&&!c.building&&c.reference_building).map(c=>`${place(c)}按${c.reference_building}估算`).join('；');
   const courseLabel=c=>`${esc(title(c))}（${esc(place(c))}）`;
   const route=[g.before?courseLabel(g.before):'', '自习', g.after?courseLabel(g.after):''].filter(Boolean).join(' → ');
   const anchored=!!(g.before||g.after);
   $('study-results').innerHTML=`<article class="study-gap">${anchored?`<p class="gap-anchors">${route}${reference?`<br>${esc(reference)}`:''}</p>`:''}${r.message?`<p class="muted">${esc(r.message)}</p>`:''}
-    ${r.full.length?`<h4>全程空闲</h4><div class="study-options">${r.full.map(c=>`<div class="study-option"><strong>${esc(c.building)} ${esc(c.room.room)}</strong><div>${clock(c.start)}–${clock(c.end)}</div>${routeLabel(c)}</div>`).join('')}</div>`:''}
+    ${r.full.length?`<h4>全程空闲</h4><div class="study-options" role="group" aria-label="选择自习教室">${r.full.map((c,i)=>`<button type="button" class="study-option" data-study-choice="${i}" data-study-room="${esc(c.room.id)}" aria-pressed="${c===best}" aria-label="选用 ${esc(c.building)} ${esc(c.room.room)}，${clock(c.start)}至${clock(c.end)}" ${savingStudyChoice?'disabled':''}><span class="study-option-heading"><strong>${esc(c.building)} ${esc(c.room.room)}</strong>${c===best?'<small>✓ 已选</small>':''}</span><span class="study-option-time">${clock(c.start)}–${clock(c.end)}</span>${routeLabel(c)}</button>`).join('')}</div>`:''}
+    <p id="study-choice-error" class="error" role="alert">${esc(studyChoiceError)}</p>
+    ${savingStudyChoice?'<p class="muted small" role="status">保存中…</p>':''}
     ${r.full.length&&anchored?`<p class="muted small route-note">距离与移动时间为估算${g.after?'，已为下一堂课预留提前 5 分钟':''}。</p>`:''}</article>`;
+  if(focused&&!savingStudyChoice)[...$('study-results').querySelectorAll('[data-study-room]')].find(b=>b.dataset.studyRoom===focused)?.focus({preventScroll:true});
 }
+
+$('study-results').onclick=async e=>{
+  const button=e.target.closest('[data-study-choice]'),key=activeStudyKey,slot=scheduleSlots.get(key);
+  if(!button||!slot||savingStudyChoice)return;
+  const candidate=slot.result.full[Number(button.dataset.studyChoice)];
+  if(!candidate)return;
+  if(candidate===slot.best){$('study-dialog').close();return;}
+  const user=session.user?.username;
+  savingStudyChoice=true;studyChoiceError='';renderRecommendations();
+  try {
+    const r=await api('/api/me/preferences',{study_choice:{key,building:candidate.building,room:String(candidate.room.room)}},'PATCH');
+    if(session.user?.username!==user)return;
+    if(r.user)session.user=r.user;
+    studyChoices=r.preferences.study_choices||{};preference=r.preferences.proximity;$('proximity').value=preference;
+    renderCalendar();if(activeStudyKey===key)$('study-dialog').close();
+  } catch(error) {
+    if(session.user?.username===user&&activeStudyKey===key)studyChoiceError=error.message;
+  } finally {
+    savingStudyChoice=false;
+    if($('study-dialog').open)renderRecommendations();
+  }
+};
 
 async function goDate(d) {
   if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||d<'2000-01-01'||d>'2100-12-31') return;
@@ -170,7 +203,7 @@ for(const mode of ['day','week'])$(mode+'-view').onclick=()=>{view=mode;renderCa
 $('refresh-classrooms').onclick=()=>loadPublic(true);
 $('proximity').onchange=async()=>{
   const next=$('proximity').value;$('proximity').disabled=true;
-  try {const r=await api('/api/me/preferences',{proximity:next},'PATCH');preference=r.preferences.proximity;renderCalendar();}
+  try {const r=await api('/api/me/preferences',{proximity:next},'PATCH');preference=r.preferences.proximity;studyChoices=r.preferences.study_choices||{};renderCalendar();}
   catch(e){$('notice').textContent=e.message;$('proximity').value=preference;}
   finally{$('proximity').disabled=false;}
 };
@@ -208,7 +241,7 @@ $('download-recovery').onclick=()=>{
   const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='燕园课表-恢复码.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);$('recovery-notice').textContent='已下载';
 };
 for(const b of document.querySelectorAll('.close-dialog'))b.onclick=()=>b.closest('dialog').close();
-$('study-dialog').addEventListener('close',()=>activeStudyKey=null);
+$('study-dialog').addEventListener('close',()=>{activeStudyKey=null;studyChoiceError='';});
 $('recovery-dialog').addEventListener('close',()=>$('recovery-code').value='');
 $('account-button').onclick=()=>{$('account-title').textContent=session.user.username;$('account-notice').textContent='';$('account-dialog').showModal();};
 $('logout').onclick=async()=>{try{acceptSession(await api('/api/auth/logout',{}));$('notice').textContent='';}catch(e){$('account-notice').textContent=e.message;}};

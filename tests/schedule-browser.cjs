@@ -17,13 +17,14 @@ function publicFixture(transferOnly=false){
 }
 async function setup(browser,width){
  const context=await browser.newContext({viewport:{width,height:1000}});await context.addInitScript(freeze);
- const state={events:structuredClone(initialEvents),public:publicFixture(),preference:'balanced',revision:1};
+ const state={events:structuredClone(initialEvents),public:publicFixture(),preference:'balanced',choices:{},revision:1};
  const user=()=>({username:'日程演示',revision:state.revision});
+ const preferences=()=>({proximity:state.preference,study_choices:state.choices});
  await context.route('**/api/**',async route=>{
   const req=route.request(),url=new URL(req.url());let json;
-  if(url.pathname==='/api/auth/session')json={user:user(),csrf:'mock',preferences:{proximity:state.preference}};
-  else if(url.pathname==='/api/me/calendar')json={user:user(),preferences:{proximity:state.preference},events:state.events.filter(e=>e.date>=url.searchParams.get('start')&&e.date<=url.searchParams.get('end')),courses:state.events};
-  else if(url.pathname==='/api/me/preferences'&&req.method()==='PATCH'){state.preference=req.postDataJSON().proximity;state.revision++;json={preferences:{proximity:state.preference}};}
+  if(url.pathname==='/api/auth/session')json={user:user(),csrf:'mock',preferences:preferences()};
+  else if(url.pathname==='/api/me/calendar')json={user:user(),preferences:preferences(),events:state.events.filter(e=>e.date>=url.searchParams.get('start')&&e.date<=url.searchParams.get('end')),courses:state.events};
+  else if(url.pathname==='/api/me/preferences'&&req.method()==='PATCH'){const body=req.postDataJSON();if(body.proximity)state.preference=body.proximity;if(body.study_choice){const {key,building,room}=body.study_choice;state.choices[key]={building,room};}state.revision++;json={user:user(),preferences:preferences()};}
   else if(url.pathname==='/api/data')json=state.public;
   else if(url.pathname==='/api/collector/status')json={status:'ready',fetched_at:state.public.snapshot.fetched_at};
   else throw Error('Unexpected API access: '+req.method()+' '+url.pathname);
@@ -89,7 +90,17 @@ async function contained(page){assert(await page.evaluate(()=>document.documentE
   state.public=publicFixture();state.public.snapshot.fetched_at='2026-11-05T12:02:00+08:00';await refresh(page,state);
   await page.waitForFunction(()=>document.querySelector('[data-day="2026-11-05"] [data-study-kind="all-day"]').textContent.includes('101'));
   assert.match(await allDay.innerText(),/07:00–22:30/);assert(await page.locator('#study-preference').isHidden());
-  await allDay.click();assert.match(await page.locator('#study-results').innerText(),/07:00–22:30/);assert.doesNotMatch(await page.locator('#study-results').innerText(),/上一堂|下一堂|换教室/);await page.locator('#study-dialog .close-dialog').click();
+  await allDay.click();assert.match(await page.locator('#study-results').innerText(),/07:00–22:30/);assert.doesNotMatch(await page.locator('#study-results').innerText(),/上一堂|下一堂|换教室/);
+  const alternative=page.locator('.study-option').nth(1),chosenName=await alternative.locator('strong').innerText();
+  assert.equal(await alternative.evaluate(e=>getComputedStyle(e).borderLeftWidth),'0px');
+  assert.notEqual(await alternative.evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');
+  await page.screenshot({path:output+'/select-room.png'});
+  await alternative.click();await page.locator('#study-dialog').waitFor({state:'hidden'});assert((await allDay.innerText()).includes(chosenName));
+  await page.reload();await allDay.filter({hasText:chosenName}).waitFor();
+  await allDay.click();assert.equal(await page.locator('.study-option[aria-pressed="true"] strong').innerText(),chosenName);await page.locator('#study-dialog .close-dialog').click();
+  const savedChoice=Object.values(state.choices)[0];state.public.snapshot.queries.find(q=>q.date==='2026-11-05'&&q.building===savedChoice.building).rows.find(r=>r.room===savedChoice.room).c12='占用';
+  state.public.snapshot.fetched_at='2026-11-05T12:03:00+08:00';await refresh(page,state);
+  await page.waitForFunction(name=>!document.querySelector('[data-day="2026-11-05"] [data-study-kind="all-day"]').textContent.includes(name),chosenName);
   // Early/late custom courses are not clipped off the timetable.
   state.events=[event('2026-11-05','early','00:05','00:10','一教','凌晨课程'),event('2026-11-05','late','23:40','23:59','二教','晚课')];await refresh(page,state);
   await page.locator('[data-course="late"]').waitFor();
@@ -97,6 +108,7 @@ async function contained(page){assert(await page.evaluate(()=>document.documentE
   for(const width of [393,320]){
    await mobile.page.setViewportSize({width,height:852});await contained(mobile.page);assert.equal(await mobile.page.locator('.day-column').count(),1);
    assert.equal(await mobile.page.locator('.study-item').count(),4);
+   if(width===393){await mobile.page.locator('[data-study-kind="before"]').click();const option=mobile.page.locator('.study-option').nth(1),name=await option.locator('strong').innerText();await mobile.page.screenshot({path:output+'/select-room-mobile.png'});await option.click();await mobile.page.locator('#study-dialog').waitFor({state:'hidden'});assert((await mobile.page.locator('[data-study-kind="before"]').innerText()).includes(name));}
    await mobile.page.locator('[data-study-kind="after"]').click();assert.match(await mobile.page.locator('#study-heading').innerText(),/课后自习/);await contained(mobile.page);await mobile.page.locator('#study-dialog .close-dialog').click();
    await mobile.page.locator('#week-view').click();assert.equal(await mobile.page.locator('.day-column').count(),7);await contained(mobile.page);
    assert(await mobile.page.locator('#schedule-scroll').evaluate(e=>e.scrollWidth>e.clientWidth));
@@ -107,7 +119,7 @@ async function contained(page){assert(await page.evaluate(()=>document.documentE
    await mobile.page.locator('#day-view').click();await contained(mobile.page);
   }
   assert.deepEqual(errors,[]);
-  const result={url:base+'/my/',checked_at:new Date().toISOString(),mocked_apis:true,real_accounts_accessed:false,week_and_day:true,time_geometry:true,before_and_after_classes:true,lunch_recommendations:true,all_day_without_courses:true,continuous_rooms_only:true,opening_closing_bounds:true,one_sided_travel:true,colors:true,preference_sort:true,refresh_updates_open_dialog:true,missing_data:true,overlap_lanes:true,phone_320_and_393:true};
+  const result={url:base+'/my/',checked_at:new Date().toISOString(),mocked_apis:true,real_accounts_accessed:false,week_and_day:true,time_geometry:true,before_and_after_classes:true,lunch_recommendations:true,all_day_without_courses:true,continuous_rooms_only:true,select_room:true,saved_choice_after_reload:true,invalid_choice_replaced:true,solid_choice_cards:true,opening_closing_bounds:true,one_sided_travel:true,colors:true,preference_sort:true,refresh_updates_open_dialog:true,missing_data:true,overlap_lanes:true,phone_320_and_393:true};
   fs.writeFileSync(output+'/result.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result));
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

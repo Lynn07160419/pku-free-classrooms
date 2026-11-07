@@ -116,3 +116,11 @@ test('closed buildings, insufficient travel time, missing fields and overlapping
  for(const g of studySlots([event('10:10','12:00','')],date,config))assert.match(recommend(g,date,snapshot,config,'balanced',date).message,/参照/);
  for(const g of studySlots([event('10:10','12:00'),event('11:00','11:50')],date,config))assert.match(recommend(g,date,snapshot,config,'balanced',date).message,/冲突/);
 });
+
+test('a saved room stays selectable beyond the top three but never survives an occupied interval',()=>{
+ const gap=studySlots([],date,config)[0],choice={building:'国关',room:'101'};
+ const r=recommend(gap,date,snapshot,config,'balanced',date,choice);
+ assert.equal(r.full.length,3);assert(r.full.some(c=>c.building==='国关'&&c.room.room==='101'));
+ const changed=structuredClone(snapshot);changed.queries.find(q=>q.building==='国关').rows[0].c1='占用';
+ assert(!recommend(gap,date,changed,config,'balanced',date,choice).full.some(c=>c.building==='国关'&&c.room.room==='101'));
+});

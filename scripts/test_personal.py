@@ -176,6 +176,27 @@ class PersonalTests(unittest.TestCase):
         self.assertEqual(data['events'][0]['title'],'future')
         self.assertEqual(self.a.call('/api/me/calendar?start=2026-01-01&end=2026-12-31')[0],400)
 
+    def test_study_choices_sync_merge_and_remain_private(self):
+        self.a.register('student1');self.b.register('student2')
+        first={'key':'2026-11-05|before|420|610','building':'一教','room':'102'}
+        second={'key':'2026-11-05|after|1020|1350','building':'二教','room':'203'}
+        status,result=self.a.call('/api/me/preferences',{'study_choice':first},'PATCH')
+        self.assertEqual(status,200)
+        self.assertEqual(result['preferences']['proximity'],'balanced')
+        self.assertEqual(result['preferences']['study_choices'][first['key']],{'building':'一教','room':'102'})
+        self.assertNotIn('study_choices',self.b.call('/api/me/preferences')[1]['preferences'])
+        self.b.call('/api/auth/login',{'username':'student1','password':'test-password-123'})
+        self.assertEqual(self.b.call('/api/me/preferences')[1]['preferences'],result['preferences'])
+        self.b.call('/api/me/preferences',{'study_choice':second},'PATCH')
+        self.a.call('/api/me/preferences',{'proximity':'next'},'PATCH')
+        prefs=self.b.call('/api/me/calendar?start=2026-11-05&end=2026-11-05')[1]['preferences']
+        self.assertEqual(prefs['proximity'],'next');self.assertEqual(set(prefs['study_choices']),{first['key'],second['key']})
+        self.assertEqual(self.a.call('/api/me/preferences',{'study_choice':first},'PATCH',HTTP_X_CSRF_TOKEN='wrong')[0],403)
+        self.assertEqual(self.a.call('/api/me/preferences',{'study_choice':first},'PATCH',HTTP_ORIGIN='https://evil.local')[0],403)
+        for bad in [None,{},dict(first,key='2026-11-99|before|420|610'),dict(first,key='2026-11-05|before|610|420'),dict(first,building='不存在'),dict(first,room=''),dict(first,room='x'*31),dict(first,room='10\n2')]:
+            self.assertEqual(self.a.call('/api/me/preferences',{'study_choice':bad},'PATCH')[0],400)
+        self.assertEqual(self.b.call('/api/me/preferences')[1]['preferences'],prefs)
+
     def test_rate_limit_expiry_and_no_plaintext_storage(self):
         self.a.register('student1')
         for i in range(8):self.b.call('/api/auth/login',{'username':'student1','password':'wrong-password'})

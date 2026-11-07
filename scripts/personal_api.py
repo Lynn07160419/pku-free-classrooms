@@ -17,7 +17,7 @@ from urllib.parse import parse_qs, urlsplit
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError, InvalidHashError
 from personal_calendar import (Invalid, validate_course, day, preview, is_occurrence,
-                               expand, mark_conflicts, remaining_count)
+                               expand, mark_conflicts, remaining_count, BUILDINGS, text)
 
 DEFAULT_PREFERENCES = {'proximity': 'balanced'}
 PASSWORDS = PasswordHasher(time_cost=2, memory_cost=19456, parallelism=1)
@@ -49,6 +49,22 @@ def username(value):
     if not isinstance(value, str) or not re.fullmatch(r'[A-Za-z0-9_-]{3,32}', value):
         raise Invalid('用户名须为 3 至 32 位字母、数字、下划线或短横线')
     return value.lower()
+
+
+def study_choice(value):
+    if not isinstance(value, dict):
+        raise Invalid('请选择有效的自习方案')
+    key = value.get('key')
+    match = re.fullmatch(r'(\d{4}-\d{2}-\d{2})\|(before|after|between|lunch|all-day)\|(\d{1,4})\|(\d{1,4})', key) if isinstance(key, str) else None
+    if not match or not 0 <= int(match[3]) < int(match[4]) <= 1440:
+        raise Invalid('自习时段无效，请刷新后重选')
+    day(match[1])
+    if value.get('building') not in BUILDINGS:
+        raise Invalid('请选择有效的教学楼')
+    room = text(value.get('room'), 30, '教室号')
+    if not room:
+        raise Invalid('请选择有效的教室')
+    return key, {'building': value['building'], 'room': room}
 
 
 class PersonalAPI:
@@ -225,10 +241,23 @@ class PersonalAPI:
                 return self.profile(db, user_id, token)
             if path == '/api/me/preferences':
                 if method == 'PATCH':
-                    if body.get('proximity') not in ('balanced', 'next', 'previous'):
+                    if not body or set(body) - {'proximity', 'study_choice'}:
                         raise Invalid('推荐偏好无效')
+                    preferences = json.loads(db.execute('SELECT preferences FROM users WHERE id=?', (user_id,)).fetchone()[0])
+                    if 'proximity' in body:
+                        if body['proximity'] not in ('balanced', 'next', 'previous'):
+                            raise Invalid('推荐偏好无效')
+                        preferences['proximity'] = body['proximity']
+                    if 'study_choice' in body:
+                        key, choice = study_choice(body['study_choice'])
+                        # Merge one choice inside the write transaction so another
+                        # device's choices and distance preference are preserved.
+                        choices = preferences.get('study_choices', {})
+                        choices.pop(key, None)
+                        choices[key] = choice
+                        preferences['study_choices'] = dict(list(choices.items())[-100:])
                     db.execute('UPDATE users SET preferences=?,revision=revision+1 WHERE id=?',
-                               (json.dumps({'proximity': body['proximity']}), user_id))
+                               (json.dumps(preferences), user_id))
                 elif method != 'GET':
                     raise APIError(405, '不支持此操作')
                 return self.profile(db, user_id, token)
