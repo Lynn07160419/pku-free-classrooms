@@ -1,7 +1,7 @@
 import {beijingNow,clock} from '../engine.mjs';
 import {installPickers,syncPickers} from '../field-pickers.mjs';
 import {locations} from '../locations.mjs';
-import {studySlots,recommend,hasCompleteClassroomData,addDays,schoolPeriods} from '../personal-engine.mjs';
+import {studySlots,recommend,savedStudyChoices,hasCompleteClassroomData,addDays,schoolPeriods} from '../personal-engine.mjs';
 import {scheduleWindow,scheduleLanes,schedulePosition} from './schedule-layout.mjs';
 
 const $=id=>document.getElementById(id), days=['一','二','三','四','五','六','日'];
@@ -17,7 +17,7 @@ let previewController=null,previewKey='',previewCache=new Map(),calendarRenderPe
 let editorBase=null, editorToday='', editorSelectedDate='', initialSchedule='', initialPhase='', initiallyStarted=true, firstDateChosen=false;
 let editorPeriods=schoolPeriods,customTime=false,customTimeDraft=null;
 let periodStart=null,periodEnd=null,periodAnchor=null;
-let calendarSequence=0, checking=false, loadingPublic=false, formBusy=false;
+let calendarSequence=0, checking=false, loadingPublic=false, formBusy=false, publicError='';
 let scheduleSlots=new Map(),activeStudyKey=null;
 let studyChoices={},savingStudyChoice=false,studyChoiceError='';
 
@@ -76,11 +76,11 @@ async function loadPublic(manual=false) {
   if(manual)$('refresh-classrooms').textContent='刷新中…';
   try {
     publicData=await api('/api/data');
-    const fetched=publicData.snapshot.fetched_at;
-    $('snapshot-time').textContent='教室数据更新 '+new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(fetched));
+    if($('notice').textContent===publicError)$('notice').textContent='';
+    publicError='';
     renderCalendar();
     if(manual){$('refresh-classrooms').textContent='已刷新';setTimeout(()=>{if($('refresh-classrooms').textContent==='已刷新')$('refresh-classrooms').textContent='刷新';},1800);}
-  } catch(e) {$('snapshot-time').textContent=e.message;if(manual){$('study-notes').open=true;$('refresh-classrooms').textContent='重试';}}
+  } catch(e) {publicError=e.message;$('notice').textContent=publicError;if(manual)$('refresh-classrooms').textContent='重试';}
   finally {loadingPublic=false;$('refresh-classrooms').disabled=false;}
 }
 
@@ -102,9 +102,9 @@ function renderCalendar() {
     const events=visibleEvents.filter(e=>e.date===d);
     if(!events.length&&![today,addDays(today,1),addDays(today,2)].includes(d))continue;
     for(const g of studySlots(events,d,publicData?.config,publicData?.snapshot?.periods||schoolPeriods)) {
-      const key=`${d}|${g.kind}|${g.start}|${g.end}`,choice=studyChoices[key];
-      const r=recommend(g,d,publicData?.snapshot,publicData?.config,preference,today,choice);
-      const best=r.full.find(c=>c.building===choice?.building&&String(c.room.room)===choice?.room)||r.full[0];
+      const key=`${d}|${g.kind}|${g.start}|${g.end}`,choices=savedStudyChoices(studyChoices,d,g);
+      const r=recommend(g,d,publicData?.snapshot,publicData?.config,preference,today,choices);
+      const best=r.selected;
       scheduleSlots.set(key,{date:d,gap:g,result:r,best,start:best?.start??g.start,end:best?.end??g.end});
     }
   }
@@ -121,8 +121,8 @@ function renderCalendar() {
     const studies=[...scheduleSlots.entries()].filter(([,s])=>s.date===d).map(([key,{gap:g,best,start,end}])=>{
       const p=schedulePosition(start,end,window,0);
       const label=best?`${best.building} ${best.room.room}`:studyUnavailable(g,d);
-      const kind=studyLabel(g),description=`${clock(start)}–${clock(end)} ${kind}：${label}，点击查看详情`;
-      return `<button type="button" class="schedule-event study-item${best?'':' unavailable'}${end-start<65?' compact':''}${end-start<35?' tiny':''}" data-study="${key}" data-study-kind="${g.kind}" style="top:${p.top}%;height:${p.height}%" aria-label="${esc(description)}" title="${esc(description)}"><time>${clock(start)}–${clock(end)}</time><strong>${esc(label)}</strong><small>${kind}</small></button>`;
+      const description=`${clock(start)}–${clock(end)} 自习：${label}，点击查看详情`;
+      return `<button type="button" class="schedule-event study-item${best?'':' unavailable'}${end-start<65?' compact':''}${end-start<35?' tiny':''}" data-study="${key}" data-study-kind="${g.kind}" style="top:${p.top}%;height:${p.height}%" aria-label="${esc(description)}" title="${esc(description)}"><time>${clock(start)}–${clock(end)}</time><strong>${esc(label)}</strong><small>自习</small></button>`;
     }).join('');
     return `<section class="day-column${d===today?' is-today':''}" data-day="${d}" aria-label="${shortDate(d)}日程">${courses}${studies}</section>`;
   }).join('');
@@ -130,11 +130,9 @@ function renderCalendar() {
   $('calendar').innerHTML=axis+columns;
   $('study-tools').hidden=!scheduleSlots.size;
   $('study-preference').hidden=![...scheduleSlots.values()].some(s=>s.result.full.length&&s.gap.kind!=='all-day');
-  if(!scheduleSlots.size)$('study-notes').open=false;
   if($('study-dialog').open)renderRecommendations();
 }
 
-const studyLabel=g=>({before:'课前自习',after:'课后自习',between:'课间自习',lunch:'午间自习','all-day':'全天自习'}[g.kind]||'自习');
 function studyUnavailable(g,date){
   if(g.conflict)return '课程时间冲突';
   if(![g.before,g.after].filter(Boolean).every(c=>locations[c.building||c.reference_building]))return '请完善上课地点';
@@ -154,7 +152,7 @@ function renderRecommendations() {
   const {date,gap:g,result:r,best}=slot;
   const focused=document.activeElement?.dataset.studyRoom;
   $('study-results').setAttribute('aria-busy',String(savingStudyChoice));
-  $('study-heading').textContent=shortDate(date)+' · '+studyLabel(g);
+  $('study-heading').textContent=shortDate(date)+' · 自习';
   const reference=[g.before,g.after].filter(c=>c&&!c.building&&c.reference_building).map(c=>`${place(c)}按${c.reference_building}估算`).join('；');
   const courseLabel=c=>`${esc(title(c))}（${esc(place(c))}）`;
   const route=[g.before?courseLabel(g.before):'', '自习', g.after?courseLabel(g.after):''].filter(Boolean).join(' → ');

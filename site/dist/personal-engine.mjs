@@ -27,23 +27,16 @@ function courseGroups(events) {
 }
 const conflicted = group => group.events.length>1 || group.events.some(e=>e.conflict);
 
-// Keep noon visible as its own choice, including when it falls inside a long
-// morning/afternoon gap. Custom class times cut these intervals at the minute.
-function splitSlot(slot,periods) {
-  const points=[slot.start,...[720,780].filter(t=>t>slot.start&&t<slot.end),slot.end];
-  return points.slice(0,-1).map((start,i)=>{
-    const end=points[i+1];
-    return {...slot,start,end,kind:start>=720&&end<=780?'lunch':slot.kind,
-      periods:periods.filter(p=>minute(p.start)>=start&&minute(p.end)<=end).map(p=>p.period)};
-  });
-}
+// A continuous break stays one interval, including noon and other meal times.
+const studySlot=(slot,periods)=>({...slot,
+  periods:periods.filter(p=>minute(p.start)>=slot.start&&minute(p.end)<=slot.end).map(p=>p.period)});
 
 export function studyGaps(events,periods=schoolPeriods) {
   const groups=courseGroups(events),gaps=[];
   for(let i=1;i<groups.length;i++) {
     const before=groups[i-1],after=groups[i];
     if(before.end>=after.start)continue;
-    gaps.push(...splitSlot({kind:'between',start:before.end,end:after.start,before:before.events[0],after:after.events[0],
+    gaps.push(studySlot({kind:'between',start:before.end,end:after.start,before:before.events[0],after:after.events[0],
       conflict:conflicted(before)||conflicted(after)},periods));
   }
   return gaps;
@@ -59,9 +52,23 @@ export function studySlots(events,date,config,periods=schoolPeriods) {
   const start=Math.min(...hours.map(h=>minute(h.open))),end=Math.max(...hours.map(h=>minute(h.close)));
   if(!groups.length)return [{kind:'all-day',start,end,periods:[],before:null,after:null,conflict:false}];
   const first=groups[0],last=groups.at(-1);
-  if(start<first.start)slots.unshift(...splitSlot({kind:'before',start,end:first.start,before:null,after:first.events[0],conflict:conflicted(first)},periods));
-  if(last.end<end)slots.push(...splitSlot({kind:'after',start:last.end,end,before:last.events[0],after:null,conflict:conflicted(last)},periods));
+  if(start<first.start)slots.unshift(studySlot({kind:'before',start,end:first.start,before:null,after:first.events[0],conflict:conflicted(first)},periods));
+  if(last.end<end)slots.push(studySlot({kind:'after',start:last.end,end,before:last.events[0],after:null,conflict:conflicted(last)},periods));
   return slots;
+}
+
+export function savedStudyChoices(choices,date,gap) {
+  const key=`${date}|${gap.kind}|${gap.start}|${gap.end}`;
+  if(choices[key])return [choices[key]];
+  if(gap.kind==='all-day')return [];
+  // Read choices saved before noon was merged. These boundaries are only for
+  // legacy keys; every returned choice must still pass the full-interval check.
+  const points=[gap.start,...[720,780].filter(t=>t>gap.start&&t<gap.end),gap.end];
+  const legacyKeys=new Set(points.slice(0,-1).map((start,i)=>{
+    const end=points[i+1],kind=start>=720&&end<=780?'lunch':gap.kind;
+    return `${date}|${kind}|${start}|${end}`;
+  }));
+  return Object.entries(choices).reverse().filter(([key])=>legacyKeys.has(key)).map(([,choice])=>choice);
 }
 
 export function compareCandidates(a,b,preference='balanced') {
@@ -82,7 +89,7 @@ export function hasCompleteClassroomData(snapshot,date,today=beijingNow().date) 
 }
 
 export function recommend(gap,date,snapshot,config,preference='balanced',today=beijingNow().date,choice=null) {
-  const result={full:[],message:''};
+  const result={full:[],selected:null,message:''};
   if(gap.conflict) return {...result,message:'相邻课程有时间冲突，请先调整课表。'};
   const previous=anchor(gap.before),next=anchor(gap.after);
   if((gap.before&&!locations[previous]) || (gap.after&&!locations[next])) return {...result,message:'请为相邻课程补充教学楼或参照教学楼。'};
@@ -105,9 +112,11 @@ export function recommend(gap,date,snapshot,config,preference='balanced',today=b
     for(const room of group.filter(r=>covers(r,start,end))) result.full.push({...route,room});
   }
   result.full.sort((a,b)=>(gap.kind==='all-day'?(b.end-b.start)-(a.end-a.start):0)||compareCandidates(a,b,preference));
-  const chosen=result.full.find(c=>c.building===choice?.building&&String(c.room.room)===choice?.room);
+  const choices=Array.isArray(choice)?choice:[choice];
+  const chosen=choices.map(p=>result.full.find(c=>c.building===p?.building&&String(c.room.room)===p?.room)).find(Boolean);
   result.full=result.full.slice(0,3);
   if(chosen&&!result.full.includes(chosen))result.full=[...result.full.slice(0,2),chosen];
+  result.selected=chosen||result.full[0]||null;
   if(!result.full.length)result.message='暂无连续空闲教室';
   return result;
 }

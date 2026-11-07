@@ -25,12 +25,12 @@
       <label id="study-preference" hidden><span class="sr-only">推荐偏好</span><select id="proximity"><option value="balanced">兼顾前后两堂课</option><option value="next">靠近下一堂课</option><option value="previous">靠近上一堂课</option></select></label>
     </div>
     <div id="schedule-scroll" class="schedule-scroll"><div id="schedule-content" class="schedule-content"><div id="week-strip" class="week-strip" role="group" aria-label="本周日期"></div><div id="calendar" class="calendar" aria-live="polite"></div></div></div>
-    <div id="study-tools" class="study-tools" hidden><details id="study-notes"><summary>说明</summary><p>时间均为北京时间。距离与移动时间为估算；到下一堂课提前 5 分钟。</p><p id="snapshot-time"></p></details><button type="button" id="refresh-classrooms" class="text-button" aria-label="刷新教室数据">刷新</button></div>
+    <div id="study-tools" class="study-tools" hidden><button type="button" id="refresh-classrooms" class="text-button" aria-label="刷新教室数据">刷新</button></div>
   </section>
 </main>
 
 <dialog id="study-dialog" aria-labelledby="study-heading">
-  <div class="dialog-heading"><h2 id="study-heading">课间自习</h2><button type="button" class="quiet close-dialog" aria-label="关闭自习推荐">×</button></div>
+  <div class="dialog-heading"><h2 id="study-heading">自习</h2><button type="button" class="quiet close-dialog" aria-label="关闭自习推荐">×</button></div>
   <div id="study-results" aria-live="polite"></div>
 </dialog>
 

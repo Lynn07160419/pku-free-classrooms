@@ -28,7 +28,7 @@ async function edit(page,label){await page.locator('.course-item').filter({hasTe
   assert.equal(await desktop.locator('.day-column').count(),7);
   await add(desktop,'10:10','12:00','社会学');await add(desktop,'15:10','17:00');
   await desktop.locator('[data-study-kind="between"]:not(.unavailable)').first().click();
-  assert.match(await desktop.locator('#study-results').innerText(),/13:00–15:02/);assert.doesNotMatch(await desktop.locator('#study-results').innerText(),/换教室/);
+  assert.match(await desktop.locator('#study-results').innerText(),/12:03–15:02/);assert.doesNotMatch(await desktop.locator('#study-results').innerText(),/换教室/);
   await desktop.locator('#study-dialog .close-dialog').click();
   const morning=desktop.locator('[data-study-kind="before"]:not(.unavailable)').first();
   await morning.click();
