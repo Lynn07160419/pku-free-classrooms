@@ -35,3 +35,7 @@
 原 automation-5 已更新为每小时整 40 分回到本线程读取证据，11 月 7 日 00:40 前安静跳过，最晚覆盖中午截止后的汇总。保留三天正式采集核查，观察/人工结果不能补记零点成功；确认或截止后停止该自动化。Mac 休眠不影响 ECS 记录；线程中的读取和汇报可能延迟。
 
 读取时只访问以上固定文件和 `/var/lib/pku-classrooms-collector/diagnostics/` 下当天 scheduled 记录，不跟随链接，不输出认证资料。汇总追加到 `.runtime/server-collector-three-day-monitor.json`，勿覆盖既有 11 月 5 日 partial、11 月 6 日 pending 结论。
+
+## 已完成的结果
+
+11 月 7 日 08:50–08:51 读取到观察器已于 02:07 正常结束。最后一次明确空结果为 01:59:59，首次完整三天扫描于 02:01:38 完成，02:07:15 再次完整复核。建议正式单次采集采用 02:30，但本次只读核查没有修改计划或上传结果。三天正式零点采集分别为 partial、pending、pending。完整证据与限制见 [跨零点观测结论](../research/readiness-observation-2026-11-07.md)。
