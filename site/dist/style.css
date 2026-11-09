@@ -240,3 +240,47 @@ footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px 16p
   #building-summary { gap: 5px; }
 
 }
+
+/* The page stays in place beneath a modal spotlight and its explanation. */
+.guide-entry { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+.guide-entry button, .guide-back {
+  min-height: 36px; padding: 6px 12px; border: 1px solid var(--control-border);
+  border-radius: var(--control-radius); background: var(--surface-subtle);
+  color: #354b61; font-size: .875rem; font-weight: 600;
+}
+.guide-entry button:hover, .guide-back:hover { border-color: #9ba7b6; background: #e9edf2; }
+.guide-dialog {
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
+  margin: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none;
+  background: transparent; color: #202a36; overflow: hidden;
+}
+.guide-dialog::backdrop { background: transparent; }
+.guide-dialog.guide-no-spotlight { background: #182334a8; }
+.guide-spotlight {
+  position: absolute; border: 2px solid #fff; border-radius: 7px;
+  box-shadow: 0 0 0 200vmax #182334a8, 0 0 22px #ffffffa0;
+}
+.guide-card {
+  position: absolute; width: min(23rem, calc(100% - 24px)); border-radius: 10px;
+  background: var(--surface); box-shadow: 0 12px 32px #15243650;
+}
+.guide-content { position: relative; padding: 16px; max-height: min(55dvh, calc(100dvh - 24px)); overflow: auto; }
+.guide-progress { margin: 0 0 6px; color: var(--muted); font-size: .8125rem; }
+#guide-title { margin: 0; font-size: 1.125rem; line-height: 1.4; }
+#guide-title:focus { outline: none; }
+#guide-description { margin: 8px 0 14px; font-size: .9375rem; line-height: 1.65; }
+.guide-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.guide-actions button { min-height: 44px; }
+.guide-next {
+  border: 0; border-radius: var(--control-radius); padding: 6px 14px;
+  background: var(--red); color: white; font-size: .875rem; font-weight: 600;
+}
+.guide-next:hover { background: #73162b; }
+.guide-skip { margin-right: auto; padding-inline: 6px; }
+.guide-arrow { position: absolute; display: none; width: 18px; height: 18px; background: var(--surface); transform: rotate(45deg); }
+.guide-card[data-side="below"] .guide-arrow, .guide-card[data-side="above"] .guide-arrow { display: block; left: calc(var(--arrow-x) - 9px); }
+.guide-card[data-side="below"] .guide-arrow { top: -9px; }
+.guide-card[data-side="above"] .guide-arrow { bottom: -9px; }
+.guide-card[data-side="left"] .guide-arrow, .guide-card[data-side="right"] .guide-arrow { display: block; top: calc(var(--arrow-y) - 9px); }
+.guide-card[data-side="left"] .guide-arrow { right: -9px; }
+.guide-card[data-side="right"] .guide-arrow { left: -9px; }

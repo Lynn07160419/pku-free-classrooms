@@ -1,0 +1,170 @@
+const classroomSteps = [
+  ['.query-controls', '选好自习时间', '「现在去自习」查某个时刻，「安排一段时间」查能连续使用的教室。选好日期和时间，点「查找教室」。'],
+  ['.building-picker', '选教学楼或按距离排序', '点教学楼名称切换结果，也可以点「离我最近」，允许定位后，教学楼会按距离从近到远排列。'],
+  ['.ruler-scroll, .room-filters', '读懂教室时间表', '绿色可用，红色不可用。可按楼层筛选、勾选「只看可用」，或在表格下方展开其余教室。手机可左右滑动查看时间。'],
+  ['.site-nav a[href="/my/"]', '打开我的课表', '登录后可以记录课程，查看课间推荐的空闲教室。'],
+];
+const timetableSteps = [
+  ['#add-course', '添加课程', '填写上课时间和地点，可添加单次课程，也可设置按周等规则重复。点击课表里的课程可查看或修改。'],
+  ['.calendar-navigation', '切换日期和视图', '用日期和两侧按钮查看其他日子。点「今天」回到当天，再用「日」「周」切换查看范围。'],
+  ['.schedule-legend', '在课间安排自习', '蓝色是课程，绿色是推荐自习。点绿色时段查看或更换教室，也可以自定义筛选。'],
+];
+const signInSteps = [
+  ['.auth-tabs', '登录后打开个人课表', '第一次使用可以注册账号。登录后可以添加课程、切换日周视图，并在课间选择推荐教室。'],
+];
+
+export function installGuide(page) {
+  const main = document.querySelector('main');
+  const entry = document.createElement('div');
+  entry.className = 'guide-entry';
+  entry.innerHTML = '<button type="button" aria-haspopup="dialog">新手教程</button>';
+  main.prepend(entry);
+  const start = entry.querySelector('button');
+
+  const dialog = document.createElement('dialog');
+  dialog.className = 'guide-dialog';
+  dialog.setAttribute('aria-labelledby', 'guide-title');
+  dialog.setAttribute('aria-describedby', 'guide-description');
+  dialog.innerHTML = `
+    <div class="guide-spotlight" aria-hidden="true" hidden></div>
+    <div class="guide-card">
+      <span class="guide-arrow" aria-hidden="true"></span>
+      <div class="guide-content">
+        <p class="guide-progress" id="guide-progress"></p>
+        <h2 id="guide-title" tabindex="-1" aria-describedby="guide-progress guide-description"></h2>
+        <p id="guide-description"></p>
+        <div class="guide-actions">
+          <button type="button" class="text-button guide-skip">跳过</button>
+          <button type="button" class="guide-back">上一步</button>
+          <button type="button" class="guide-next">下一步</button>
+        </div>
+      </div>
+    </div>`;
+  document.body.append(dialog);
+  const spotlight = dialog.querySelector('.guide-spotlight');
+  const card = dialog.querySelector('.guide-card');
+  const title = dialog.querySelector('#guide-title');
+  const progress = dialog.querySelector('.guide-progress');
+  const description = dialog.querySelector('#guide-description');
+  const skip = dialog.querySelector('.guide-skip');
+  const back = dialog.querySelector('.guide-back');
+  const next = dialog.querySelector('.guide-next');
+  const seen = new Set();
+  let stage, steps, index, frame;
+
+  function currentStage() {
+    if (page === 'classrooms') return 'classrooms';
+    return document.getElementById('timetable').hidden ? 'sign-in' : 'timetable';
+  }
+
+  function updateEntry() {
+    const current = currentStage();
+    let visited = seen.has(current);
+    try { visited ||= localStorage.getItem('xushi-guide:' + current) === 'seen'; } catch {}
+    start.textContent = visited ? '新手教程' : '开始新手教程';
+    entry.hidden = page !== 'classrooms' && document.getElementById('auth').hidden
+      && document.getElementById('timetable').hidden;
+  }
+
+  function findTarget() {
+    for (const selector of steps[index][0].split(',')) {
+      const target = document.querySelector(selector.trim());
+      if (target?.getClientRects().length) return target;
+    }
+  }
+
+  const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
+  function position() {
+    const margin = 12, gap = 13;
+    const width = dialog.clientWidth, height = dialog.clientHeight;
+    const rect = findTarget()?.getBoundingClientRect();
+    const x1 = clamp((rect?.left ?? 0) - 4, 0, width);
+    const y1 = clamp((rect?.top ?? 0) - 4, 0, height);
+    const x2 = clamp((rect?.right ?? 0) + 4, 0, width);
+    const y2 = clamp((rect?.bottom ?? 0) + 4, 0, height);
+    const lit = !!rect && x2 - x1 > 8 && y2 - y1 > 8;
+    spotlight.hidden = !lit;
+    dialog.classList.toggle('guide-no-spotlight', !lit);
+    if (lit) {
+      Object.assign(spotlight.style, {
+        left: x1 + 'px', top: y1 + 'px', width: x2 - x1 + 'px', height: y2 - y1 + 'px',
+      });
+    }
+
+    const cardWidth = card.offsetWidth, cardHeight = card.offsetHeight;
+    const centerX = (x1 + x2) / 2, centerY = (y1 + y2) / 2;
+    let x = clamp(centerX - cardWidth / 2, margin, width - cardWidth - margin);
+    let y, side;
+    if (lit && y2 + gap + cardHeight <= height - margin) {
+      side = 'below'; y = y2 + gap;
+    } else if (lit && y1 - gap - cardHeight >= margin) {
+      side = 'above'; y = y1 - gap - cardHeight;
+    } else if (lit && (x2 + gap + cardWidth <= width - margin || x1 - gap - cardWidth >= margin)) {
+      side = x2 + gap + cardWidth <= width - margin ? 'right' : 'left';
+      x = side === 'right' ? x2 + gap : x1 - gap - cardWidth;
+      y = clamp(centerY - cardHeight / 2, margin, height - cardHeight - margin);
+    } else {
+      x = (width - cardWidth) / 2;
+      y = !lit || centerY <= height / 2 ? height - cardHeight - margin : margin;
+      if (lit && y >= y2) side = 'below';
+      else if (lit && y + cardHeight <= y1) side = 'above';
+    }
+    card.dataset.side = side || '';
+    card.style.left = x + 'px';
+    card.style.top = y + 'px';
+    card.style.setProperty('--arrow-x', clamp(centerX - x, 18, cardWidth - 18) + 'px');
+    card.style.setProperty('--arrow-y', clamp(centerY - y, 18, cardHeight - 18) + 'px');
+  }
+
+  function requestPosition() {
+    if (!dialog.open || frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      if (dialog.open) position();
+    });
+  }
+
+  function showStep() {
+    const [, heading, detail] = steps[index];
+    title.textContent = heading;
+    description.textContent = detail;
+    progress.textContent = '第 ' + (index + 1) + ' 步，共 ' + steps.length + ' 步';
+    back.hidden = index === 0;
+    skip.hidden = steps.length === 1;
+    next.textContent = index === steps.length - 1 ? '完成' : '下一步';
+    dialog.querySelector('.guide-content').scrollTop = 0;
+    findTarget()?.scrollIntoView({block:'center', inline:'nearest', behavior:'instant'});
+    position();
+    title.focus({preventScroll:true});
+  }
+
+  start.addEventListener('click', () => {
+    stage = currentStage();
+    steps = stage === 'classrooms' ? classroomSteps : stage === 'timetable' ? timetableSteps : signInSteps;
+    index = 0;
+    dialog.showModal();
+    showStep();
+  });
+  back.addEventListener('click', () => { index--; showStep(); });
+  next.addEventListener('click', () => {
+    if (index === steps.length - 1) dialog.close();
+    else { index++; showStep(); }
+  });
+  skip.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => {
+    seen.add(stage);
+    try { localStorage.setItem('xushi-guide:' + stage, 'seen'); } catch {}
+    updateEntry();
+    start.focus();
+  });
+  window.addEventListener('scroll', requestPosition, {passive:true});
+  window.addEventListener('resize', requestPosition, {passive:true});
+  new MutationObserver(requestPosition).observe(main, {childList:true, subtree:true});
+  if (page !== 'classrooms') {
+    const observer = new MutationObserver(updateEntry);
+    for (const id of ['auth', 'timetable']) {
+      observer.observe(document.getElementById(id), {attributes:true, attributeFilter:['hidden']});
+    }
+  }
+  updateEntry();
+}

@@ -1,3 +1,4 @@
+import {installGuide} from './guide.mjs';
 import {installPickers,syncPickers} from './field-pickers.mjs';
 import {timelineScale,timelineSegments,timelineHorizontalLayout,timelineOffset} from './timeline.mjs';
 import {installTimelineHover} from './timeline-hover.mjs';
@@ -257,5 +258,6 @@ setInterval(checkUpdates,30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void checkUpdates();});
 window.addEventListener('pageshow',()=>void checkUpdates());
 
+installGuide('classrooms');
 installPickers();await load();
 if(document.modelContext?.registerTool){try{await document.modelContext.registerTool({name:'query_classrooms',title:'查询空闲教室',description:'设置日期、时间和教学楼，更新教室列表并返回可用教室和换教室方案。',inputSchema:{type:'object',properties:{date:{type:'string'},start:{type:'string'},end:{type:'string'},building:{type:'string'}},required:['date','start'],additionalProperties:false},annotations:{readOnlyHint:false,untrustedContentHint:true},execute(input){const o={date:input.date,start:minute(input.start),end:input.end?minute(input.end):null};valid(o);if(input.building&&!buildingNames().includes(input.building))throw Error('未知教学楼');setMode(input.end?'range':'now');live=false;$('date').value=input.date;$('start').value=input.start;if(input.end)$('end').value=input.end;$('building').value=input.building||$('building').value;selectedFloor='';render();return lastResult;}});}catch(e){console.warn('WebMCP unavailable',e.message);}}

@@ -1,3 +1,4 @@
+import {installGuide} from '../guide.mjs';
 import {beijingNow,clock,minute} from '../engine.mjs';
 import {installPickers,syncPickers} from '../field-pickers.mjs';
 import {locations} from '../locations.mjs';
@@ -641,5 +642,6 @@ async function checkSync(){
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){updateCurrentTime();checkSync();}});
 window.addEventListener('pageshow',()=>{updateCurrentTime();checkSync();});
 setInterval(checkSync,30000);
+installGuide('personal');
 installPickers();changeAuth('login');renderCalendar();tickCurrentTime();
 await checkSync();
