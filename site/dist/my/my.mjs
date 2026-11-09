@@ -144,9 +144,9 @@ function studyUnavailable(g,date,result){
 
 function distanceLabel(n){return n<1?'同楼':n<1000?`约 ${Math.round(n/10)*10} 米`:`约 ${(n/1000).toFixed(1)} 公里`;}
 function routeLabel(c) {
-  if(c.previousRoom&&c.nextRoom)return '<small>前后两堂课都在这里，无需换教室</small>';
+  if(c.previousRoom&&c.nextRoom)return '<small>前后两堂课都在这里，可自习到上课</small>';
   return (c.previousRoom?'<small>留在上堂课教室，无需移动</small>':c.previousTravel?`<small>上一堂 → 这里：${distanceLabel(c.previousDistance)} · ${c.previousTravel} 分钟</small>`:'')+
-    (c.nextRoom?'<small>下一堂课就在这里</small>':c.nextTravel?`<small>这里 → 下一堂：${distanceLabel(c.nextDistance)} · ${c.nextTravel} 分钟</small>`:'');
+    (c.nextRoom?'<small>下一堂课就在这里，可自习到上课</small>':c.nextTravel?`<small>这里 → 下一堂：${distanceLabel(c.nextDistance)} · ${c.nextTravel} 分钟</small>`:'');
 }
 function renderRecommendations() {
   const slot=scheduleSlots.get(activeStudyKey);
@@ -163,7 +163,7 @@ function renderRecommendations() {
     ${r.full.length?`<h4>全程空闲</h4><div class="study-options" role="group" aria-label="选择自习教室">${r.full.map((c,i)=>`<button type="button" class="study-option" data-study-choice="${i}" data-study-room="${esc(c.room.id)}" aria-pressed="${c===best}" aria-label="选用 ${esc(c.building)} ${esc(c.room.room)}，${clock(c.start)}至${clock(c.end)}" ${savingStudyChoice?'disabled':''}><span class="study-option-heading"><strong>${esc(c.building)} ${esc(c.room.room)}</strong>${c===best?'<small>✓ 已选</small>':''}</span><span class="study-option-time">${clock(c.start)}–${clock(c.end)}</span>${routeLabel(c)}</button>`).join('')}</div>`:''}
     <p id="study-choice-error" class="error" role="alert">${esc(studyChoiceError)}</p>
     ${savingStudyChoice?'<p class="muted small" role="status">保存中…</p>':''}
-    ${r.full.length&&anchored?`<p class="muted small route-note">距离与移动时间为估算${g.after?'，已为下一堂课预留提前 5 分钟':''}。</p>`:''}</article>`;
+    ${r.full.length&&anchored?`<p class="muted small route-note">距离与移动时间为估算${g.after&&r.full.some(c=>!c.nextRoom)?'；下一堂课在别处时，已预留提前 5 分钟':''}。</p>`:''}</article>`;
   if(focused&&!savingStudyChoice)[...$('study-results').querySelectorAll('[data-study-room]')].find(b=>b.dataset.studyRoom===focused)?.focus({preventScroll:true});
 }
 

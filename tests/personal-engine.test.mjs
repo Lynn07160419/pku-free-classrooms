@@ -94,14 +94,14 @@ test('evening breaks keep the previous and next classrooms in the first choices,
   const previous=r.full.find(c=>c.building==='一教'&&c.room.room==='103');
   const next=r.full.find(c=>c.building==='二教'&&c.room.room==='102');
   assert(previous&&next);assert.equal(previous.start,1080);assert.equal(previous.previousTravel,0);
-  assert.equal(next.end,1115);assert.equal(next.nextTravel,0);
+  assert.equal(next.end,1120);assert.equal(next.nextTravel,0);
   if(preference==='previous')assert.equal(r.selected,previous);
   if(preference==='next')assert.equal(r.selected,next);
   assert(r.full.every(c=>c.end>c.start&&covers(c.room,c.start,c.end)));
  }
  const same={...gap,after:{...timetable[1],building:'一教',room:'103'}};
  const r=recommend(same,date,snapshot,config,'balanced',date);
- assert.equal(r.selected.room.room,'103');assert.deepEqual([r.selected.start,r.selected.end],[1080,1115]);
+ assert.equal(r.selected.room.room,'103');assert.deepEqual([r.selected.start,r.selected.end],[1080,1120]);
  assert.equal(r.selected.previousTravel+r.selected.nextTravel,0);
 });
 
@@ -114,6 +114,29 @@ test('familiar classrooms must still be free; impossible travel is not reported 
  const distant=studyGaps([event('17:10','18:00','政管'),event('18:21','19:30','国关')])[0];
  const r=recommend(distant,date,snapshot,config,'balanced',date);
  assert.equal(r.full.length,0);assert.equal(r.reason,'travel');assert.equal(r.message,'课间时间不足以往返教室');
+});
+
+test('only the next classroom skips the arrival buffer, and it must stay free until the class starts',()=>{
+ const timetable=[{...event('17:10','18:00'),room:'103'},{...event('18:40','20:30','二教'),room:'102'}];
+ const gap=studyGaps(timetable)[0],publicData=structuredClone(snapshot);
+ publicData.queries.find(q=>q.building==='二教').rows.find(r=>r.room==='102').c10='占用';
+ const r=recommend(gap,date,publicData,config,'balanced',date,{building:'二教',room:'102'});
+ assert.equal(r.selected.room.room,'102');assert.equal(r.selected.end,1120);
+ const neighbor=recommend(gap,date,publicData,config,'balanced',date,{building:'二教',room:'101'}).selected;
+ assert.equal(neighbor.nextRoom,false);assert.equal(neighbor.nextTravel,3);assert.equal(neighbor.end,1112);
+ const shifted={...gap,end:1124,after:{...gap.after,start_time:'18:44'}};
+ assert(!recommend(shifted,date,publicData,config,'next',date).full.some(c=>c.nextRoom));
+ const earlyClosing={...config,buildings:{...config.buildings,'二教':{open:'07:00',close:'18:30'}}};
+ assert.equal(recommend(gap,date,publicData,earlyClosing,'next',date).selected.end,1110);
+});
+
+test('study before the first class can run up to class time in that same classroom',()=>{
+ const course={...event('10:10','12:00'),room:'101'},publicData=structuredClone(snapshot);
+ publicData.queries.find(q=>q.building==='一教').rows.find(r=>r.room==='101').c3='占用';
+ const gap=studySlots([course],date,config).find(g=>g.kind==='before');
+ const r=recommend(gap,date,publicData,config,'balanced',date);
+ assert.equal(r.selected.room.room,'101');assert.deepEqual([r.selected.start,r.selected.end],[420,610]);
+ assert(r.full.filter(c=>!c.nextRoom).every(c=>c.end===610-c.nextTravel-5));
 });
 
 test('missing dates/buildings, custom references and overlaps cannot produce false recommendations',()=>{

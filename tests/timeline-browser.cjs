@@ -15,12 +15,16 @@ async function geometry(page) {
   return {width:innerWidth,pageWidth:document.documentElement.scrollWidth,axis:rect(axis),
    gutter:parseFloat(getComputedStyle(document.querySelector('#results')).getPropertyValue('--timeline-gutter')),
    labels:[...document.querySelectorAll('.ruler-label')].map(rect),
+   ticks:[...document.querySelectorAll('.ruler-tick')].map(rect),
    bars:[...document.querySelectorAll('.timeline')].map(rect)};
  });
  assert(result.pageWidth<=result.width,'Page must not overflow horizontally');
  for(const bar of result.bars){assert(Math.abs(bar.x-result.axis.x)<1);assert(Math.abs(bar.width-result.axis.width)<1);}
  for(const [i,label] of result.labels.entries()) {
   assert(label.x>=result.axis.x-result.gutter-1&&label.right<=result.axis.right+result.gutter+1,'Label must stay inside the ruler');
+  assert(label.height>label.width*2,'Timestamps must read vertically');
+  assert(Math.abs(label.bottom-result.labels[0].bottom)<1,'Timestamps must share one baseline');
+  assert(Math.abs(label.x+label.width/2-result.ticks[i].x)<1,'Each timestamp must align with its own tick');
   for(const other of result.labels.slice(0,i))assert(label.right<=other.x||other.right<=label.x||label.bottom<=other.y||other.bottom<=label.y,'Timestamp labels must not overlap');
  }
 }
@@ -48,7 +52,6 @@ async function geometry(page) {
    await page.evaluate(()=>window.scrollTo(0,document.querySelector('.time-ruler').getBoundingClientRect().top+scrollY+10));
    const ruler=await page.locator('.time-ruler').boundingBox();assert(Math.abs(ruler.y)<1,'Shared ruler must stick to viewport top');
    if([1440,393,320].includes(width))await page.screenshot({path:`${output}/ruler-${width}.png`});
-   const rows=await page.locator('.ruler-tick').evaluateAll(ts=>[...new Set(ts.map(t=>t.dataset.row))]);assert.equal(rows.length,2);
    await page.locator('.ruler-scroll').evaluate(el=>el.scrollLeft=el.scrollWidth);
    await page.waitForFunction(()=>{const left=document.querySelector('.ruler-scroll').scrollLeft;return [...document.querySelectorAll('.room-chart')].every(el=>Math.abs(el.scrollLeft-left)<1);});
    await geometry(page);
@@ -76,7 +79,7 @@ async function geometry(page) {
   await page.setViewportSize({width:393,height:852});await page.addStyleTag({content:':root{font-size:200%}'});
   await page.waitForFunction(()=>{const a=document.querySelector('.ruler-axis');return JSON.parse(a.dataset.layout)[1][1]>20;});await geometry(page);
   assert.deepEqual(errors,[]);
-  const result={url:base,public_apis_mocked:true,all_boundaries:true,shared_sticky_ruler:true,two_fixed_rows:true,synchronized_horizontal_scroll:true,aligned_bars:true,no_repeated_labels:true,phone_320_and_393:true,text_zoom:true,filter_expand_dates_refresh:true};
+  const result={url:base,public_apis_mocked:true,all_boundaries:true,shared_sticky_ruler:true,vertical_timestamps:true,one_baseline:true,synchronized_horizontal_scroll:true,aligned_bars:true,no_repeated_labels:true,phone_320_and_393:true,text_zoom:true,filter_expand_dates_refresh:true};
   fs.writeFileSync(output+'/result.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result));
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

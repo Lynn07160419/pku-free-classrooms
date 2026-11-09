@@ -109,7 +109,14 @@ async function contained(page){assert(await page.evaluate(()=>document.documentE
   await originalRoom.waitFor();await nextRoom.waitFor();
   assert.match(await originalRoom.innerText(),/留在上堂课教室，无需移动/);
   assert.match(await nextRoom.innerText(),/下一堂课就在这里/);
+  assert.match(await nextRoom.innerText(),/18:40/);
+  assert.match(await nextRoom.innerText(),/可自习到上课/);
   await page.screenshot({path:output+'/evening-classrooms.png'});
+  await nextRoom.click();await page.locator('#study-dialog').waitFor({state:'hidden'});
+  assert.match(await evening.innerText(),/二教 102/);assert.match(await evening.getAttribute('aria-label'),/–18:40/);
+  await page.reload();await evening.filter({hasText:'二教 102'}).waitFor();
+  assert.match(await evening.getAttribute('aria-label'),/–18:40/);
+  await evening.click();
   await originalRoom.click();await page.locator('#study-dialog').waitFor({state:'hidden'});
   assert.match(await evening.innerText(),/一教 103/);assert.match(await evening.getAttribute('aria-label'),/18:00/);
   // Overlapping courses keep separate lanes; their adjacent study gap is not recommended.

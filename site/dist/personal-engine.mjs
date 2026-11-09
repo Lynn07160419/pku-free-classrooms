@@ -136,7 +136,7 @@ export function recommend(gap,date,snapshot,config,preference='balanced',today=b
       const previousTravel=gap.before&&!previousRoom?travelMinutes(previousDistance,previous===building):0;
       const nextTravel=gap.after&&!nextRoom?travelMinutes(nextDistance,next===building):0;
       const start=Math.max(gap.start,minute(hours.open),gap.before?minute(gap.before.end_time)+previousTravel:0);
-      const end=Math.min(gap.end,minute(hours.close),gap.after?minute(gap.after.start_time)-nextTravel-5:1440);
+      const end=Math.min(gap.end,minute(hours.close),gap.after?minute(gap.after.start_time)-nextTravel-(nextRoom?0:5):1440);
       if(start>=end||!covers(room,start,end))continue;
       result.full.push({building,start,end,previousDistance,nextDistance,previousTravel,nextTravel,previousRoom,nextRoom,room,...candidateFloors(room,gap,config)});
     }

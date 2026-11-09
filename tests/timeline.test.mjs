@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {timelineScale,timelineSegments,timelineLabelRows} from '../site/dist/timeline.mjs';
+import {timelineScale,timelineSegments,timelineLabelLayout} from '../site/dist/timeline.mjs';
 import {roomsFor,minute} from '../site/dist/engine.mjs';
 import {schoolPeriods} from '../site/dist/personal-engine.mjs';
 
@@ -34,17 +34,16 @@ test('all bars use the shared scale and retain occupied, free, closed and unknow
  assert(segments.some(s=>s.kind==='occupied'));assert(segments.some(s=>s.kind==='unknown'));
 });
 
-test('all starts and ends use two stable rows, widening on phones instead of stacking labels',()=>{
+test('vertical timestamps align with their boundaries without overlapping, including at larger text sizes',()=>{
  const scale=timelineScale(schoolPeriods,rooms);
- for(const width of [254,327,375,775])for(const labelWidth of [34,68]) {
-  const layout=timelineLabelRows(scale,width,scale.ticks.map(()=>labelWidth)),labels=layout.labels;
-  assert(layout.width+2*layout.gutter>=width);assert(labels.every(l=>l.row===0||l.row===1));
-  assert(labels.filter(l=>scale.starts.includes(l.time)).every(l=>l.row===0));
-  assert(labels.filter(l=>scale.ends.includes(l.time)).every(l=>l.row===1));
+ for(const width of [254,327,375,775,1600])for(const labelWidth of [12,24]) {
+  const layout=timelineLabelLayout(scale,width,scale.ticks.map(()=>labelWidth)),labels=layout.labels;
+  assert(layout.width+2*layout.gutter>=width);
   assert.deepEqual(labels.map(l=>l.time),scale.ticks);
   for(const [i,label] of labels.entries()) {
    assert(label.left>=-layout.gutter&&label.left+label.width<=layout.width+layout.gutter);
-   for(const other of labels.slice(0,i).filter(l=>l.row===label.row))assert(other.left+other.width+8<=label.left);
+   assert.equal(label.x,(label.time-scale.from)/(scale.to-scale.from)*layout.width);
+   for(const other of labels.slice(0,i))assert(other.left+other.width+3<=label.left+1e-9);
   }
  }
 });

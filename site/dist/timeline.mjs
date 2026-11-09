@@ -28,31 +28,18 @@ export function timelineSegments(room, periods, scale) {
   return segments;
 }
 
-// Class starts and ends stay on two consistent rows. On narrow screens the
-// shared axis widens instead of creating a staircase of tiny, crowded labels.
-export function timelineLabelRows(scale, availableWidth, widths, gap=8) {
-  const startTimes=new Set(scale.starts),endTimes=new Set(scale.ends);
+// Vertical labels share one baseline. Keep the time scale proportional and
+// widen it only when nearby boundaries would otherwise overlap.
+export function timelineLabelLayout(scale, availableWidth, widths, gap=3) {
   const gutter=Math.ceil(Math.max(...widths)/2)+1;
-  function place(width) {
-    const labels=scale.ticks.map((time,i)=>{
-      const x=(time-scale.from)/(scale.to-scale.from)*width;
-      return {time,x,left:x-widths[i]/2,width:widths[i],
-        row:startTimes.has(time)?0:endTimes.has(time)?1:null};
-    });
-    const occupied=[[],[]];
-    const fits=(label,row)=>occupied[row].every(other=>label.left>=other.left+other.width+gap||other.left>=label.left+label.width+gap);
-    for(const label of labels.filter(l=>l.row!==null)) {
-      if(!fits(label,label.row))return null;
-      occupied[label.row].push(label);
-    }
-    for(const label of labels.filter(l=>l.row===null)) {
-      const row=[0,1].find(row=>fits(label,row));
-      if(row===undefined)return null;
-      label.row=row;occupied[row].push(label);
-    }
-    return labels;
+  let width=Math.max(1,availableWidth-2*gutter);
+  for(let i=1;i<scale.ticks.length;i++) {
+    const separation=(widths[i-1]+widths[i])/2+gap;
+    width=Math.max(width,Math.ceil(separation*(scale.to-scale.from)/(scale.ticks[i]-scale.ticks[i-1])));
   }
-  let width=Math.max(1,availableWidth-2*gutter),labels;
-  while(!(labels=place(width)))width=Math.ceil(width*1.06+1);
+  const labels=scale.ticks.map((time,i)=>{
+    const x=(time-scale.from)/(scale.to-scale.from)*width;
+    return {time,x,left:x-widths[i]/2,width:widths[i]};
+  });
   return {width,gutter,labels};
 }

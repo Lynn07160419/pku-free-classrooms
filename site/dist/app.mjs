@@ -1,5 +1,5 @@
 import {installPickers,syncPickers} from './field-pickers.mjs';
-import {timelineScale,timelineSegments,timelineLabelRows} from './timeline.mjs';
+import {timelineScale,timelineSegments,timelineLabelLayout} from './timeline.mjs';
 import {floorInfo,floorOptions,floorLabel} from './floors.mjs';
 import {locations,validatePosition,formatDistance,rankBuildings} from './geo.mjs';
 import {minute,clock,beijingNow,roomsFor,currentStatus,covers,planTransfers} from './engine.mjs';
@@ -59,17 +59,15 @@ function layoutRuler() {
   const sizes=labels.map(label=>label.getBoundingClientRect());
   const signature=JSON.stringify([width,...sizes.map(s=>[s.width,s.height])]);
   if(axis.dataset.layout===signature)return;
-  const layout=timelineLabelRows(rulerScale,width,sizes.map(s=>s.width));
-  const lineHeight=Math.max(...sizes.map(s=>s.height))+7;
+  const layout=timelineLabelLayout(rulerScale,width,sizes.map(s=>s.width));
+  const labelHeight=Math.max(...sizes.map(s=>s.height));
   $('results').style.setProperty('--timeline-width',layout.width+'px');
   $('results').style.setProperty('--timeline-gutter',layout.gutter+'px');
   $('results').querySelector('.ruler-swipe').hidden=layout.width+2*layout.gutter<=width+1;
   layout.labels.forEach((position,i)=>{
-    ticks[i].dataset.row=position.row;
     labels[i].style.left=(position.left-position.x)+'px';
-    labels[i].style.top=(position.row*lineHeight)+'px';
   });
-  axis.style.height=(2*lineHeight+6)+'px';
+  axis.style.height=(labelHeight+12)+'px';
   axis.dataset.layout=signature;
   const left=Math.max(0,Math.min(layout.width+2*layout.gutter-width,((rulerStart??rulerScale.from)-rulerScale.from)/(rulerScale.to-rulerScale.from)*layout.width));
   scrollTimelines(left);
