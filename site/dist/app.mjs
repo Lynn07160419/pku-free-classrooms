@@ -1,5 +1,6 @@
 import {installPickers,syncPickers} from './field-pickers.mjs';
 import {timelineScale,timelineSegments,timelineVerticalLayout,timelineOffset} from './timeline.mjs';
+import {installTimelineHover} from './timeline-hover.mjs';
 import {floorInfo,floorOptions,floorLabel} from './floors.mjs';
 import {locations,validatePosition,formatDistance,rankBuildings} from './geo.mjs';
 import {minute,clock,beijingNow,roomsFor,currentStatus,covers,planTransfers} from './engine.mjs';
@@ -42,7 +43,7 @@ function options(){return {date:$('date').value,start:minute($('start').value),e
 function valid(o){if(!data.snapshot.queries.some(q=>q.date===o.date))throw Error('这一天暂无课表，等待门户提供数据。');if(o.end!==null&&o.end<=o.start)throw Error('结束时间须晚于开始时间，暂不支持跨天查询。');if(o.start>=1440)throw Error('开始时间须早于 24:00。');}
 const timelineLabels={free:'可自习',occupied:'课表占用',closed:'未开放',unknown:'未确认'};
 const rulerObserver=new ResizeObserver(()=>layoutRuler());
-let rulerScale,rulerQuery,rulerLayoutKey='',rulerViewKey='';
+let rulerScale,rulerQuery,rulerLayoutKey='',rulerViewKey='',timelineHover;
 const boardScroll=new Map();
 const majorTick=(scale,time)=>scale.starts.includes(time)||time%60===0||time===scale.from||time===scale.to;
 function rulerHTML(scale) {
@@ -61,6 +62,7 @@ function layoutRuler() {
       const start=timelineOffset(layout,Number(segment.dataset.start)),end=timelineOffset(layout,Number(segment.dataset.end));
       segment.style.top=start+'px';segment.style.height=(end-start)+'px';
     }
+    timelineHover?.refresh();
   }
   for(const marker of $('results').querySelectorAll('.query-marker')){
     marker.hidden=rulerQuery.start<rulerScale.from||rulerQuery.start>rulerScale.to;
@@ -72,6 +74,7 @@ function layoutRuler() {
   }
 }
 function syncRuler(scale) {
+  timelineHover?.destroy();timelineHover=null;
   rulerObserver.disconnect();rulerScale=scale;rulerQuery=options();rulerLayoutKey='';
   const axis=$('results').querySelector('.ruler-axis');$('timeline-legend').hidden=!axis;if(!axis)return;
   layoutRuler();
@@ -84,6 +87,7 @@ function syncRuler(scale) {
     board.scrollLeft=saved?.left??0;
     board.addEventListener('scroll',()=>{if(board.isConnected)boardScroll.set(building,{top:board.scrollTop,left:board.scrollLeft});},{passive:true});
     rulerObserver.observe(board);
+    timelineHover=installTimelineHover(board);
   }
   rulerObserver.observe(axis.querySelector('.ruler-label'));
 }
@@ -111,7 +115,7 @@ if(o.end!==null&&!available.length)$('plans').insertAdjacentHTML('afterbegin',`<
 const scale=timelineScale(data.snapshot.periods,rooms);
 const visible=rooms.filter(r=>!$('only-free').checked||qualifies(r)).sort((a,b)=>String(a.room).localeCompare(String(b.room),'zh-CN',{numeric:true}));
 $('results').innerHTML=visible.length?`<article class="building" aria-label="${esc(o.building)}教室"><div class="room-board" data-timetable-building="${esc(o.building)}" tabindex="0" aria-label="${esc(o.building)}教室时间表，可上下浏览时间、左右浏览教室"><div class="room-list" style="--room-count:${visible.length}">${rulerHTML(scale)}${timeGridHTML(scale)}${visible.map(r=>roomHTML(r,o,scale)).join('')}</div></div></article>`:'<div class="empty">没有符合条件的教室。取消“只看可用”可查看全部课表。</div>';syncRuler(scale);
-}catch(e){rulerObserver.disconnect();$('timeline-legend').hidden=true;$('building-summary').hidden=true;$('building-count').hidden=true;const missing=!data.snapshot.queries.some(q=>q.date===$('date').value);$('form-error').textContent=missing?'':e.message;$('transfer-link').hidden=true;$('results').innerHTML=missing?'<div class="empty">这一天暂无完整课表，等待门户提供数据。</div>':'';$('plans').innerHTML='';lastResult=null;if(position)$('location-status').textContent='请先选择有效查询时间。';}}
+}catch(e){timelineHover?.destroy();timelineHover=null;rulerObserver.disconnect();$('timeline-legend').hidden=true;$('building-summary').hidden=true;$('building-count').hidden=true;const missing=!data.snapshot.queries.some(q=>q.date===$('date').value);$('form-error').textContent=missing?'':e.message;$('transfer-link').hidden=true;$('results').innerHTML=missing?'<div class="empty">这一天暂无完整课表，等待门户提供数据。</div>':'';$('plans').innerHTML='';lastResult=null;if(position)$('location-status').textContent='请先选择有效查询时间。';}}
 function setMode(value){mode=value;live=value==='now';$('now-mode').classList.toggle('active',live);$('range-mode').classList.toggle('active',!live);$('now-mode').setAttribute('aria-pressed',String(live));$('range-mode').setAttribute('aria-pressed',String(!live));$('start-caption').textContent=live?'时间':'从';$('back-to-now').hidden=!live;$('end-label').hidden=live;$('transfer-label').hidden=live;$('transfer-options').hidden=live;if(live){const now=beijingNow();if(![...$('date').options].some(o=>o.value===now.date))$('date').add(new Option('今天 · '+now.date.slice(5).replace('-','/'),now.date));$('date').value=now.date;$('start').value=now.time;}render();}
 async function load(preserve=false){document.querySelector('.primary').disabled=true;const saved=preserve?{date:$('date').value,start:$('start').value,building:$('building').value}:null;try{const response=await fetch('/api/data',{cache:'no-store',signal:AbortSignal.timeout(15000)});if(!response.ok)throw Error('暂时无法读取课表，请稍后重试。');data=await response.json();syncStatus(data.collector);if(!refreshing)$('refresh').textContent=refreshLabel();$('refresh').title=data.sync_mode==='mobile'?'读取最新数据':'更新课表';const dates=[...new Set(data.snapshot.queries.map(q=>q.date))],now=beijingNow();const labels=['今天','明天','后天'],windowDates=labels.map((_,i)=>new Date(Date.parse(now.date+'T00:00:00Z')+i*86400000).toISOString().slice(0,10));$('date').innerHTML=[...new Set([...windowDates,...dates])].sort().map(d=>{const diff=Math.round((Date.parse(d)-Date.parse(now.date))/86400000);return `<option value="${d}">${labels[diff]||d} · ${d.slice(5).replace('-','/')}${dates.includes(d)?'':' · 暂无数据'}</option>`;}).join('');$('date').value=now.date;$('start').value=now.time;const names=buildingNames(),chosen=saved?.building||$('building').value;$('building').value=names.includes(chosen)?chosen:names[0]||'';$('building-choices').innerHTML=names.map(b=>`<button type="button" class="building-choice" data-choose="${esc(b)}" aria-pressed="${b===$('building').value}">${esc(b)}</button>`).join('');if(saved){if([...$('date').options].some(x=>x.value===saved.date))$('date').value=saved.date;$('start').value=saved.start;}render();return true;}catch(e){const message=e.name==='TimeoutError'?'读取课表超时，请重试。':e.message;if(data){$('form-error').textContent=message;}else{$('results').innerHTML=`<div class="empty">${esc(message)} <button id="retry">重试</button></div>`;$('retry')?.addEventListener('click',()=>void load());}return false;}finally{document.querySelector('.primary').disabled=!data;}}
 $('query-form').addEventListener('submit',e=>{

@@ -28,6 +28,47 @@ async function geometry(page){
   }
  }
 }
+async function crosshair(page,width){
+ await page.setViewportSize({width,height:760});
+ const board=page.locator('.room-board');await board.scrollIntoViewIfNeeded();
+ await board.evaluate(el=>{el.scrollTop=0;el.scrollLeft=0;});
+ const point=await board.evaluate(el=>{
+  const chart=el.querySelectorAll('.timeline')[2].getBoundingClientRect();
+  const a=el.querySelector('[data-time="480"]').getBoundingClientRect(),b=el.querySelector('[data-time="530"]').getBoundingClientRect();
+  return {x:chart.x+chart.width/2,y:(a.y+b.y)/2};
+ });
+ await page.mouse.move(point.x,point.y);await page.locator('.has-crosshair').waitFor();
+ assert.deepEqual(await page.locator('.crosshair-time').evaluateAll(es=>es.map(e=>Number(e.dataset.time))),[480,530]);
+ assert.equal(await page.locator('.crosshair-room').count(),1);
+ async function aligned(){
+  const found=await board.evaluate((el,p)=>{
+   const room=document.elementFromPoint(p.x,p.y)?.closest('.room'),ticks=[...el.querySelectorAll('.crosshair-time')];
+   const axis=el.querySelector('.ruler-axis'),grid=el.querySelector('.time-grid');
+   const a=getComputedStyle(axis,'::before'),g=getComputedStyle(grid,'::after');
+   return {correctRoom:room?.classList.contains('crosshair-room'),timeInside:ticks.length===2&&p.y>=ticks[0].getBoundingClientRect().y&&p.y<ticks[1].getBoundingClientRect().y,
+    overlaysAlign:a.top===g.top&&a.height===g.height,clickThrough:a.pointerEvents==='none'&&g.pointerEvents==='none'};
+  },point);
+  assert.deepEqual(found,{correctRoom:true,timeInside:true,overlaysAlign:true,clickThrough:true});
+ }
+ await aligned();
+ await page.screenshot({path:`${output}/crosshair-${width}.png`});
+ await board.evaluate(el=>{el.scrollTop=48;});
+ await page.waitForFunction(()=>document.querySelector('.crosshair-time')?.dataset.time!=='480');await aligned();
+ if(width<760){
+  const room=await page.locator('.crosshair-room .room-name').innerText();
+  await board.evaluate(el=>{el.scrollLeft=132;});
+  await page.waitForFunction(name=>document.querySelector('.crosshair-room .room-name')?.textContent!==name,room);await aligned();
+ }
+ const header=await board.locator('.room-meta').evaluateAll(es=>es.map(e=>e.getBoundingClientRect().toJSON()).find(r=>r.x>80&&r.right<innerWidth));
+ await page.mouse.move(header.x+header.width/2,header.y+header.height/2);
+ await page.locator('.has-crosshair').waitFor({state:'detached'});
+ await page.mouse.move(point.x,point.y);await page.locator('.has-crosshair').waitFor();
+ await board.dispatchEvent('pointermove',{pointerType:'touch',clientX:point.x,clientY:point.y});
+ assert.equal(await page.locator('.has-crosshair').count(),0);
+ await page.mouse.move(point.x+1,point.y);await page.locator('.has-crosshair').waitFor();
+ await page.mouse.move(1,1);await page.locator('.has-crosshair').waitFor({state:'detached'});
+ assert.equal(await page.locator('.crosshair-time,.crosshair-room').count(),0);
+}
 (async()=>{
  const browser=await chromium.launch({channel:'chrome',headless:true});fs.mkdirSync(output,{recursive:true});
  try{
@@ -43,6 +84,7 @@ async function geometry(page){
   const expected=[...new Set([...fixture.snapshot.periods.flatMap(p=>[minute(p.start),minute(p.end)]),420,1350])].sort((a,b)=>a-b);
   assert.deepEqual(await page.locator('.ruler-axis').first().locator('.ruler-tick').evaluateAll(ts=>ts.map(t=>Number(t.dataset.time))),expected);
   assert((await page.locator('.segment').allTextContents()).every(text=>text===''));
+  for(const width of [1440,393])await crosshair(page,width);
   for(const width of [1440,1024,768,393,320]){
    await page.setViewportSize({width,height:900});await geometry(page);
    if(width>=1024){const centers=await page.locator('#building-summary,#floor-picker,.only-free,#timeline-legend,#building-count').evaluateAll(es=>es.map(e=>{const r=e.getBoundingClientRect();return r.y+r.height/2;}));assert(Math.max(...centers)-Math.min(...centers)<2,'Building, floors, availability and legend share a row');}
@@ -74,7 +116,7 @@ async function geometry(page){
   await page.setViewportSize({width:393,height:852});await page.addStyleTag({content:':root{font-size:200%}'});
   await page.waitForFunction(()=>parseFloat(document.querySelector('.ruler-tick:nth-child(2)').style.top)>=32);await geometry(page);
   assert.deepEqual(errors,[]);
-  const result={url:base,public_apis_mocked:true,vertical_time:true,horizontal_timestamps:true,all_boundaries:true,aligned_grid_background:true,compact_single_row_toolbar:true,stable_room_order:true,sticky_room_headers:true,sticky_time_column:true,aligned_room_intervals:true,no_repeated_cell_times:true,phone_320_and_393:true,text_zoom:true,single_building_all_rooms:true,two_color_textless_bars:true,filters_dates_refresh:true};
+  const result={url:base,public_apis_mocked:true,vertical_time:true,horizontal_timestamps:true,all_boundaries:true,aligned_grid_background:true,hover_crosshair:true,hover_scroll_alignment:true,hover_cleanup_and_touch:true,compact_single_row_toolbar:true,stable_room_order:true,sticky_room_headers:true,sticky_time_column:true,aligned_room_intervals:true,no_repeated_cell_times:true,phone_320_and_393:true,text_zoom:true,single_building_all_rooms:true,two_color_textless_bars:true,filters_dates_refresh:true};
   fs.writeFileSync(output+'/result.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result));
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});
