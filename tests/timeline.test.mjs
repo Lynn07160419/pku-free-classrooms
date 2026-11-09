@@ -17,6 +17,19 @@ test('shared ticks include every class and building boundary, with no fixed 23:0
  assert(timelineScale(shifted,rooms).ticks.includes(485));assert(timelineScale(shifted,rooms).ticks.includes(535));
 });
 
+test('persistent labels use endpoints and selected period identities without changing the scale',()=>{
+ const scale=timelineScale(schoolPeriods,rooms);
+ assert.deepEqual(scale.labelTimes,[420,480,610,780,910,1120,1350]);
+ assert.deepEqual(timelineScale(schoolPeriods,[rooms[1]]).labelTimes,[450,480,610,780,910,1120,1320]);
+ const shifted=schoolPeriods.map(p=>p.period===3?{...p,start:'10:15'}:p).reverse();
+ assert.deepEqual(timelineScale(shifted,rooms).labelTimes,[420,480,615,780,910,1120,1350]);
+ const missing=timelineScale(schoolPeriods.filter(p=>p.period!==3),rooms);
+ assert(!missing.labelTimes.includes(610));assert(missing.ticks.includes(610));
+ const sameOpening=timelineScale(schoolPeriods,[{...rooms[0],access:{hours:{open:'08:00',close:'22:00'}},windows:[]}]);
+ assert.deepEqual(sameOpening.labelTimes,[480,610,780,910,1120,1320]);
+ assert.deepEqual(timelineVerticalLayout(scale).labels.map(x=>x.time),scale.ticks);
+});
+
 test('all bars use the shared scale and retain occupied, free, closed and unknown intervals',()=>{
  const scale=timelineScale(schoolPeriods,rooms);
  for(const room of rooms) {

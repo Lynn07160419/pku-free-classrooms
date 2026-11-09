@@ -41,7 +41,9 @@
 .ruler-axis{position:relative;height:var(--timeline-height);font-variant-numeric:tabular-nums}
 .ruler-tick{position:absolute;left:0;right:0;height:0}
 .ruler-tick:after{content:'';position:absolute;right:0;width:4px;border-top:1px solid #bac5d0}
-.ruler-label{position:absolute;right:9px;top:0;transform:translateY(-50%);font-size:.75rem;line-height:1;white-space:nowrap;color:#7b8795}
+.ruler-label{position:absolute;right:9px;top:0;transform:translateY(-50%);font-size:.75rem;line-height:1;white-space:nowrap;color:#7b8795;visibility:hidden}
+.ruler-tick.major .ruler-label,.ruler-tick.crosshair-time .ruler-label{visibility:visible}
+.ruler-tick.label-obscured:not(.crosshair-time) .ruler-label{visibility:hidden}
 .ruler-tick.major .ruler-label{color:#42556b;font-weight:550}
 .room-chart .timeline{position:relative;display:block;height:var(--timeline-height);width:100%;background:transparent;border-radius:0;overflow:visible}
 .timeline .segment{position:absolute;left:50%;width:14px;min-width:0;height:auto;transform:translateX(-50%);border-radius:0;background:#bb6474}

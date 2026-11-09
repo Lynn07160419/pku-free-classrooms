@@ -45,7 +45,7 @@ const timelineLabels={free:'可自习',occupied:'课表占用',closed:'未开放
 const rulerObserver=new ResizeObserver(()=>layoutRuler());
 let rulerScale,rulerQuery,rulerLayoutKey='',rulerViewKey='',timelineHover;
 const boardScroll=new Map();
-const majorTick=(scale,time)=>scale.starts.includes(time)||time%60===0||time===scale.from||time===scale.to;
+const majorTick=(scale,time)=>scale.labelTimes.includes(time);
 function rulerHTML(scale) {
   return `<div class="time-ruler"><div class="ruler-corner">时间</div><div class="axis-wrap"><div class="ruler-axis" aria-label="时间从上往下">${scale.ticks.map(time=>`<span class="ruler-tick${majorTick(scale,time)?' major':''}" data-time="${time}"><span class="ruler-label">${clock(time)}</span></span>`).join('')}</div></div></div>`;
 }

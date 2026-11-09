@@ -11,7 +11,10 @@ export function timelineScale(periods, rooms) {
     for(const window of room.windows)for(const time of window)points.add(time);
   }
   const ticks=[...points].sort((a,b)=>a-b);
-  return {from:ticks[0],to:ticks.at(-1),ticks,starts:periods.map(p=>minute(p.start)),ends:periods.map(p=>minute(p.end))};
+  const labeledPeriods=new Set([1,3,5,7,10]);
+  const anchors=new Set([ticks[0],ticks.at(-1),...periods.filter(p=>labeledPeriods.has(Number(p.period))).map(p=>minute(p.start))]);
+  const labelTimes=ticks.filter(time=>anchors.has(time));
+  return {from:ticks[0],to:ticks.at(-1),ticks,labelTimes,starts:periods.map(p=>minute(p.start)),ends:periods.map(p=>minute(p.end))};
 }
 
 export function timelineSegments(room, periods, scale) {
