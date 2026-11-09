@@ -94,7 +94,7 @@ function timePicker(entry){
   const hours=document.createElement('div');hours.className='picker-time-grid';panel.append(hours);
   const minutes=document.createElement('div');minutes.className='picker-time-grid';minutes.hidden=true;panel.append(minutes);
   for(let hour=0;hour<24;hour++)hours.append(button(String(hour).padStart(2,'0'),()=>{
-    caption.textContent=`${String(hour).padStart(2,'0')} 时 · 选择分钟`;hours.hidden=true;minutes.hidden=false;minutes.replaceChildren();
+    caption.textContent=`${String(hour).padStart(2,'0')} 时 选择分钟`;hours.hidden=true;minutes.hidden=false;minutes.replaceChildren();
     for(let minute=0;minute<60;minute+=5)minutes.append(button(String(minute).padStart(2,'0'),()=>choose(`${String(hour).padStart(2,'0')}:${String(minute).padStart(2,'0')}`)));
     minutes.append(button('返回小时',()=>{hours.hidden=false;minutes.hidden=true;caption.textContent='小时';position();},'picker-time-back'));position();minutes.firstElementChild.focus();
   }));

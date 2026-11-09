@@ -10,20 +10,20 @@ async function geometry(page){
   const rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom};};
   return {width:innerWidth,pageWidth:document.documentElement.scrollWidth,boards:[...document.querySelectorAll('.room-board')].map(board=>{
    const axis=board.querySelector('.ruler-axis');
-   return {axis:rect(axis),labels:[...axis.querySelectorAll('.ruler-label')].map(rect),ticks:[...axis.querySelectorAll('.ruler-tick')].map(t=>({time:Number(t.dataset.time),y:rect(t).y})),rooms:[...board.querySelectorAll('.timeline')].map(chart=>({rect:rect(chart),segments:[...chart.querySelectorAll('.segment')].map(s=>({rect:rect(s),text:s.textContent,color:getComputedStyle(s).backgroundColor,backgroundImage:getComputedStyle(s).backgroundImage,start:Number(s.dataset.start),end:Number(s.dataset.end)}))}))};
+   return {axis:rect(axis),labels:[...axis.querySelectorAll('.ruler-label')].map(rect),ticks:[...axis.querySelectorAll('.ruler-tick')].map(t=>({time:Number(t.dataset.time),x:rect(t).x})),rooms:[...board.querySelectorAll('.timeline')].map(chart=>({rect:rect(chart),segments:[...chart.querySelectorAll('.segment')].map(s=>({rect:rect(s),text:s.textContent,color:getComputedStyle(s).backgroundColor,backgroundImage:getComputedStyle(s).backgroundImage,start:Number(s.dataset.start),end:Number(s.dataset.end)}))}))};
   })};
  });
  assert(result.pageWidth<=result.width,'Only individual room boards may scroll horizontally');
  for(const board of result.boards){
-  const y=new Map(board.ticks.map(t=>[t.time,t.y]));
+  const x=new Map(board.ticks.map(t=>[t.time,t.x]));
   for(const [i,label] of board.labels.entries()){
    assert(label.width>label.height*2,'Times must be ordinary horizontal text');
-   assert(Math.abs(label.y+label.height/2-board.ticks[i].y)<1);
-   if(i)assert(label.y>=board.labels[i-1].bottom+3,'Adjacent boundary labels must not overlap');
+   assert(Math.abs(label.x+label.width/2-board.ticks[i].x)<1);
+   if(i)assert(label.x>=board.labels[i-1].right+3,'Adjacent boundary labels must not overlap');
   }
   for(const room of board.rooms){
-   assert(Math.abs(room.rect.y-board.axis.y)<1);assert(Math.abs(room.rect.height-board.axis.height)<1);
-   for(const segment of room.segments){assert.equal(segment.text,'');assert.equal(segment.rect.width,14);assert(['rgb(104, 180, 147)','rgb(187, 100, 116)'].includes(segment.color));assert.equal(segment.backgroundImage,'none');assert(Math.abs(segment.rect.y-y.get(segment.start))<1);assert(Math.abs(segment.rect.bottom-y.get(segment.end))<1);}
+   assert(Math.abs(room.rect.x-board.axis.x)<1);assert(Math.abs(room.rect.width-board.axis.width)<1);
+   for(const segment of room.segments){assert.equal(segment.text,'');assert.equal(segment.rect.height,14);assert(['rgb(104, 180, 147)','rgb(187, 100, 116)'].includes(segment.color));assert.equal(segment.backgroundImage,'none');assert(Math.abs(segment.rect.x-x.get(segment.start))<1);assert(Math.abs(segment.rect.right-x.get(segment.end))<1);}
   }
  }
 }
@@ -34,7 +34,7 @@ async function crosshair(page,width){
  const point=await board.evaluate(el=>{
   const chart=el.querySelectorAll('.timeline')[2].getBoundingClientRect();
   const a=el.querySelector('[data-time="480"]').getBoundingClientRect(),b=el.querySelector('[data-time="530"]').getBoundingClientRect();
-  return {x:chart.x+chart.width/2,y:(a.y+b.y)/2};
+  return {x:(a.x+b.x)/2,y:chart.y+chart.height/2};
  });
  await page.mouse.move(point.x,point.y);await page.locator('.has-crosshair').waitFor();
  assert.deepEqual(await page.locator('.crosshair-time').evaluateAll(es=>es.map(e=>Number(e.dataset.time))),[480,530]);
@@ -44,21 +44,21 @@ async function crosshair(page,width){
    const room=document.elementFromPoint(p.x,p.y)?.closest('.room'),ticks=[...el.querySelectorAll('.crosshair-time')];
    const axis=el.querySelector('.ruler-axis'),grid=el.querySelector('.timeline-highlight');
    const a=getComputedStyle(axis,'::before'),g=getComputedStyle(grid,'::after');
-   return {correctRoom:room?.classList.contains('crosshair-room'),timeInside:ticks.length===2&&p.y>=ticks[0].getBoundingClientRect().y&&p.y<ticks[1].getBoundingClientRect().y,
-    overlaysAlign:a.top===g.top&&a.height===g.height,clickThrough:a.pointerEvents==='none'&&g.pointerEvents==='none'};
+   return {correctRoom:room?.classList.contains('crosshair-room'),timeInside:ticks.length===2&&p.x>=ticks[0].getBoundingClientRect().x&&p.x<ticks[1].getBoundingClientRect().x,
+    overlaysAlign:a.left===g.left&&a.width===g.width,clickThrough:a.pointerEvents==='none'&&g.pointerEvents==='none'};
   },point);
   assert.deepEqual(found,{correctRoom:true,timeInside:true,overlaysAlign:true,clickThrough:true});
  }
  await aligned();
  await page.screenshot({path:`${output}/crosshair-${width}.png`});
- await board.evaluate(el=>{el.scrollTop=48;});
- await page.waitForFunction(()=>document.querySelector('.crosshair-time')?.dataset.time!=='480');await aligned();
- if(width<760){
-  const room=await page.locator('.crosshair-room .room-name').innerText();
-  await board.evaluate(el=>{el.scrollLeft=132;});
-  await page.waitForFunction(name=>document.querySelector('.crosshair-room .room-name')?.textContent!==name,room);await aligned();
+ if(await board.evaluate(el=>el.scrollWidth>el.clientWidth)){
+  await board.evaluate(el=>{el.scrollLeft=48;});
+  await page.waitForFunction(()=>document.querySelector('.crosshair-time')?.dataset.time!=='480');await aligned();
  }
- const header=await board.locator('.room-meta').evaluateAll(es=>es.map(e=>e.getBoundingClientRect().toJSON()).find(r=>r.x>80&&r.right<innerWidth));
+ const room=await page.locator('.crosshair-room .room-name').innerText();
+ await board.evaluate(el=>{el.scrollTop=88;});
+ await page.waitForFunction(name=>document.querySelector('.crosshair-room .room-name')?.textContent!==name,room);await aligned();
+ const header=await board.evaluate(el=>{const top=el.querySelector('.time-ruler').getBoundingClientRect().bottom;return [...el.querySelectorAll('.room-meta')].map(e=>e.getBoundingClientRect().toJSON()).find(r=>r.y>=top&&r.bottom<innerHeight);});
  await page.mouse.move(header.x+header.width/2,header.y+header.height/2);
  await page.locator('.has-crosshair').waitFor({state:'detached'});
  await page.mouse.move(point.x,point.y);await page.locator('.has-crosshair').waitFor();
@@ -91,10 +91,10 @@ async function crosshair(page,width){
    const board=page.locator('.room-board').first();await board.scrollIntoViewIfNeeded();
    await board.evaluate(el=>{el.scrollTop=240;el.scrollLeft=250;});
    const frame=await board.boundingBox(),header=await board.locator('.room-meta').first().boundingBox(),axis=await board.locator('.time-ruler').boundingBox();
-   assert(Math.abs(header.y-frame.y-1)<2,'Room headings stay visible while scrolling time');
-   assert(Math.abs(axis.x-frame.x)<2,'The time column stays visible while scrolling rooms');
+   assert(Math.abs(header.x-frame.x)<2,'Room labels stay visible while scrolling time');
+   assert(Math.abs(axis.y-frame.y-1)<2,'The time header stays visible while scrolling rooms');
    await geometry(page);
-   if([1440,393,320].includes(width))await page.screenshot({path:`${output}/vertical-${width}.png`});
+   if([1440,393,320].includes(width))await page.screenshot({path:`${output}/horizontal-${width}.png`});
   }
   await page.setViewportSize({width:1440,height:1000});
   await page.locator('[data-choose="二教"]').click();await geometry(page);
@@ -113,9 +113,9 @@ async function crosshair(page,width){
   await page.locator('#end').fill('22:00');await page.locator('.primary').click();assert.equal(await page.locator('.room-board').count(),0);
   await page.locator('#start').fill('13:00');await page.locator('#end').fill('18:00');await page.locator('.primary').click();await geometry(page);
   await page.setViewportSize({width:393,height:852});await page.addStyleTag({content:':root{font-size:200%}'});
-  await page.waitForFunction(()=>parseFloat(document.querySelector('.ruler-tick:nth-child(2)').style.top)>=32);await geometry(page);
+  await page.waitForFunction(()=>parseFloat(document.querySelector('.ruler-tick:nth-child(2)').style.left)>=80);await geometry(page);
   assert.deepEqual(errors,[]);
-  const result={url:base,public_apis_mocked:true,vertical_time:true,horizontal_timestamps:true,all_boundaries:true,hover_crosshair:true,hover_scroll_alignment:true,hover_cleanup_and_touch:true,compact_single_row_toolbar:true,stable_room_order:true,sticky_room_headers:true,sticky_time_column:true,aligned_room_intervals:true,no_repeated_cell_times:true,phone_320_and_393:true,text_zoom:true,single_building_all_rooms:true,two_color_textless_bars:true,filters_dates_refresh:true};
+  const result={url:base,public_apis_mocked:true,horizontal_time:true,horizontal_timestamps:true,all_boundaries:true,hover_crosshair:true,hover_scroll_alignment:true,hover_cleanup_and_touch:true,compact_single_row_toolbar:true,stable_room_order:true,sticky_room_column:true,sticky_time_header:true,aligned_room_intervals:true,no_repeated_cell_times:true,phone_320_and_393:true,text_zoom:true,single_building_all_rooms:true,two_color_textless_bars:true,filters_dates_refresh:true};
   fs.writeFileSync(output+'/result.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result));
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

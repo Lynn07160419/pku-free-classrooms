@@ -13,7 +13,7 @@ async function setup(browser,width,touch=false){
  return {context,page};
 }
 const visible=page=>page.locator('.ruler-tick').evaluateAll(es=>es.filter(e=>getComputedStyle(e.querySelector('.ruler-label')).visibility==='visible').map(e=>Number(e.dataset.time)));
-const shape=page=>page.locator('.room-board').evaluate(el=>JSON.stringify({height:el.querySelector('.ruler-axis').clientHeight,ticks:[...el.querySelectorAll('.ruler-tick')].map(t=>t.style.top),bars:[...el.querySelectorAll('.segment')].map(s=>[s.style.top,s.style.height])}));
+const shape=page=>page.locator('.room-board').evaluate(el=>JSON.stringify({width:el.querySelector('.ruler-axis').clientWidth,ticks:[...el.querySelectorAll('.ruler-tick')].map(t=>t.style.left),bars:[...el.querySelectorAll('.segment')].map(s=>[s.style.left,s.style.width])}));
 async function baseline(page){
  const ticks=await page.locator('.ruler-tick').evaluateAll(es=>es.map(e=>Number(e.dataset.time)));
  assert.deepEqual(await visible(page),[...new Set([ticks[0],...primary,ticks.at(-1)])].sort((a,b)=>a-b));
@@ -24,27 +24,27 @@ async function selection(page,times){
  assert.equal(new Set(shown).size,shown.length,'An anchor that is also an endpoint appears only once');
 }
 async function spaced(page){
- const boxes=await page.locator('.ruler-label').evaluateAll(es=>es.filter(e=>getComputedStyle(e).visibility==='visible').map(e=>{const r=e.getBoundingClientRect();return {top:r.top,bottom:r.bottom};}));
- for(let i=1;i<boxes.length;i++)assert(boxes[i].top>=boxes[i-1].bottom+3.9,'Visible labels retain at least four pixels between them');
+ const boxes=await page.locator('.ruler-label').evaluateAll(es=>es.filter(e=>getComputedStyle(e).visibility==='visible').map(e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right};}));
+ for(let i=1;i<boxes.length;i++)assert(boxes[i].left>=boxes[i-1].right+3.9,'Visible labels retain at least four pixels between them');
 }
 async function pointFor(page,start,end,index=2){
  const board=page.locator('.room-board');await board.scrollIntoViewIfNeeded();
  await board.evaluate((el,{start,index})=>{
   const room=el.querySelectorAll('.room')[index],axis=el.querySelector('.ruler-axis');
-  el.scrollTop=Math.max(0,el.querySelector(`[data-time="${start}"]`).offsetTop-65);
-  if(room.offsetLeft-el.scrollLeft<axis.clientWidth||room.offsetLeft+room.offsetWidth-el.scrollLeft>el.clientWidth)el.scrollLeft=room.offsetLeft-axis.clientWidth;
+  el.scrollLeft=Math.max(0,el.querySelector(`[data-time="${start}"]`).offsetLeft-24);
+  if(room.offsetTop-el.scrollTop<axis.clientHeight||room.offsetTop+room.offsetHeight-el.scrollTop>el.clientHeight)el.scrollTop=room.offsetTop-axis.clientHeight;
  },{start,index});
  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
  return board.evaluate((el,{start,end,index})=>{
   const chart=el.querySelectorAll('.timeline')[index].getBoundingClientRect();
   const a=el.querySelector(`[data-time="${start}"]`).getBoundingClientRect(),b=el.querySelector(`[data-time="${end}"]`).getBoundingClientRect();
-  return {x:chart.x+chart.width/2,y:(a.y+b.y)/2};
+  return {x:(a.x+b.x)/2,y:chart.y+chart.height/2};
  },{start,end,index});
 }
-async function touchGesture(page,context,start){
+async function touchGesture(page,context,start,axis='y'){
  const client=await context.newCDPSession(page);
  await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{id:1,x:start.x,y:start.y}]});
- for(const dy of [20,40,60,80]){await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{id:1,x:start.x,y:start.y-dy}]});await new Promise(resolve=>setTimeout(resolve,30));}
+ for(const dy of [20,40,60,80]){await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{id:1,x:start.x-(axis==='x'?dy:0),y:start.y-(axis==='y'?dy:0)}]});await new Promise(resolve=>setTimeout(resolve,30));}
  await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await client.detach();
 }
 (async()=>{
@@ -56,8 +56,8 @@ async function touchGesture(page,context,start){
   await page.screenshot({path:output+'/desktop-precise.png'});
   await page.mouse.move(1,1);await page.locator('.has-crosshair').waitFor({state:'detached'});await baseline(page);
   await page.screenshot({path:output+'/desktop-sparse.png'});
-  // A larger label line height makes the next persistent timestamp too close.
-  const enlarged=await page.addStyleTag({content:'.ruler-label{line-height:1.25}'});
+  // A wider adjacent anchor must yield to the exact endpoint labels.
+  const enlarged=await page.addStyleTag({content:'.ruler-tick[data-time="610"] .ruler-label{font-size:1.25rem}'});
   p=await pointFor(page,540,590);await page.mouse.move(p.x,p.y);await selection(page,[540,590]);await spaced(page);
   assert(!(await visible(page)).includes(610),'The nearby 10:10 anchor yields to the precise endpoints');
   await page.mouse.move(1,1);await page.locator('.has-crosshair').waitFor({state:'detached'});await baseline(page);await enlarged.evaluate(el=>el.remove());
@@ -76,6 +76,10 @@ async function touchGesture(page,context,start){
    await touchGesture(page,context,{x:p.x,y:p.y+100});
    await page.waitForFunction(top=>document.querySelector('.room-board').scrollTop>top,before);
    assert.equal(await page.locator('.has-crosshair').count(),0);await baseline(page);
+   p=await pointFor(page,530,540);const beforeLeft=await board.evaluate(el=>el.scrollLeft);
+   await touchGesture(page,context,{x:p.x+40,y:p.y},'x');
+   await page.waitForFunction(left=>document.querySelector('.room-board').scrollLeft>left,beforeLeft);
+   assert.equal(await page.locator('.has-crosshair').count(),0);await baseline(page);
    // Check the exact tap slop and a drag that returns to its starting point.
    p=await pointFor(page,530,540);
    const send=(type,dx=0,dy=0)=>board.dispatchEvent(type,{pointerType:'touch',pointerId:77,isPrimary:true,clientX:p.x+dx,clientY:p.y+dy});
@@ -86,7 +90,7 @@ async function touchGesture(page,context,start){
    p=await pointFor(page,530,540);await page.touchscreen.tap(p.x,p.y);await selection(page,[530,540]);
    await page.locator('[data-choose="二教"]').tap();assert.equal(await page.locator('.has-crosshair').count(),0);await baseline(page);
    await page.addStyleTag({content:':root{font-size:200%}'});
-   await page.waitForFunction(()=>parseFloat(document.querySelector('.ruler-tick:nth-child(2)').style.top)>=32);await baseline(page);
+   await page.waitForFunction(()=>parseFloat(document.querySelector('.ruler-tick:nth-child(2)').style.left)>=80);await baseline(page);
    p=await pointFor(page,530,540,0);await page.touchscreen.tap(p.x,p.y);await selection(page,[530,540]);await spaced(page);
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    await page.screenshot({path:`${output}/touch-zoom-${width}.png`});await context.close();

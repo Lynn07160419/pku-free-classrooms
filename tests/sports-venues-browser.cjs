@@ -23,7 +23,7 @@ const freeze=()=>{const D=Date;globalThis.Date=class extends D{constructor(...ar
     else if(path==='/api/me/calendar')json={...profile(),courses,events:courses.map(c=>({...c,date:'2026-11-05',original_date:'2026-11-05'}))};
     else if(path==='/api/me/courses/preview')json={dates:['2026-11-05','2026-11-12','2026-11-19']};
     else if(path==='/api/me/courses'&&req.method()==='POST') {
-     const body=req.postDataJSON();assert(venues.includes(body.building));assert.equal(body.reference_building,'');assert.equal(body.room,'');
+     const body=req.postDataJSON();assert(venues.includes(body.building)||!body.building&&body.place==='图书馆');assert.equal(body.reference_building,'');assert.equal(body.room,'');
      courses=[{...body,id:'sports',version:1}];revision++;json={...profile(),id:'sports'};
     } else if(path==='/api/data')json=publicData;
     else if(path==='/api/collector/status')json={status:'ready',fetched_at:snapshot.fetched_at,mode:'mobile'};
@@ -31,13 +31,17 @@ const freeze=()=>{const D=Date;globalThis.Date=class extends D{constructor(...ar
     await route.fulfill({json});
    });
    const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
-   for(const venue of venues) {
+   for(const venue of [...venues,'其他地点']) {
     courses=[];revision++;await page.goto(base+'/my/');await page.locator('#add-course').click();
     await page.locator('[data-choice-for="start-status"] [data-value="started"]').click();await page.locator('#weekdays input[value="3"]').check();
     await page.locator('[data-period="2"]').click();await page.locator('[data-period="3"]').click();
-    await page.locator('#frequency').selectOption('weekly');await page.locator('#interval').fill('1');await page.locator('#repeat-end').selectOption('forever');
+    await page.locator('#frequency').selectOption('weekly');await page.locator('#interval').fill('1');assert.equal(await page.locator('#repeat-end').inputValue(),'forever');
     await page.locator('[data-building="'+venue+'"]').click();
-    assert(await page.locator('#custom-location').isHidden());assert.equal(await page.locator('#course-room').getAttribute('required'),null);
+    if(venue==='其他地点'){
+     assert(await page.locator('#custom-location').isVisible());assert(await page.locator('#save-course').isDisabled());
+     await page.locator('#course-place').fill('图书馆');
+    }else assert(await page.locator('#custom-location').isHidden());
+    assert.equal(await page.locator('#course-room').getAttribute('required'),null);
     assert.equal(await page.locator('#room-label').innerText(),'场地 / 房间');
     assert(!venues.some(v=>publicData.snapshot.queries.some(q=>q.building===v)));
     await page.waitForFunction(()=>!document.querySelector('#save-course').disabled);
@@ -48,12 +52,16 @@ const freeze=()=>{const D=Date;globalThis.Date=class extends D{constructor(...ar
     assert(await page.locator('#course-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth));
     if(venue==='邱德拔'){await page.locator('#place-choices').scrollIntoViewIfNeeded();await page.screenshot({path:`${output}/venues-${width}.png`});}
     await page.locator('#save-course').click();await page.locator('#course-dialog').waitFor({state:'hidden'});
-    const course=page.locator('.course-item').filter({hasText:venue});await course.waitFor();
+    const course=page.locator('.course-item').filter({hasText:venue==='其他地点'?'图书馆':venue});await course.waitFor();
+    if(venue!=='其他地点'){
     const study=page.locator('[data-day="2026-11-05"] .study-item:not(.unavailable)').first();await study.waitFor();await study.click();
     assert(await page.locator('.study-option').count()>0);assert.doesNotMatch(await page.locator('#study-results').innerText(),/请完善|请为相邻课程/);
     for(const name of await page.locator('.study-option strong').allTextContents())assert(buildings.some(b=>name.startsWith(b+' ')));
-    await page.locator('#study-dialog .close-dialog').click();await course.click();await page.locator('#edit-scope').selectOption('all');await page.locator('#edit-course').click();
-    assert.equal(await page.locator('[data-building="'+venue+'"]').getAttribute('aria-pressed'),'true');assert(await page.locator('#custom-location').isHidden());
+    await page.locator('#study-dialog .close-dialog').click();
+    }
+    await course.click();await page.locator('#edit-scope').selectOption('all');await page.locator('#edit-course').click();
+    assert.equal(await page.locator('[data-building="'+venue+'"]').getAttribute('aria-pressed'),'true');assert.equal(await page.locator('#custom-location').isVisible(),venue==='其他地点');
+    assert.equal(await page.locator('#course-room').inputValue(),'');assert.equal(await page.locator('#course-room').getAttribute('required'),null);
     await page.locator('#course-dialog .close-dialog').first().click();
    }
    await page.goto(base+'/');await page.locator('.room').first().waitFor();
@@ -62,7 +70,7 @@ const freeze=()=>{const D=Date;globalThis.Date=class extends D{constructor(...ar
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await context.close();
   }
   assert.deepEqual(errors,[]);
-  const result={url:base,all_apis_mocked:true,real_accounts_accessed:false,four_venues:true,no_reference_required:true,optional_venue_room:true,classroom_room_still_required:true,save_and_edit:true,nearby_teaching_rooms:true,public_inventory_unchanged:true,desktop_and_phones:[1440,393,320]};
+  const result={url:base,all_apis_mocked:true,real_accounts_accessed:false,four_venues:true,no_reference_required:true,optional_venue_room:true,optional_other_location_room:true,classroom_room_still_required:true,save_and_edit:true,nearby_teaching_rooms:true,public_inventory_unchanged:true,desktop_and_phones:[1440,393,320]};
   fs.writeFileSync(output+'/result.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result));
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

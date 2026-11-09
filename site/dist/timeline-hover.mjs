@@ -4,47 +4,47 @@ export function installTimelineHover(board) {
   const ticks=[...axis.querySelectorAll('.ruler-tick')];
   const anchors=ticks.filter(tick=>tick.classList.contains('major'));
   const events=new AbortController();
-  let pointer=null,touch=null,input=null,frame=0,activeRoom=null,activeRow=-1;
+  let pointer=null,touch=null,input=null,frame=0,activeRoom=null,activeInterval=-1;
 
   function clear() {
     activeRoom?.classList.remove('crosshair-room');
-    if(activeRow>=0)for(const tick of ticks.slice(activeRow,activeRow+2))tick.classList.remove('crosshair-time');
+    if(activeInterval>=0)for(const tick of ticks.slice(activeInterval,activeInterval+2))tick.classList.remove('crosshair-time');
     for(const tick of anchors)tick.classList.remove('label-obscured');
     board.classList.remove('has-crosshair');
-    board.style.removeProperty('--crosshair-top');
-    board.style.removeProperty('--crosshair-height');
-    activeRoom=null;activeRow=-1;
+    board.style.removeProperty('--crosshair-left');
+    board.style.removeProperty('--crosshair-width');
+    activeRoom=null;activeInterval=-1;
   }
   function cellAt(point) {
     if(!board.isConnected)return null;
     const chart=document.elementFromPoint(point.x,point.y)?.closest('.timeline');
     if(!chart||!board.contains(chart))return null;
-    const y=point.y-axis.getBoundingClientRect().top;
-    const row=ticks.findIndex((tick,i)=>i<ticks.length-1&&y>=tick.offsetTop&&y<ticks[i+1].offsetTop);
+    const x=point.x-axis.getBoundingClientRect().left;
+    const row=ticks.findIndex((tick,i)=>i<ticks.length-1&&x>=tick.offsetLeft&&x<ticks[i+1].offsetLeft);
     return row<0?null:{room:chart.closest('.room'),row};
   }
   function show({room,row}) {
-    const top=ticks[row].offsetTop,height=ticks[row+1].offsetTop-top;
+    const left=ticks[row].offsetLeft,width=ticks[row+1].offsetLeft-left;
     if(activeRoom!==room){activeRoom?.classList.remove('crosshair-room');room.classList.add('crosshair-room');activeRoom=room;}
-    if(activeRow!==row){
-      if(activeRow>=0)for(const tick of ticks.slice(activeRow,activeRow+2))tick.classList.remove('crosshair-time');
+    if(activeInterval!==row){
+      if(activeInterval>=0)for(const tick of ticks.slice(activeInterval,activeInterval+2))tick.classList.remove('crosshair-time');
       for(const tick of ticks.slice(row,row+2))tick.classList.add('crosshair-time');
-      activeRow=row;
+      activeInterval=row;
     }
     // Visibility preserves label geometry, so hidden anchors can be measured too.
     const precise=ticks.slice(row,row+2).map(tick=>tick.querySelector('.ruler-label').getBoundingClientRect());
     const obscured=anchors.map(tick=>{
       const label=tick.querySelector('.ruler-label').getBoundingClientRect();
-      return !tick.classList.contains('crosshair-time')&&precise.some(p=>label.top<p.bottom+4&&label.bottom>p.top-4);
+      return !tick.classList.contains('crosshair-time')&&precise.some(p=>label.left<p.right+4&&label.right>p.left-4);
     });
     anchors.forEach((tick,i)=>tick.classList.toggle('label-obscured',obscured[i]));
-    board.style.setProperty('--crosshair-top',top+'px');
-    board.style.setProperty('--crosshair-height',height+'px');
+    board.style.setProperty('--crosshair-left',left+'px');
+    board.style.setProperty('--crosshair-width',width+'px');
     board.classList.add('has-crosshair');
   }
   function update() {
     frame=0;
-    const cell=input==='touch'&&activeRoom?.isConnected?{room:activeRoom,row:activeRow}:pointer&&cellAt(pointer);
+    const cell=input==='touch'&&activeRoom?.isConnected?{room:activeRoom,row:activeInterval}:pointer&&cellAt(pointer);
     if(cell)show(cell);else clear();
   }
   function refresh(){if((pointer||activeRoom)&&!frame)frame=requestAnimationFrame(update);}

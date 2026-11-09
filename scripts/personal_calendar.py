@@ -62,7 +62,7 @@ def validate_course(raw):
     if not place:
         raise Invalid('请填写上课地点')
     room = text(raw.get('room', ''), 30, '教室号')
-    if not room and building not in SPORTS_VENUES:
+    if not room and building in BUILDINGS:
         raise Invalid('请填写教室号')
     repeat = raw.get('recurrence', {'freq': 'weekly'})
     if not isinstance(repeat, dict):

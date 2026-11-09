@@ -53,16 +53,16 @@ async function contained(page){assert(await page.evaluate(()=>document.documentE
   const scale=.8,bounds=await day.boundingBox(),a=await course.boundingBox(),g=await study.boundingBox(),b=await day.locator('.course-item').last().boundingBox();
   assert(Math.abs(a.y-bounds.y-190*scale)<2);assert(Math.abs(g.y-bounds.y-314*scale)<2);assert(Math.abs(g.height-168*scale)<2);assert(g.y>a.y+a.height&&g.y+g.height<b.y);
   assert.match(await study.innerText(),/12:14–15:02/);
-  await study.click();assert.equal(await page.locator('#study-heading').innerText(),'11月5日 · 自习');assert.match(await page.locator('#study-results').innerText(),/12:14–15:02/);await page.locator('#study-dialog .close-dialog').click();
+  await study.click();assert.equal(await page.locator('#study-heading').innerText(),'11月5日 自习');assert.match(await page.locator('#study-results').innerText(),/12:14–15:02/);await page.locator('#study-dialog .close-dialog').click();
   const pre=await before.boundingBox(),post=await after.boundingBox();
   assert(Math.abs(pre.y-bounds.y)<2);assert(Math.abs(pre.height-182*scale)<2);assert(pre.y+pre.height<=a.y-7*scale);
   assert(Math.abs(post.y-b.y-b.height-3*scale)<2);assert(Math.abs(post.height-327*scale)<2);
   assert(post.y+post.height<=bounds.y+bounds.height);
   assert.match(await before.innerText(),/07:00–10:02/);assert.match(await after.innerText(),/17:03–22:30/);
-  await before.click();assert.equal(await page.locator('#study-heading').innerText(),'11月5日 · 自习');
+  await before.click();assert.equal(await page.locator('#study-heading').innerText(),'11月5日 自习');
   assert.match(await page.locator('#study-results').innerText(),/07:00–10:02/);assert.doesNotMatch(await page.locator('#study-results').innerText(),/上一堂 →/);
   await page.locator('#study-dialog .close-dialog').click();
-  await after.click();assert.equal(await page.locator('#study-heading').innerText(),'11月5日 · 自习');
+  await after.click();assert.equal(await page.locator('#study-heading').innerText(),'11月5日 自习');
   assert.doesNotMatch(await page.locator('#study-results').innerText(),/这里 → 下一堂|提前 5 分钟/);
   await page.locator('#study-dialog .close-dialog').click();
   assert.notEqual(await course.evaluate(e=>getComputedStyle(e).backgroundColor),await study.evaluate(e=>getComputedStyle(e).backgroundColor));
@@ -130,7 +130,7 @@ async function contained(page){assert(await page.evaluate(()=>document.documentE
   await study.click();state.events=[];await refresh(page,state);await page.locator('#study-dialog').waitFor({state:'hidden'});await page.locator('.course-item').first().waitFor({state:'hidden'});
   assert.equal(await page.locator('[data-study-kind="all-day"]').count(),3);assert.equal(await page.locator('.course-item').count(),0);
   const allDay=day.locator('[data-study-kind="all-day"]');assert.match(await allDay.innerText(),/暂无连续空闲教室/);
-  await allDay.click();assert.equal(await page.locator('#study-heading').innerText(),'11月5日 · 自习');assert.match(await page.locator('#study-results').innerText(),/暂无连续空闲教室/);await page.locator('#study-dialog .close-dialog').click();
+  await allDay.click();assert.equal(await page.locator('#study-heading').innerText(),'11月5日 自习');assert.match(await page.locator('#study-results').innerText(),/暂无连续空闲教室/);await page.locator('#study-dialog .close-dialog').click();
   state.public=publicFixture();state.public.snapshot.fetched_at='2026-11-05T12:02:00+08:00';await refresh(page,state);
   await page.waitForFunction(()=>document.querySelector('[data-day="2026-11-05"] [data-study-kind="all-day"]').textContent.includes('101'));
   assert.match(await allDay.innerText(),/07:00–22:30/);assert(await page.locator('#study-preference').isHidden());
@@ -153,7 +153,7 @@ async function contained(page){assert(await page.evaluate(()=>document.documentE
    await mobile.page.setViewportSize({width,height:852});await contained(mobile.page);assert.equal(await mobile.page.locator('.day-column').count(),1);
    assert.equal(await mobile.page.locator('.study-item').count(),3);
    if(width===393){await mobile.page.locator('[data-study-kind="before"]').click();const option=mobile.page.locator('.study-option').nth(1),name=await option.locator('strong').innerText();await mobile.page.screenshot({path:output+'/select-room-mobile.png'});await option.click();await mobile.page.locator('#study-dialog').waitFor({state:'hidden'});assert((await mobile.page.locator('[data-study-kind="before"]').innerText()).includes(name));}
-   await mobile.page.locator('[data-study-kind="after"]').click();assert.equal(await mobile.page.locator('#study-heading').innerText(),'11月5日 · 自习');await contained(mobile.page);await mobile.page.locator('#study-dialog .close-dialog').click();
+   await mobile.page.locator('[data-study-kind="after"]').click();assert.equal(await mobile.page.locator('#study-heading').innerText(),'11月5日 自习');await contained(mobile.page);await mobile.page.locator('#study-dialog .close-dialog').click();
    await mobile.page.locator('#week-view').click();assert.equal(await mobile.page.locator('.day-column').count(),7);await contained(mobile.page);
    assert(await mobile.page.locator('#schedule-scroll').evaluate(e=>e.scrollWidth>e.clientWidth));
    await mobile.page.locator('#schedule-scroll').evaluate(e=>e.scrollLeft=440);

@@ -113,6 +113,25 @@ class PersonalTests(unittest.TestCase):
             self.assertEqual(status,400)
         with self.assertRaises(Invalid):validate_course(course(building='不存在的体育馆',room=''))
         with self.assertRaises(Invalid):validate_course(course(building='',place='图书馆',reference_building='邱德拔'))
+    def test_other_location_room_optional_on_preview_save_sync_and_edit(self):
+        self.a.register('other_location')
+        self.b.call('/api/auth/login',{'username':'other_location','password':'test-password-123'})
+        raw=course(building='',place='图书馆',room='',recurrence={'freq':'weekly','weekdays':[3]})
+        self.assertEqual(self.a.call('/api/me/courses/preview',raw)[0],200)
+        status,result=self.a.call('/api/me/courses',raw)
+        self.assertEqual(status,200)
+        saved=next(c for c in self.b.call('/api/me/courses')[1]['courses'] if c['id']==result['id'])
+        self.assertEqual((saved['place'],saved['room'],saved['recurrence']['end']),('图书馆','','forever'))
+        for version,room in [(1,' 报告厅 '),(2,'')]:
+            changed={**raw,'room':room}
+            self.assertEqual(self.b.call('/api/me/courses/'+saved['id'],{'version':version,'scope':'all','course':changed},'PATCH')[0],200)
+            event=next(e for e in self.a.call('/api/me/calendar?start=2026-11-05&end=2026-11-05')[1]['events'] if e['id']==saved['id'])
+            self.assertEqual(event['room'],room.strip())
+        for room in ['', '   ', None]:
+            missing_room={k:v for k,v in raw.items() if k!='room'} if room is None else {**raw,'room':room}
+            self.assertEqual(validate_course(missing_room)['room'],'')
+        for place in ['', '   ']:
+            self.assertEqual(self.a.call('/api/me/courses',{**raw,'place':place})[0],400)
     def test_room_required_on_writes_but_legacy_courses_remain_readable(self):
         self.a.register('student1')
         for raw in (course(room=''),course(room='   '),{k:v for k,v in course().items() if k!='room'}):

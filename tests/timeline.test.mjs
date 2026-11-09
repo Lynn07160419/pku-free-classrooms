@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {timelineScale,timelineSegments,timelineVerticalLayout,timelineOffset} from '../site/dist/timeline.mjs';
+import {timelineScale,timelineSegments,timelineHorizontalLayout,timelineOffset} from '../site/dist/timeline.mjs';
 import {roomsFor,minute} from '../site/dist/engine.mjs';
 import {schoolPeriods} from '../site/dist/personal-engine.mjs';
 
@@ -27,7 +27,7 @@ test('persistent labels use endpoints and selected period identities without cha
  assert(!missing.labelTimes.includes(610));assert(missing.ticks.includes(610));
  const sameOpening=timelineScale(schoolPeriods,[{...rooms[0],access:{hours:{open:'08:00',close:'22:00'}},windows:[]}]);
  assert.deepEqual(sameOpening.labelTimes,[480,610,780,910,1120,1320]);
- assert.deepEqual(timelineVerticalLayout(scale).labels.map(x=>x.time),scale.ticks);
+ assert.deepEqual(timelineHorizontalLayout(scale).labels.map(x=>x.time),scale.ticks);
 });
 
 test('all bars use the shared scale and retain occupied, free, closed and unknown intervals',()=>{
@@ -47,16 +47,22 @@ test('all bars use the shared scale and retain occupied, free, closed and unknow
  assert(segments.some(s=>s.kind==='occupied'));assert(segments.some(s=>s.kind==='unknown'));
 });
 
-test('vertical rows keep all timestamps horizontal and apart, including enlarged text',()=>{
+test('horizontal intervals keep endpoint labels apart, including enlarged text',()=>{
  const scale=timelineScale(schoolPeriods,rooms);
  for(const size of [1,1.5,2]) {
-  const layout=timelineVerticalLayout(scale,size);
+  const layout=timelineHorizontalLayout(scale,size);
   assert.deepEqual(layout.labels.map(l=>l.time),scale.ticks);
-  assert.equal(layout.labels[0].y,0);assert.equal(layout.labels.at(-1).y,layout.height);
-  for(let i=1;i<layout.labels.length;i++)assert(layout.labels[i].y-layout.labels[i-1].y>=16*size);
-  for(const label of layout.labels)assert.equal(timelineOffset(layout,label.time),label.y);
+  assert.equal(layout.labels[0].x,0);assert.equal(layout.labels.at(-1).x,layout.width);
+  for(let i=1;i<layout.labels.length;i++)assert(layout.labels[i].x-layout.labels[i-1].x>=40*size);
+  for(const label of layout.labels)assert.equal(timelineOffset(layout,label.time),label.x);
   const before=layout.labels.find(l=>l.time===610),after=layout.labels.find(l=>l.time===660);
-  assert.equal(timelineOffset(layout,635),(before.y+after.y)/2);
-  assert.equal(timelineOffset(layout,0),0);assert.equal(timelineOffset(layout,1440),layout.height);
+  assert.equal(timelineOffset(layout,635),(before.x+after.x)/2);
+  assert.equal(timelineOffset(layout,0),0);assert.equal(timelineOffset(layout,1440),layout.width);
  }
+});
+
+test('wide displays expand one shared horizontal scale without shifting boundaries independently',()=>{
+ const scale=timelineScale(schoolPeriods,rooms),base=timelineHorizontalLayout(scale),wide=timelineHorizontalLayout(scale,1,base.width*1.5);
+ assert.equal(wide.width,base.width*1.5);
+ base.labels.forEach((label,i)=>assert.equal(wide.labels[i].x,label.x*1.5));
 });

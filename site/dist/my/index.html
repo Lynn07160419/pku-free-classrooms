@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="same-origin"><title>我的课表 · 虚室</title><meta name="application-name" content="虚室"><meta name="description" content="在虚室记录个人课程，查看课表与附近空闲教室推荐。"><meta name="theme-color" content="#8d2035"><link rel="icon" type="image/png" href="/assets/xushi-mark.png"><link rel="apple-touch-icon" href="/assets/xushi-mark.png"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/my/my.css"><link rel="stylesheet" href="/field-pickers.css"><link rel="stylesheet" href="/brand.css"></head>
-<body>
-<header><a class="brand brand-link" href="/" aria-label="虚室首页"><img class="brand-logo" src="/assets/xushi-mark.png" width="42" height="42" alt="" decoding="async"><strong class="brand-name">虚室</strong></a><button type="button" class="text-button" id="account-button" hidden>账号</button></header>
-<nav class="site-nav" aria-label="主导航"><a href="/">空闲教室</a><a href="/my/" aria-current="page">我的课表</a></nav>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="same-origin"><title>我的课表 虚室</title><meta name="application-name" content="虚室"><meta name="description" content="在虚室记录个人课程，查看课表与附近空闲教室推荐。"><meta name="theme-color" content="#8d2035"><link rel="icon" type="image/png" href="/assets/xushi-mark.png"><link rel="apple-touch-icon" href="/assets/xushi-mark.png"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/my/my.css"><link rel="stylesheet" href="/field-pickers.css"><link rel="stylesheet" href="/brand.css"></head>
+<body class="timetable-page">
+<header><a class="brand brand-link" href="/" aria-label="虚室首页"><img class="brand-logo" src="/assets/xushi-mark.png" width="42" height="42" alt="" decoding="async"><strong class="brand-name">虚室</strong></a><nav class="site-nav" aria-label="主导航"><a href="/">空闲教室</a><a href="/my/" aria-current="page">我的课表</a></nav><button type="button" class="text-button" id="account-button" hidden>账号</button></header>
+
 <main>
   <p id="notice" class="error" role="status" aria-live="polite"></p>
   <section id="auth" class="auth-section" hidden>
-    <h1>我的课表</h1><p class="muted">登录后，电脑和手机同步查看课程与自习推荐。</p>
+    <h1>我的课表</h1>
     <div class="mode-tabs auth-tabs" role="group" aria-label="账号操作"><button type="button" data-auth="login" class="active">登录</button><button type="button" data-auth="register">注册</button><button type="button" data-auth="recover">找回密码</button></div>
     <form id="auth-form" class="stack">
       <label>用户名<input id="username" name="username" autocomplete="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_-]+" placeholder="3–32 位字母、数字、_ 或 -"></label>
@@ -48,34 +48,48 @@
 <dialog id="course-dialog" aria-labelledby="editor-title">
   <div class="dialog-heading"><h2 id="editor-title">添加课程</h2><button type="button" class="quiet close-dialog" aria-label="关闭课程编辑">×</button></div>
   <form id="course-form" class="stack">
+    <div class="course-form-body">
     <section class="course-section" aria-labelledby="course-info-title">
       <h3 id="course-info-title">课程信息</h3>
+      <div class="course-fields">
       <div class="form-row course-basics"><label>课程名称<input id="course-title" maxlength="100" autocomplete="off" placeholder="选填"></label><div id="start-status-label"><span class="field-label">是否已开始上课</span><input id="start-status" type="hidden"><div class="direct-choices" data-choice-for="start-status" role="group" aria-label="是否已开始上课"><button type="button" data-value="started">已开始</button><button type="button" data-value="scheduled">未开始</button></div></div></div>
+      </div>
     </section>
     <section class="course-section" aria-labelledby="course-time-title">
       <h3 id="course-time-title">上课时间</h3>
+      <div class="course-fields">
       <label id="first-date-label" hidden><span id="first-date-title">第一次上课日期</span><input id="first-date" type="date" min="2000-01-01" max="2100-12-31" required disabled></label>
       <fieldset id="weekly-fields"><legend>周几上课 <small>可多选</small></legend><div id="weekdays" class="weekday-inputs"></div></fieldset>
       <div class="course-time-heading"><span class="field-label">节次</span><button type="button" id="toggle-custom-time" class="inline-action" aria-expanded="false" aria-controls="custom-times">自定义时间</button></div>
       <div id="period-times"><div id="period-choices" class="period-choices" role="group" aria-label="选择起止节次"></div><div class="period-caption"><output id="period-selection" aria-live="polite"></output></div></div>
-      <div id="custom-times" class="form-row course-times" hidden><label>开始时间<input id="course-start" type="time" required disabled></label><label>结束时间<input id="course-end" type="time" required disabled></label></div>
+      <div id="custom-times" class="form-row course-times" hidden><label>开始时间<input id="course-start" type="time" required disabled></label><label>结束时间<input id="course-end" aria-describedby="course-validation" type="time" required disabled></label></div>
+      <div id="course-time-feedback"></div>
+      </div>
     </section>
     <section class="course-section" aria-labelledby="course-place-title">
       <h3 id="course-place-title">上课地点</h3>
-      <div class="course-place-heading"><span class="field-label">地点</span><label class="room-inline"><span id="room-label">教室号</span><span class="room-input"><input id="course-room" maxlength="30" placeholder="必填，如203" required pattern=".*\S.*" aria-describedby="room-error"><small id="room-error" class="field-error" role="status"></small></span></label></div>
+      <div class="course-fields">
+      <div class="course-place-heading"><label class="room-inline"><span id="room-label">教室号</span><span class="room-input"><input id="course-room" maxlength="30" placeholder="必填，如203" required pattern=".*\S.*" aria-describedby="room-error"><small id="room-error" class="field-error" role="status"></small></span></label></div>
       <div id="place-choices" class="place-choices" role="group" aria-label="上课地点"></div>
       <div id="custom-location" class="form-row" hidden><label>其他地点<input id="course-place" maxlength="100" placeholder="如：理科五号楼"></label><label>参照教学楼 <small>选填</small><span class="field-help">用于估算自习距离</span><select id="reference-building"><option value="">选附近的楼</option></select></label></div>
+      </div>
     </section>
     <section id="recurrence-fields" class="course-section" aria-labelledby="course-repeat-title">
       <h3 id="course-repeat-title">重复安排</h3>
-      <div class="recurrence-summary"><div class="repeat-rule" role="group" aria-label="重复频率"><span id="interval-label">每</span><input id="interval" aria-label="重复间隔" type="number" min="1" max="99" placeholder="几" required><select id="frequency" aria-label="重复单位" required><option value="" disabled>请选择</option><option value="none">不重复</option><option value="daily">天</option><option value="weekly">周</option><option value="monthly">个月</option><option value="yearly">年</option></select><span id="interval-title">上一次</span></div><label id="repeat-end-label"><span class="sr-only">何时结束</span><select id="repeat-end" required><option value="" disabled>何时结束</option><option value="forever">不设结束</option><option value="until">指定日期</option><option value="count">上满指定次数</option></select></label></div>
+      <div class="course-fields">
+      <div class="recurrence-summary"><div class="repeat-rule" role="group" aria-label="重复频率"><span id="interval-label">每</span><input id="interval" aria-label="重复间隔" type="number" min="1" max="99" placeholder="几" required><select id="frequency" aria-label="重复单位" required><option value="" disabled>请选择</option><option value="none">不重复</option><option value="daily">天</option><option value="weekly">周</option><option value="monthly">个月</option><option value="yearly">年</option></select><span id="interval-title">上一次</span></div><label id="repeat-end-label"><span class="field-label">结束方式 <small>选填</small></span><select id="repeat-end" aria-describedby="course-validation"><option value="forever">不设结束</option><option value="until">指定日期</option><option value="count">上满指定次数</option></select></label></div>
       <div id="current-week-fields" class="form-row"><div><span class="field-label">本周是否上课</span><input id="this-week" type="hidden"><div class="direct-choices" data-choice-for="this-week" role="group" aria-label="本周是否上课"><button type="button" data-value="yes">上课</button><button type="button" data-value="no">不上课</button></div></div><label id="next-class-week-label" hidden>下次上课在<select id="next-class-week" required></select></label></div>
       <div id="monthly-fields" class="form-row monthly-rule" hidden><label>每月哪一天<select id="month-mode" required><option value="" disabled>请选择</option><option value="date">指定日期</option><option value="last_day">最后一天</option><option value="nth_weekday">第几个星期几</option><option value="last_weekday">最后一个星期几</option></select></label><label id="month-day-label" class="numeric-field">几号<input id="month-day" type="number" min="1" max="31" required></label><label id="nth-label" hidden>第几个<select id="nth" required><option value="" disabled>请选择</option><option value="1">第一个</option><option value="2">第二个</option><option value="3">第三个</option><option value="4">第四个</option><option value="5">第五个</option></select></label><label id="month-weekday-label" hidden>星期<select id="month-weekday" required></select></label></div>
       <div id="yearly-fields" class="form-row" hidden><label class="numeric-field">月份<input id="year-month" type="number" min="1" max="12" required></label><label class="numeric-field">日期<input id="year-day" type="number" min="1" max="31" required></label></div>
       <div id="repeat-end-fields" class="form-row"><label id="until-label" hidden>截止日期<input id="until" type="date" min="2000-01-01" max="2100-12-31" required></label><label id="count-label" class="numeric-field" hidden><span id="count-title">总次数</span><input id="repeat-count" type="number" min="1" max="10000" required></label></div>
+      <div id="course-repeat-feedback"></div>
+      </div>
     </section>
+    <div id="course-feedback">
     <p id="course-validation" class="error" role="status"></p>
     <p id="course-error" class="error" role="alert"></p><button type="button" class="text-button" id="reload-course" hidden>重新载入这门课</button>
+    </div>
+    </div>
     <div class="form-actions"><button type="button" class="quiet close-dialog">取消</button><button class="primary" id="save-course">保存课程</button></div>
   </form>
 </dialog>

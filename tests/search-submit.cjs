@@ -23,6 +23,19 @@ const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_10
   assert.equal(await page.evaluate(()=>document.activeElement.id),'form-error');assert.match(await page.locator('#form-error').innerText(),/结束时间须晚于/);
   await page.locator('#end').fill('18:00');await page.locator('#end').press('Enter');
   await page.waitForFunction(()=>document.getElementById('results').getBoundingClientRect().top<innerHeight/2);assert.equal(await page.evaluate(()=>document.activeElement.id),'results');
+  // Entering range mode in the evening asks for an end, instead of generating an error.
+  await page.locator('#now-mode').click();await page.locator('#start').fill('20:00');
+  await page.locator('#range-mode').click();
+  assert.equal(await page.locator('#end').inputValue(),'');assert.equal(await page.locator('#form-error').innerText(),'');
+  assert.match(await page.locator('#results').innerText(),/请选择结束时间/);
+  assert(await page.locator('#end').evaluate(el=>el.required));
+  await page.locator('.primary').click();await page.locator('.time-picker').waitFor();
+  await page.getByRole('textbox',{name:'时间，时冒号分'}).fill('2100');await page.locator('.picker-apply').click();
+  await page.locator('.room').first().waitFor();assert.equal(await page.locator('#end').inputValue(),'21:00');
+  await page.locator('#now-mode').click();assert(!(await page.locator('#end').evaluate(el=>el.required)));
+  await page.locator('#range-mode').click();assert.equal(await page.locator('#end').inputValue(),'21:00');
+  await page.locator('#now-mode').click();await page.locator('#start').fill('23:59');await page.locator('#range-mode').click();
+  assert.equal(await page.locator('#end').inputValue(),'');assert.equal(await page.locator('#form-error').innerText(),'');
   assert.deepEqual(errors,[]);await page.close();
  }
  // No active search control while data is unavailable.

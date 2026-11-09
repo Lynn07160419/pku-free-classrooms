@@ -141,7 +141,7 @@ export function recommend(gap,date,snapshot,config,preference='balanced',today=b
   const previous=anchor(gap.before),next=anchor(gap.after);
   if((gap.before&&!courseLocations[previous]) || (gap.after&&!courseLocations[next])) return {...result,message:'请为相邻课程补充上课地点或参照教学楼。'};
   if(!hasCompleteClassroomData(snapshot,date,today)) {
-    return {...result,message:'这一天暂无完整教室数据，课程仍可正常查看。'};
+    return {...result,message:'这一天暂无完整教室数据。'};
   }
   // Filter the full inventory before ranking and limiting to three choices.
   // Travel checks use the same location and capacity constraints as the results.

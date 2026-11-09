@@ -28,6 +28,7 @@ async function refresh(page){await page.evaluate(()=>window.dispatchEvent(new Ev
     else if(path==='/api/data')json=data;
     else if(path==='/api/collector/status')json={status:'ready',fetched_at:data.snapshot.fetched_at};
     else if(path==='/api/me/preferences'&&req.method()==='PATCH'){
+     if(state.saveGate)await state.saveGate;
      if(state.failSave)return route.fulfill({status:503,json:{error:'测试保存失败'}});
      const body=req.postDataJSON();state.writes++;state.revision++;
      if(body.proximity)state.proximity=body.proximity;
@@ -65,6 +66,10 @@ async function refresh(page){await page.evaluate(()=>window.dispatchEvent(new Ev
    await page.locator('[data-study-floor="2"]').click();
    assert.deepEqual(await page.locator('.study-option strong').allTextContents(),['文史 201','文史 202','文史 203']);
    assert.deepEqual(await page.locator('.study-option-capacity').allTextContents(),['40 座','80 座','120 座']);
+   // Shared times and routes appear once; room and capacity stay on each choice.
+   assert(await page.locator('#study-common-details').isVisible());
+   assert.equal(await page.locator('.study-option .study-option-time').count(),0);
+   assert.equal(await page.locator('.study-option .study-option-route').count(),0);
    const beforeFilters=state.writes;
    await page.locator('#study-min-seats').fill('80');await page.locator('#study-max-seats').fill('120');
    assert.deepEqual(await page.locator('.study-option strong').allTextContents(),['文史 202','文史 203']);
@@ -81,7 +86,12 @@ async function refresh(page){await page.evaluate(()=>window.dispatchEvent(new Ev
    assert(await page.locator('#study-dialog').evaluate(e=>e.scrollWidth<=e.clientWidth));
    await page.screenshot({path:`${output}/custom-${width}.png`});
    const before=await study(page).innerText();state.failSave=true;
-   await page.locator('[data-study-room="文史-201"]').click();await page.locator('#study-choice-error').filter({hasText:'测试保存失败'}).waitFor();
+   let release;state.saveGate=new Promise(resolve=>{release=resolve;});
+   await page.locator('[data-study-room="文史-201"]').click();
+   assert.equal(await page.locator('[data-study-room="文史-201"] .study-option-state').innerText(),'保存中…');
+   assert(await page.locator('[data-study-room="文史-201"]').isDisabled());
+   release();state.saveGate=null;await page.locator('#study-choice-error').filter({hasText:'测试保存失败'}).waitFor();
+   assert(await page.locator('[data-study-room="文史-201"]').isEnabled());
    assert.equal(await study(page).innerText(),before);assert.equal(await custom(page).getAttribute('aria-pressed'),'true');
    state.failSave=false;await page.locator('[data-study-room="文史-203"]').click();await page.locator('#study-dialog').waitFor({state:'hidden'});
    await study(page).filter({hasText:'文史 203'}).waitFor();assert.match(await study(page).innerText(),/120 座/);assert(Object.values(state.choices).some(c=>c.building==='文史'&&c.room==='203'));

@@ -2,7 +2,7 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const base='http://127.0.0.1:8794',password='local-course-start-test-123';
+const base=process.env.PKU_COURSE_START_URL||'http://127.0.0.1:8794',password='local-course-start-test-123';
 const username='start_'+Date.now().toString(36);
 const freeze=()=>{const D=Date;globalThis.Date=class extends D{constructor(...args){super(...(args.length?args:['2026-11-05T12:00:00+08:00']));}static now(){return new D('2026-11-05T12:00:00+08:00').getTime();}};};
 async function request(page,path,body,method){return page.evaluate(async({path,body,method})=>{
@@ -15,7 +15,11 @@ async function save(page){await page.waitForFunction(()=>!document.querySelector
 async function weekday(page,values){for(let i=0;i<7;i++)await page.locator(`#weekdays input[value="${i}"]`).setChecked(values.includes(i));}
 async function blankForm(page){
  assert.equal(await page.locator('#course-form [aria-pressed=true]').count(),0);assert.equal(await page.locator('#weekdays input:checked').count(),0);
- assert(await page.locator('#course-form input,#course-form select').evaluateAll(fields=>fields.filter(e=>e.type!=='checkbox').every(e=>e.value==='')));
+ assert(await page.locator('#course-form input,#course-form select').evaluateAll(fields=>fields.filter(e=>e.type!=='checkbox'&&e.id!=='repeat-end').every(e=>e.value==='')));
+ assert.equal(await page.locator('#repeat-end').inputValue(),'forever');
+ assert.equal(await page.locator('#repeat-end').getAttribute('required'),null);
+ assert(await page.locator('#interval').isVisible());
+ assert(await page.locator('#repeat-end-label').isVisible());
  assert(await page.locator('#save-course').isDisabled());
 }
 async function chooseOptions(page){

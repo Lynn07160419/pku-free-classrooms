@@ -31,15 +31,16 @@ export function timelineSegments(room, periods, scale) {
   return segments;
 }
 
-// Short class breaks get enough space for a horizontal timestamp. Every room
-// uses the same rows; longer intervals retain proportionate extra height.
-export function timelineVerticalLayout(scale,textScale=1) {
-  let y=0;
+// Share horizontal positions across rooms. Short gaps keep enough width for
+// both exact endpoint labels; larger screens expand the same scale uniformly.
+export function timelineHorizontalLayout(scale,textScale=1,minimumWidth=0) {
+  let x=0;
   const labels=scale.ticks.map((time,i)=>{
-    if(i)y+=Math.max(16,(time-scale.ticks[i-1])*.4)*textScale;
-    return {time,y};
+    if(i)x+=Math.max(40,(time-scale.ticks[i-1])*.8)*textScale;
+    return {time,x};
   });
-  return {height:y,labels};
+  const width=Math.max(x,minimumWidth),stretch=x?width/x:1;
+  return {width,labels:labels.map(label=>({...label,x:label.x*stretch}))};
 }
 
 export function timelineOffset(layout,time) {
@@ -48,7 +49,7 @@ export function timelineOffset(layout,time) {
   if(time<=labels[0].time)return 0;
   for(let i=1;i<labels.length;i++)if(time<=labels[i].time){
     const before=labels[i-1],after=labels[i];
-    return before.y+(time-before.time)/(after.time-before.time)*(after.y-before.y);
+    return before.x+(time-before.time)/(after.time-before.time)*(after.x-before.x);
   }
-  return layout.height;
+  return layout.width;
 }

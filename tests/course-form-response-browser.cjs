@@ -6,9 +6,14 @@ const base=process.env.PKU_FORM_URL||'http://127.0.0.1:8794';
 const out=process.env.PKU_FORM_OUT||'.runtime/course-form-responsive/qa';
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function blank(page){
+ assert.equal(await page.locator('.course-form-body').evaluate(el=>el.scrollTop),0);
  assert.equal(await page.locator('#course-form [aria-pressed=true]').count(),0);
  assert.equal(await page.locator('#weekdays input:checked').count(),0);
- assert(await page.locator('#course-form input,#course-form select').evaluateAll(fields=>fields.filter(e=>e.type!=='checkbox').every(e=>e.value==='')));
+ assert(await page.locator('#course-form input,#course-form select').evaluateAll(fields=>fields.filter(e=>e.type!=='checkbox'&&e.id!=='repeat-end').every(e=>e.value==='')));
+ assert.equal(await page.locator('#repeat-end').inputValue(),'forever');
+ assert.equal(await page.locator('#repeat-end').getAttribute('required'),null);
+ assert(await page.locator('#interval').isVisible());
+ assert(await page.locator('#repeat-end-label').isVisible());
  assert(await page.locator('#save-course').isDisabled());
 }
 async function ready(page){await page.waitForFunction(()=>!document.querySelector('#save-course').disabled);}
@@ -37,6 +42,13 @@ async function ready(page){await page.waitForFunction(()=>!document.querySelecto
    await route.fulfill({json}).catch(()=>{});
   });
   await page.goto(base+'/my/');await page.locator('#add-course').click();await blank(page);
+  const bounds=async()=>page.evaluate(()=>{
+   const body=document.querySelector('.course-form-body').getBoundingClientRect(),heading=document.querySelector('#course-dialog .dialog-heading').getBoundingClientRect(),actions=document.querySelector('#course-dialog .form-actions').getBoundingClientRect();
+   return {headerTop:heading.top,footerTop:actions.top,contained:body.top>=heading.bottom-1&&body.bottom<=actions.top+1&&actions.bottom<=innerHeight};
+  });
+  const beforeScroll=await bounds();assert(beforeScroll.contained);
+  await page.locator('.course-form-body').evaluate(el=>el.scrollTop=el.scrollHeight);assert.deepEqual(await bounds(),beforeScroll);
+  await page.locator('.course-form-body').evaluate(el=>el.scrollTop=0);
   await pause(450);assert.equal(previewRequests.length,0);
   await page.screenshot({path:`${out}/blank-${width}.png`,fullPage:true});
   const click=async selector=>width<760?page.locator(selector).tap():page.locator(selector).click();
@@ -45,9 +57,10 @@ async function ready(page){await page.waitForFunction(()=>!document.querySelecto
   await click('[data-period="2"]');assert.deepEqual(await page.locator('#period-choices .period-edge').allTextContents(),['开始']);
   await click('[data-period="3"]');assert.deepEqual(await page.locator('#period-choices .period-edge').allTextContents(),['开始','结束']);
   await click('[data-building="一教"]');await page.locator('#course-room').fill('203');
-  await page.locator('#frequency').selectOption('weekly');assert.equal(await page.locator('#interval').inputValue(),'');assert.equal(await page.locator('#repeat-end').inputValue(),'');
-  await page.locator('#interval').fill('1');assert(await page.locator('#save-course').isDisabled());
-  await page.locator('#repeat-end').selectOption('forever');await ready(page);assert.equal(previewRequests.length,1);
+  await page.locator('#frequency').selectOption('weekly');assert.equal(await page.locator('#interval').inputValue(),'');assert.equal(await page.locator('#repeat-end').inputValue(),'forever');
+  await page.locator('#interval').fill('1');await ready(page);assert.equal(previewRequests.length,1);
+  assert.equal(previewRequests[0].recurrence.end,'forever');
+  assert.equal(await page.locator('#course-validation').innerText(),'');
   // Neither saving readiness nor dates change when editing these fields.
   for(const [id,value] of [['course-title','社会学'],['course-room','204'],['course-title','社会学导论']]){
    const before=previewRequests.length,started=performance.now();await page.locator('#'+id).fill(value);
@@ -74,6 +87,7 @@ async function ready(page){await page.waitForFunction(()=>!document.querySelecto
   await click('[data-choice-for="start-status"] [data-value="scheduled"]');assert.equal(await page.locator('#first-date').inputValue(),'');
   await click('#toggle-custom-time');assert.equal(await page.locator('#course-start').inputValue(),'');assert.equal(await page.locator('#course-end').inputValue(),'');
   await page.locator('#course-start').fill('12:00');await page.locator('#course-end').fill('10:00');assert.match(await page.locator('#course-validation').innerText(),/结束时间须晚于/);
+  assert.equal(await page.locator('#course-validation').evaluate(el=>el.parentElement.id),'course-time-feedback');
   await page.locator('#course-dialog .close-dialog').first().click();await page.locator('#add-course').click();await blank(page);
   assert(await page.locator('#course-dialog').evaluate(e=>e.scrollWidth<=e.clientWidth));
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await context.close();
