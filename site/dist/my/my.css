@@ -1,7 +1,7 @@
 .brand-link{text-decoration:none;color:inherit}.muted{color:var(--muted);line-height:1.65}.small,small{font-size:.8125rem}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-.auth-section{max-width:430px;margin:24px auto 70px}.auth-tabs{margin-top:28px}.stack{display:grid;gap:17px}.stack label,dialog>label,.form-row>label{display:block;font-size:.875rem;min-width:0}.stack input:not([type=checkbox]),dialog input:not([type=checkbox]),dialog select,textarea{display:block;width:100%;min-height:44px;border:1px solid #cbd2da;border-radius:6px;background:white;color:inherit;padding:9px 11px;margin-top:7px;min-width:0;font:inherit}.stack small{font-weight:normal}.stack p{margin:0}.stack .primary{justify-self:start}.stack label>small{margin-left:4px}.form-row{display:flex;gap:14px;align-items:start}.form-row>*{flex:1}.form-row select{margin-top:7px}.quiet{border:0;background:transparent;color:inherit;padding:8px 12px;min-height:40px;border-radius:5px;font:inherit}.quiet:hover{background:#e9ecf0}.quiet[aria-pressed=true]{color:var(--red);background:#f8edf0}.danger{color:#ae2632}.calendar-heading,.calendar-toolbar,.date-controls,.view-controls,.dialog-heading,.form-actions{display:flex;align-items:center;justify-content:space-between;gap:12px}.calendar-heading{margin-bottom:24px}.date-controls{justify-content:start;gap:8px}.date-jump input{font:inherit;color:inherit;border:0;background:transparent;min-width:0;max-width:150px;min-height:42px}.calendar-toolbar{margin-bottom:20px}.study-gap{padding:0}.study-gap h3{font-size:1.0625rem}.gap-anchors{margin:8px 0 18px;color:var(--muted);font-size:.875rem;line-height:1.7}.study-gap h4{font-size:.875rem;color:var(--green);margin:16px 0 8px}.study-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.study-option{border-left:2px solid #b2d9c7;padding:3px 0 3px 14px;font-size:.875rem;line-height:1.7;overflow-wrap:anywhere}.study-option strong{font-size:.9375rem}.study-option p{margin:4px 0}.study-option small{display:block;color:var(--muted)}.study-tools{display:flex;justify-content:flex-end;margin-top:14px}.study-tools button{flex-shrink:0}
+.auth-section{max-width:430px;margin:24px auto 70px}.auth-tabs{margin-top:28px}.stack{display:grid;gap:17px}.stack label,dialog>label,.form-row>label{display:block;font-size:.875rem;min-width:0}.stack input:not([type=checkbox]),dialog input:not([type=checkbox]),dialog select,textarea{display:block;width:100%;min-height:44px;border:1px solid #cbd2da;border-radius:6px;background:white;color:inherit;padding:9px 11px;margin-top:7px;min-width:0;font:inherit}.stack small{font-weight:normal}.stack p{margin:0}.stack .primary{justify-self:start}.stack label>small{margin-left:4px}.form-row{display:flex;gap:14px;align-items:start}.form-row>*{flex:1}.form-row select{margin-top:7px}.quiet{border:0;background:transparent;color:inherit;padding:8px 12px;min-height:40px;border-radius:5px;font:inherit}.quiet:hover{background:#e9ecf0}.quiet[aria-pressed=true]{color:var(--red);background:#f8edf0}.danger{color:#ae2632}.calendar-toolbar,.date-controls,.view-controls,.dialog-heading,.form-actions{display:flex;align-items:center;justify-content:space-between;gap:12px}.date-controls{justify-content:start;gap:8px}.date-jump input{font:inherit;color:inherit;border:0;background:transparent;min-width:0;max-width:150px;min-height:42px}.calendar-toolbar{margin-bottom:20px}.study-gap{padding:0}.study-gap h3{font-size:1.0625rem}.gap-anchors{margin:8px 0 18px;color:var(--muted);font-size:.875rem;line-height:1.7}.study-gap h4{font-size:.875rem;color:var(--green);margin:16px 0 8px}.study-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.study-option{border-left:2px solid #b2d9c7;padding:3px 0 3px 14px;font-size:.875rem;line-height:1.7;overflow-wrap:anywhere}.study-option strong{font-size:.9375rem}.study-option p{margin:4px 0}.study-option small{display:block;color:var(--muted)}.study-tools{display:flex;justify-content:flex-end;margin-top:14px}.study-tools button{flex-shrink:0}
 dialog{color:inherit;width:600px;max-width:calc(100vw - 24px);max-height:calc(100dvh - 32px);border:0;border-radius:10px;padding:24px;box-shadow:0 12px 80px #172d4330;overflow:auto;background:white}dialog::backdrop{background:#18233466}.dialog-heading{margin-bottom:22px}.dialog-heading .quiet{font-size:1.5rem;line-height:1}.form-actions{justify-content:flex-end;margin-top:8px;flex-wrap:wrap}.form-actions .primary{justify-self:auto}fieldset{border:0;padding:0;margin:16px 0 0;min-width:0}legend{font-size:.875rem;margin-bottom:8px}.place-choices{display:flex;gap:4px;flex-wrap:wrap}.place-choices button{border:0;color:var(--muted);background:none;border-radius:4px;padding:7px 10px;min-height:36px}.place-choices button[aria-pressed=true]{background:#f8edf0;color:var(--red);font-weight:600}.weekday-inputs{display:flex;gap:12px;flex-wrap:wrap}.weekday-inputs label{display:flex;align-items:center;gap:3px}.weekday-inputs input,.check-line input{accent-color:var(--red);width:17px;height:17px}.check-line{display:flex!important;align-items:center;gap:8px}#monthly-fields,#repeat-end-fields{margin-top:16px}#recovery-code{font:1rem/1.6 ui-monospace,monospace;resize:none}#event-description{white-space:pre-line;line-height:1.8}#account-dialog h3{font-size:1rem}#account-notice{margin:16px 0}#course-error:empty,#course-validation:empty{display:none}#reload-course{text-align:left;color:var(--red)}
-@media(max-width:760px){.calendar-heading h1{font-size:1.5rem}.calendar-heading .primary{font-size:.875rem;padding:0 16px}.calendar-heading{margin-bottom:16px}.calendar-toolbar{gap:4px}.date-controls{gap:1px}.date-controls .quiet{padding:6px 8px}.date-jump input{max-width:135px;font-size:.875rem}.view-controls{gap:0}.view-controls .quiet{padding:6px 9px}.study-options{grid-template-columns:1fr;gap:16px}.form-row{flex-wrap:wrap;gap:14px}dialog{padding:20px 18px}.auth-section{margin-top:12px}.weekday-inputs{gap:10px}.weekday-inputs label{font-size:.8125rem}.study-tools .text-button{font-size:.8125rem}}
+@media(max-width:760px){.calendar-toolbar{gap:4px}.date-controls{gap:1px}.date-controls .quiet{padding:6px 8px}.date-jump input{max-width:135px;font-size:.875rem}.view-controls{gap:0}.view-controls .quiet{padding:6px 9px}.study-options{grid-template-columns:1fr;gap:16px}.form-row{flex-wrap:wrap;gap:14px}dialog{padding:20px 18px}.auth-section{margin-top:12px}.weekday-inputs{gap:10px}.weekday-inputs label{font-size:.8125rem}.study-tools .text-button{font-size:.8125rem}}
 
 /* Course sections separate headings from fields and interactive choices. */
 #course-form{gap:16px}
@@ -72,14 +72,29 @@ input[type=date]:not(:disabled){cursor:pointer}
 }
 
 /* One shared time axis for courses and their study gaps. */
-.calendar-heading{margin-bottom:8px}.calendar-heading h1{margin:0}
-.calendar-toolbar{justify-content:flex-start;flex-wrap:wrap;gap:6px 18px;margin-bottom:8px}
-.calendar-toolbar .view-controls{gap:2px}.calendar-toolbar #study-preference{margin-left:auto}
-.schedule-legend{display:flex;gap:18px;font-size:.8125rem;color:var(--muted);white-space:nowrap}
+.calendar-toolbar{justify-content:flex-start;gap:16px;margin-bottom:8px;min-width:0}
+.calendar-toolbar h1{margin:0;font-size:1.375rem;white-space:nowrap;flex-shrink:0}
+.calendar-navigation,.calendar-options{display:flex;align-items:center;gap:12px;min-width:0}
+.calendar-navigation{flex-shrink:0}.calendar-options{flex:1}
+.calendar-toolbar .date-controls{gap:4px}.calendar-toolbar .view-controls{gap:2px}
+.calendar-toolbar .quiet{min-height:36px;padding:6px 9px}
+.calendar-toolbar .date-jump input{min-height:36px;font-size:.875rem}
+.calendar-toolbar .date-jump .web-trigger{font-size:.875rem}
+.calendar-toolbar .primary{height:36px;font-size:.875rem;padding:0 14px}
+.calendar-toolbar #study-preference{display:flex;align-items:center;gap:4px;margin-left:auto;white-space:nowrap}
+.preference-label{font-size:.8125rem;font-weight:600;color:#354253}
+.calendar-toolbar #study-preference>.web-field{width:152px;flex-shrink:0}
+.calendar-toolbar #study-preference .web-trigger{padding:6px;min-height:36px}
+.schedule-legend{display:flex;gap:12px;font-size:.8125rem;color:var(--muted);white-space:nowrap;flex-shrink:0}
 .schedule-legend span{display:flex;align-items:center;gap:6px}
 .schedule-legend span:before{content:'';width:9px;height:9px;border-radius:2px}
 .course-key:before{background:#5581b4}.study-key:before{background:#399476}
 #study-preference select{width:auto;max-width:100%;height:36px;padding:0 8px;border:0;background:transparent;font-size:.8125rem;color:var(--muted)}
+@media(min-width:761px) and (max-width:999px){
+ .calendar-toolbar{display:grid;grid-template-columns:auto 1fr auto;gap:4px 16px}
+ .calendar-navigation{justify-self:center}.calendar-options{grid-row:2;grid-column:1/-1}
+ .calendar-toolbar>.primary{grid-row:1;grid-column:3}
+}
 .schedule-scroll{overflow-x:auto;overscroll-behavior-x:contain;padding-bottom:8px}
 .schedule-content{--axis-width:52px;min-width:962px}
 .schedule-content.day-view{min-width:0}
@@ -115,6 +130,19 @@ input[type=date]:not(:disabled){cursor:pointer}
 .schedule-event.tiny strong{margin:0;white-space:nowrap;display:block;text-overflow:ellipsis}
 .schedule-event.tiny time{display:none}.schedule-event.tiny small{display:none}
 #study-dialog .dialog-heading{margin-bottom:10px}#study-dialog h2{font-size:1.125rem}
+.study-modes{display:flex;gap:20px;border-bottom:1px solid var(--line);margin-bottom:12px}
+.study-modes button{border:0;border-bottom:2px solid transparent;padding:6px 2px 8px;min-height:36px;background:none;color:var(--muted);font-size:.875rem}
+.study-modes button[aria-pressed=true]{color:var(--red);border-bottom-color:var(--red);font-weight:600}
+.study-custom{display:grid;gap:10px;margin-bottom:12px}
+.study-filter-row{display:grid;gap:6px}.study-filter-label{font-size:.8125rem;color:var(--muted)}
+.study-filter-label small{margin-left:4px;font-size:.75rem}
+.study-filter-choices{display:flex;flex-wrap:wrap;gap:4px}
+#study-buildings{display:grid;grid-template-columns:repeat(10,minmax(0,1fr))}
+.study-filter-choices button{border:0;border-radius:4px;background:#e9edf2;color:#354253;padding:6px 9px;min-height:34px;font-size:.8125rem;white-space:nowrap}
+#study-buildings button{padding:6px 2px}
+.study-filter-choices button:hover{background:#e0e5eb}
+.study-filter-choices button[aria-pressed=true]{background:#f8edf0;color:var(--red);font-weight:600}
+.study-modes button:disabled,.study-filter-choices button:disabled{opacity:.65;cursor:wait}
 .route-note{margin:18px 0 0}
 .study-option{border:0;border-radius:6px;background:#e0f2e9;color:#21684f;padding:12px 14px;text-align:left;width:100%;font:inherit;font-size:.875rem;cursor:pointer;line-height:1.7}
 .study-option:hover{background:#d1eadd}.study-option[aria-pressed=true]{background:#28785c;color:white}
@@ -126,9 +154,20 @@ input[type=date]:not(:disabled){cursor:pointer}
 .study-option-time{display:block;font-variant-numeric:tabular-nums}
 #study-choice-error:empty{display:none}
 @media(max-width:760px){
- .calendar-toolbar{gap:4px 10px}.calendar-toolbar .view-controls{margin-left:auto;gap:0}
- .calendar-toolbar .schedule-legend{padding:4px 0;gap:12px;font-size:.75rem}
- .calendar-toolbar #study-preference{max-width:calc(100% - 150px)}
+ #study-buildings{grid-template-columns:repeat(5,minmax(0,1fr))}
+ .study-modes button,.study-filter-choices button{min-height:40px}
+ .calendar-toolbar{display:grid;grid-template-columns:1fr auto;gap:2px 8px}
+ .calendar-toolbar h1{font-size:1.25rem}.calendar-toolbar>.primary{grid-column:2;grid-row:1;height:40px}
+ .calendar-navigation{grid-column:1/-1;justify-content:space-between;gap:4px}
+ .calendar-options{grid-column:1/-1;gap:8px}
+ .calendar-toolbar .date-controls{gap:1px}.calendar-toolbar .view-controls{gap:0}
+ .calendar-toolbar .quiet{padding:6px 8px;min-height:40px}
+ .calendar-toolbar .schedule-legend{gap:10px;font-size:.75rem}
+ .schedule-legend span{gap:4px}
+ .calendar-toolbar #study-preference{gap:2px;max-width:none}
+ .preference-label{font-size:.75rem}
+ .calendar-toolbar #study-preference>.web-field{width:124px}
+ .calendar-toolbar #study-preference .web-trigger{padding:5px 2px;min-height:40px}
  #study-preference select{font-size:.75rem;padding:0 2px}
  .schedule-content{--axis-width:46px;min-width:956px}.schedule-content.day-view{min-width:0}
  .day-view .schedule-event{padding-left:10px;padding-right:10px}

@@ -116,7 +116,7 @@ export function hasCompleteClassroomData(snapshot,date,today=beijingNow().date) 
       q.rows.every(row=>snapshot.periods.every(p=>row['c'+p.period]===''||row['c'+p.period]==='占用'))));
 }
 
-export function recommend(gap,date,snapshot,config,preference='balanced',today=beijingNow().date,choice=null) {
+export function recommend(gap,date,snapshot,config,preference='balanced',today=beijingNow().date,choice=null,filter=null) {
   const result={full:[],selected:null,message:''};
   if(gap.end-gap.start<=shortBreakMinutes)return {...result,message:'暂无连续空闲教室'};
   if(gap.conflict) return {...result,message:'相邻课程有时间冲突，请先调整课表。'};
@@ -125,7 +125,10 @@ export function recommend(gap,date,snapshot,config,preference='balanced',today=b
   if(!hasCompleteClassroomData(snapshot,date,today)) {
     return {...result,message:'这一天暂无完整教室数据，课程仍可正常查看。'};
   }
-  const rooms=roomsFor(snapshot,config||{buildings:{}},date,true);
+  // Filter the full inventory before ranking and limiting to three choices.
+  // Empty-state travel checks must use the same building and floor restriction.
+  const rooms=roomsFor(snapshot,config||{buildings:{}},date,true).filter(room=>
+    (!filter?.building||room.building===filter.building)&&(!filter?.floor||floorInfo(room,config||{}).key===filter.floor));
   for(const building of Object.keys(locations)) {
     const group=rooms.filter(r=>r.building===building);
     const hours=group[0]?.access.hours;

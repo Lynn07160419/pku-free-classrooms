@@ -14,6 +14,44 @@ const snapshot={periods:schoolPeriods,queries:Object.keys(locations).map(buildin
 const config={buildings:Object.fromEntries(Object.keys(locations).map(b=>[b,{open:'07:00',close:'22:00'}]))};
 const between=()=>studyGaps(events).find(g=>g.kind==='between');
 
+test('custom study searches all rooms by building and optional floor before selecting three',()=>{
+ const data=structuredClone(snapshot),building='国关';
+ data.queries.find(q=>q.building===building).rows=[row('C101'),row('C201'),row('C202'),row('C203'),row('C204'),row('C301',{c5:'占用'})];
+ const gap=between(),filter={building,floor:'2'};
+ assert(!recommend(gap,date,data,config,'balanced',date).full.some(c=>c.room.room==='C204'));
+ const custom=recommend(gap,date,data,config,'balanced',date,null,filter);
+ assert.deepEqual(custom.full.map(c=>c.room.room),['C201','C202','C203']);
+ assert(custom.full.every(c=>c.building===building&&covers(c.room,c.start,c.end)));
+ const saved={building,room:'C204'};
+ const filtered=recommend(gap,date,data,config,'balanced',date,saved,filter);
+ assert.equal(filtered.selected.room.room,'C204');assert.equal(filtered.full.length,3);
+ assert.equal(recommend(gap,date,data,config,'balanced',date,saved).selected.room.room,'C204');
+ const allFloors=recommend(gap,date,data,config,'balanced',date,null,{building});
+ assert.equal(allFloors.full[0].room.room,'C101');
+ const mapped={...config,room_floors:{[building]:{C101:'2',C201:'1'}}};
+ assert.equal(recommend(gap,date,data,mapped,'balanced',date,null,filter).full[0].room.room,'C101');
+ const empty=recommend(gap,date,data,config,'balanced',date,null,{building,floor:'3'});
+ assert.deepEqual(empty.full,[]);assert.equal(empty.message,'暂无连续空闲教室');assert.equal(empty.reason,'occupied');
+ // Rooms elsewhere must not cause a false "not enough travel time" message.
+ assert(recommend(gap,date,data,config,'balanced',date).full.length);
+ assert(!recommend(gap,date,data,config,'balanced',date,null,{building:'邱德拔'}).full.length);
+});
+
+test('custom study retains completeness, closure, conflict, short-break and travel checks',()=>{
+ const filter={building:'国关',floor:'1'},gap=between();
+ const source=structuredClone(snapshot);
+ source.queries.find(q=>q.building==='国关').rows.forEach(room=>room.room='C'+room.room);
+ const run=(g=gap,data=source,hours=config)=>recommend(g,date,data,hours,'balanced',date,null,filter);
+ assert.match(run(gap,{...snapshot,queries:snapshot.queries.slice(1)}).message,/完整教室数据/);
+ assert.match(run({...gap,conflict:true}).message,/时间冲突/);
+ assert(!run({...gap,end:gap.start+20}).full.length);
+ const closed={...config,overrides:[{buildings:['国关'],start_date:date,end_date:date,hours:null}]};
+ assert.equal(run(gap,source,closed).message,'暂无连续空闲教室');
+ const short={...gap,end:741,after:event('12:21','14:50')};
+ assert.equal(run(short).reason,'travel');
+ assert.equal(run(short).message,'课间时间不足以往返教室');
+});
+
 test('sports venues anchor course travel directly while only teaching buildings supply study rooms',()=>{
  assert.equal(Object.keys(locations).length,10);assert.equal(Object.keys(courseLocations).length,14);
  assert.deepEqual(Object.keys(sportsLocations),['邱德拔','五四体育场','第一体育馆','第二体育馆']);

@@ -1,6 +1,7 @@
 import {beijingNow,clock} from '../engine.mjs';
 import {installPickers,syncPickers} from '../field-pickers.mjs';
 import {locations} from '../locations.mjs';
+import {floorOptions,floorLabel} from '../floors.mjs';
 import {courseLocations,isSportsLocation} from '../course-locations.mjs';
 import {studySlots,recommend,savedStudyChoices,hasCompleteClassroomData,addDays,schoolPeriods} from '../personal-engine.mjs';
 import {scheduleWindow,scheduleLanes,schedulePosition} from './schedule-layout.mjs';
@@ -21,6 +22,7 @@ let periodStart=null,periodEnd=null,periodAnchor=null;
 let calendarSequence=0, checking=false, loadingPublic=false, formBusy=false, publicError='';
 let scheduleSlots=new Map(),activeStudyKey=null;
 let studyChoices={},savingStudyChoice=false,studyChoiceError='';
+let studyMode='system',studyBuilding='',studyFloor='',studyCandidates=[];
 
 async function api(path,body,method=body===undefined?'GET':'POST',signal) {
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),15000);
@@ -149,10 +151,34 @@ function routeLabel(c) {
   return (c.previousRoom?'<small>留在上堂课教室，无需移动</small>':c.previousTravel?`<small>上一堂 → 这里：${distanceLabel(c.previousDistance)} · ${c.previousTravel} 分钟</small>`:'')+
     (c.nextRoom?'<small>下一堂课就在这里，可自习到上课</small>':c.nextTravel?`<small>这里 → 下一堂：${distanceLabel(c.nextDistance)} · ${c.nextTravel} 分钟</small>`:'');
 }
+function renderStudyFilters(date) {
+  $('study-custom').hidden=studyMode!=='custom';
+  $('study-floor-filter').hidden=!studyBuilding;
+  for(const button of $('study-modes').children)button.setAttribute('aria-pressed',String(button.dataset.studyMode===studyMode));
+  for(const button of $('study-buildings').children)button.setAttribute('aria-pressed',String(button.dataset.studyBuilding===studyBuilding));
+  const rooms=publicData?.snapshot?.queries?.filter(q=>q.date===date&&q.building===studyBuilding)
+    .flatMap(q=>(q.rows||[]).map(room=>({...room,building:q.building})))||[];
+  const floors=floorOptions(rooms,publicData?.config||{});
+  // A refresh must not silently broaden a floor the user explicitly chose.
+  if(studyFloor&&!floors.includes(studyFloor))floors.push(studyFloor);
+  const signature=JSON.stringify([studyBuilding,floors]);
+  if($('study-floors').dataset.signature!==signature){
+    $('study-floors').innerHTML=['',...floors].map(f=>`<button type="button" data-study-floor="${esc(f)}">${f?esc(floorLabel(f)):'不限楼层'}</button>`).join('');
+    $('study-floors').dataset.signature=signature;
+  }
+  for(const button of $('study-floors').children)button.setAttribute('aria-pressed',String(button.dataset.studyFloor===studyFloor));
+  for(const button of $('study-dialog').querySelectorAll('[data-study-mode],[data-study-building],[data-study-floor]'))button.disabled=savingStudyChoice;
+}
 function renderRecommendations() {
   const slot=scheduleSlots.get(activeStudyKey);
   if(!slot){$('study-dialog').close();$('study-results').replaceChildren();return;}
-  const {date,gap:g,result:r,best}=slot;
+  const {date,gap:g,best}=slot;
+  renderStudyFilters(date);
+  const r=studyMode==='system'?slot.result:studyBuilding?
+    recommend(g,date,publicData?.snapshot,publicData?.config,preference,beijingNow().date,savedStudyChoices(studyChoices,date,g),{building:studyBuilding,floor:studyFloor}):
+    {full:[],message:''};
+  studyCandidates=r.full;
+  const isSelected=c=>c.room.id===best?.room.id;
   const focused=document.activeElement?.dataset.studyRoom;
   $('study-results').setAttribute('aria-busy',String(savingStudyChoice));
   $('study-heading').textContent=shortDate(date)+' · 自习';
@@ -161,19 +187,33 @@ function renderRecommendations() {
   const route=[g.before?courseLabel(g.before):'', '自习', g.after?courseLabel(g.after):''].filter(Boolean).join(' → ');
   const anchored=!!(g.before||g.after);
   $('study-results').innerHTML=`<article class="study-gap">${anchored?`<p class="gap-anchors">${route}${reference?`<br>${esc(reference)}`:''}</p>`:''}${r.message?`<p class="muted">${esc(r.message)}</p>`:''}
-    ${r.full.length?`<h4>全程空闲</h4><div class="study-options" role="group" aria-label="选择自习教室">${r.full.map((c,i)=>`<button type="button" class="study-option" data-study-choice="${i}" data-study-room="${esc(c.room.id)}" aria-pressed="${c===best}" aria-label="选用 ${esc(c.building)} ${esc(c.room.room)}，${clock(c.start)}至${clock(c.end)}" ${savingStudyChoice?'disabled':''}><span class="study-option-heading"><strong>${esc(c.building)} ${esc(c.room.room)}</strong>${c===best?'<small>✓ 已选</small>':''}</span><span class="study-option-time">${clock(c.start)}–${clock(c.end)}</span>${routeLabel(c)}</button>`).join('')}</div>`:''}
+    ${r.full.length?`<h4>全程空闲</h4><div class="study-options" role="group" aria-label="选择自习教室">${r.full.map((c,i)=>`<button type="button" class="study-option" data-study-choice="${i}" data-study-room="${esc(c.room.id)}" aria-pressed="${isSelected(c)}" aria-label="选用 ${esc(c.building)} ${esc(c.room.room)}，${clock(c.start)}至${clock(c.end)}" ${savingStudyChoice?'disabled':''}><span class="study-option-heading"><strong>${esc(c.building)} ${esc(c.room.room)}</strong>${isSelected(c)?'<small>✓ 已选</small>':''}</span><span class="study-option-time">${clock(c.start)}–${clock(c.end)}</span>${routeLabel(c)}</button>`).join('')}</div>`:''}
     <p id="study-choice-error" class="error" role="alert">${esc(studyChoiceError)}</p>
     ${savingStudyChoice?'<p class="muted small" role="status">保存中…</p>':''}
     ${r.full.length&&anchored?`<p class="muted small route-note">距离与移动时间为估算${g.after&&r.full.some(c=>!c.nextRoom)?'；下一堂课在别处时，已预留提前 5 分钟':''}。</p>`:''}</article>`;
   if(focused&&!savingStudyChoice)[...$('study-results').querySelectorAll('[data-study-room]')].find(b=>b.dataset.studyRoom===focused)?.focus({preventScroll:true});
 }
 
+$('study-buildings').innerHTML=Object.keys(locations).map(b=>`<button type="button" data-study-building="${b}">${b}</button>`).join('');
+$('study-modes').onclick=e=>{
+  const button=e.target.closest('[data-study-mode]');if(!button||savingStudyChoice)return;
+  studyMode=button.dataset.studyMode;studyChoiceError='';renderRecommendations();
+};
+$('study-buildings').onclick=e=>{
+  const button=e.target.closest('[data-study-building]');if(!button||savingStudyChoice)return;
+  if(studyBuilding!==button.dataset.studyBuilding){studyBuilding=button.dataset.studyBuilding;studyFloor='';}
+  studyChoiceError='';renderRecommendations();
+};
+$('study-floors').onclick=e=>{
+  const button=e.target.closest('[data-study-floor]');if(!button||savingStudyChoice)return;
+  studyFloor=button.dataset.studyFloor;studyChoiceError='';renderRecommendations();
+};
 $('study-results').onclick=async e=>{
   const button=e.target.closest('[data-study-choice]'),key=activeStudyKey,slot=scheduleSlots.get(key);
   if(!button||!slot||savingStudyChoice)return;
-  const candidate=slot.result.full[Number(button.dataset.studyChoice)];
+  const candidate=studyCandidates.find(c=>c.room.id===button.dataset.studyRoom);
   if(!candidate)return;
-  if(candidate===slot.best){$('study-dialog').close();return;}
+  if(candidate.room.id===slot.best?.room.id){$('study-dialog').close();return;}
   const user=session.user?.username;
   savingStudyChoice=true;studyChoiceError='';renderRecommendations();
   try {
@@ -505,7 +545,7 @@ function openEvent(event){
 }
 $('calendar').onclick=e=>{
   const study=e.target.closest('[data-study]');
-  if(study){activeStudyKey=study.dataset.study;renderRecommendations();$('study-dialog').showModal();return;}
+  if(study){activeStudyKey=study.dataset.study;studyMode='system';studyBuilding='';studyFloor='';studyChoiceError='';renderRecommendations();$('study-dialog').showModal();return;}
   const b=e.target.closest('[data-course]');if(b){const event=calendar.events.find(c=>c.id===b.dataset.course&&c.original_date===b.dataset.original);if(event)openEvent(event);}
 };
 function editingCourse(event,scope){
