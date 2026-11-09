@@ -57,7 +57,7 @@ const freeze=()=>{const D=Date;globalThis.Date=class extends D{constructor(...ar
     await page.locator('#course-dialog .close-dialog').first().click();
    }
    await page.goto(base+'/');await page.locator('.room').first().waitFor();
-   assert.equal(await page.locator('#building-choices button').count(),11);
+   assert.equal(await page.locator('#building-choices button').count(),10);
    for(const venue of venues)assert.equal(await page.locator('[data-choose="'+venue+'"]').count(),0);
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await context.close();
   }

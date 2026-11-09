@@ -28,18 +28,24 @@ export function timelineSegments(room, periods, scale) {
   return segments;
 }
 
-// Vertical labels share one baseline. Keep the time scale proportional and
-// widen it only when nearby boundaries would otherwise overlap.
-export function timelineLabelLayout(scale, availableWidth, widths, gap=1) {
-  const gutter=Math.ceil(Math.max(...widths)/2)+1;
-  let width=Math.max(1,availableWidth-2*gutter);
-  for(let i=1;i<scale.ticks.length;i++) {
-    const separation=(widths[i-1]+widths[i])/2+gap;
-    width=Math.max(width,Math.ceil(separation*(scale.to-scale.from)/(scale.ticks[i]-scale.ticks[i-1])));
-  }
+// Short class breaks get enough space for a horizontal timestamp. Every room
+// uses the same rows; longer intervals retain proportionate extra height.
+export function timelineVerticalLayout(scale,textScale=1) {
+  let y=0;
   const labels=scale.ticks.map((time,i)=>{
-    const x=(time-scale.from)/(scale.to-scale.from)*width;
-    return {time,x,left:x-widths[i]/2,width:widths[i]};
+    if(i)y+=Math.max(16,(time-scale.ticks[i-1])*.4)*textScale;
+    return {time,y};
   });
-  return {width,gutter,labels};
+  return {height:y,labels};
+}
+
+export function timelineOffset(layout,time) {
+  const {labels}=layout;
+  if(!labels.length)return 0;
+  if(time<=labels[0].time)return 0;
+  for(let i=1;i<labels.length;i++)if(time<=labels[i].time){
+    const before=labels[i-1],after=labels[i];
+    return before.y+(time-before.time)/(after.time-before.time)*(after.y-before.y);
+  }
+  return layout.height;
 }

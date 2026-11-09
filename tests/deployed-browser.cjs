@@ -22,7 +22,7 @@ const base=process.env.PKU_SITE_URL||'https://39.96.206.228';
    for(const label of ['今天','明天','后天'])assert.equal(dateOptions.filter(o=>o.text.startsWith(label+' ·')).length,1);
    // Older snapshots may also supply historical dates; the three-day window stays selectable.
    assert.equal(new Set(dateOptions.map(o=>o.value)).size,dateOptions.length);
-   assert.equal(await page.locator('#building-choices button').count(),11);
+   assert.equal(await page.locator('#building-choices button').count(),10);
    assert(!(await page.locator('.primary').isDisabled()));
    assert(!/正在加载|正在读取/.test(await page.locator('#results').innerText()));
    await page.locator('#building-choices button[data-choose="一教"]').click();

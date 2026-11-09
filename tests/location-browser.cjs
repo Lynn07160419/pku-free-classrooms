@@ -17,22 +17,22 @@ const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_10
   return {page,errors};
  }
  const {page,errors}=await setup({coords:{latitude:39.9881902,longitude:116.3074195,accuracy:15}});
- assert.equal(await page.locator('.building-choice').count(),11);
+ assert.equal(await page.locator('#building-choices button').count(),10);
  await page.locator('[data-choose="一教"]').click();assert.equal(await page.locator('.building').count(),1);assert.equal(await page.locator('[data-choose="一教"]').getAttribute('aria-pressed'),'true');
  await page.locator('[data-choose="三教"]').focus();await page.keyboard.press('Enter');assert.equal(await page.locator('.building h3').innerText(),'三教');
  await page.locator('[data-floor="2"]').click();
  const requests=[];page.on('request',r=>requests.push(r.url()));
- await page.locator('#locate').click();assert.equal(await page.evaluate(()=>window.geoCalls),1);assert(await page.locator('#floor-picker').isHidden());
+ await page.locator('#locate').click();assert.equal(await page.evaluate(()=>window.geoCalls),1);assert(await page.locator('#floor-picker').isVisible());assert.equal(await page.locator('[data-floor=""]').getAttribute('aria-pressed'),'true');
  assert.equal(await page.locator('.building h3').first().innerText(),'二教');assert.match(await page.locator('#location-status').innerText(),/二教/);assert.match(await page.locator('.building').first().innerText(),/直线约/);
  assert(!requests.some(u=>u.includes('latitude')||u.includes('39.9881902')||u.includes('longitude')||u.includes('116.3074195')));
  await page.locator('[data-nearest="二教"]').click();assert.equal(await page.locator('.building').count(),1);
  await page.locator('#clear-location').click();assert.equal(await page.locator('#location-status').innerText(),'');assert(!/直线约/.test(await page.locator('.building').innerText()));
- await page.locator('[data-choose=""]').click();assert.equal(await page.locator('.building').count(),10);
+ assert.equal(await page.locator('.building').count(),1);assert.equal(await page.locator('#building').inputValue(),'二教');
  // Even if closest, a building with unverified opening hours is never recommended.
  delete fixture.config.buildings['国关'];
  await page.reload();await page.waitForSelector('.room');
  await page.evaluate(()=>Object.defineProperty(navigator,'geolocation',{value:{getCurrentPosition(success){success({coords:{latitude:39.9904487,longitude:116.3007181,accuracy:10}});}},configurable:true}));
- await page.locator('#locate').click();assert.equal(await page.locator('.building h3').first().innerText(),'国关');assert(!/国关/.test(await page.locator('#location-status').innerText()));
+ await page.locator('#locate').click();assert.notEqual(await page.locator('.building h3').first().innerText(),'国关');assert(!/国关/.test(await page.locator('#location-status').innerText()));
  await page.locator('#range-mode').click();await page.locator('#start').fill('23:00');await page.locator('#end').fill('23:30');await page.locator('.primary').click();assert.match(await page.locator('#location-status').innerText(),/没有可直接使用/);
  assert.deepEqual(errors,[]);
  await page.setViewportSize({width:390,height:844});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
@@ -40,6 +40,6 @@ const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_10
  await page.setViewportSize({width:1440,height:1050});await page.screenshot({path:'/tmp/pku-buildings-desktop.png'});
  for(const code of [1,2,3]){const {page:p}=await setup({error:code});await p.locator('[data-choose="文史"]').click();await p.locator('#locate').click();assert.match(await p.locator('#location-status').innerText(),/权限|无法|超时/);assert.equal(await p.locator('.building h3').innerText(),'文史');assert(await p.locator('#locate').isEnabled());await p.close();}
  const {page:coarse}=await setup({coords:{latitude:39.99,longitude:116.3,accuracy:3000}});await coarse.locator('#locate').click();assert.match(await coarse.locator('#location-status').innerText(),/定位误差/);assert.equal(await coarse.locator('.building h3').first().innerText(),'一教');
- console.log('Location UI: chip mouse/keyboard selection, no prompt on load, nearest eligible recommendation, no coordinate upload, clear sorting, unknown hours exclusion, no available rooms, permission/unavailable/timeout/coarse-location recovery, mobile layout passed.');
+ console.log('Location UI: chip mouse/keyboard selection, no prompt on load, nearest eligible recommendation, no coordinate upload, clear location preserves building, unknown hours exclusion, no available rooms, permission/unavailable/timeout/coarse-location recovery, mobile layout passed.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1)});

@@ -31,3 +31,11 @@ test('boundary study intervals extend the axis to opening and closing, without a
  const tiny=schedulePosition(420,425,window,0);
  assert.equal(tiny.height,5/960*100);
 });
+
+test('today includes the live clock before and after scheduled activities',()=>{
+ const courses=[event('a','10:10','12:00')];
+ assert.equal(scheduleWindow(courses,[],0).start,0);
+ assert.equal(scheduleWindow(courses,[],23*60+59).end,1440);
+ assert.deepEqual(scheduleWindow(courses,[],660),scheduleWindow(courses));
+ assert.equal(scheduleWindow([],[],1080).end,1140);
+});

@@ -20,7 +20,7 @@ query.rows.push({...query.rows[0],room:'199',...Object.fromEntries(Array.from({l
    assert(await page.locator('#transfer-link').isVisible());await page.locator('#transfer-link').click();
    assert(new URL(page.url()).hash==='#plans');
    await page.locator('#only-free').check();assert(await page.locator('.room').count()>0);assert.equal(await page.locator('.plan').count(),1);
-   await page.locator('[data-choose=""]').click();assert(await page.locator('.status.free').count()>0);assert(await page.locator('.plan').count()>0);
+   await page.locator('[data-choose="理教"]').click();assert(await page.locator('.status.free').count()>0);assert(await page.locator('.plan').count()>0);
    await page.locator('[data-choose="一教"]').click();await page.locator('[data-floor="1"]').click();
    for(const room of await page.locator('.plan-step small').allTextContents())assert.match(room,/一教 1\d\d/);
    await page.locator('#now-mode').click();assert.equal(await page.locator('.plan').count(),0);assert(await page.locator('#transfer-link').isHidden());

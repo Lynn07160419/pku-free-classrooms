@@ -49,13 +49,13 @@ async function contained(page){assert(await page.evaluate(()=>document.documentE
   assert.equal(await page.locator('#study-notes,#snapshot-time').count(),0);
   const day=page.locator('[data-day="2026-11-05"]'),course=day.locator('.course-item').first(),study=day.locator('[data-study-kind="between"]');
   const before=day.locator('[data-study-kind="before"]'),after=day.locator('[data-study-kind="after"]');
-  const bounds=await day.boundingBox(),a=await course.boundingBox(),g=await study.boundingBox(),b=await day.locator('.course-item').last().boundingBox();
-  assert(Math.abs(a.y-bounds.y-190)<2);assert(Math.abs(g.y-bounds.y-314)<2);assert(Math.abs(g.height-168)<2);assert(g.y>a.y+a.height&&g.y+g.height<b.y);
+  const scale=.8,bounds=await day.boundingBox(),a=await course.boundingBox(),g=await study.boundingBox(),b=await day.locator('.course-item').last().boundingBox();
+  assert(Math.abs(a.y-bounds.y-190*scale)<2);assert(Math.abs(g.y-bounds.y-314*scale)<2);assert(Math.abs(g.height-168*scale)<2);assert(g.y>a.y+a.height&&g.y+g.height<b.y);
   assert.match(await study.innerText(),/12:14–15:02/);
   await study.click();assert.equal(await page.locator('#study-heading').innerText(),'11月5日 · 自习');assert.match(await page.locator('#study-results').innerText(),/12:14–15:02/);await page.locator('#study-dialog .close-dialog').click();
   const pre=await before.boundingBox(),post=await after.boundingBox();
-  assert(Math.abs(pre.y-bounds.y)<2);assert(Math.abs(pre.height-182)<2);assert(pre.y+pre.height<=a.y-7);
-  assert(Math.abs(post.y-b.y-b.height-3)<2);assert(Math.abs(post.height-327)<2);
+  assert(Math.abs(pre.y-bounds.y)<2);assert(Math.abs(pre.height-182*scale)<2);assert(pre.y+pre.height<=a.y-7*scale);
+  assert(Math.abs(post.y-b.y-b.height-3*scale)<2);assert(Math.abs(post.height-327*scale)<2);
   assert(post.y+post.height<=bounds.y+bounds.height);
   assert.match(await before.innerText(),/07:00–10:02/);assert.match(await after.innerText(),/17:03–22:30/);
   await before.click();assert.equal(await page.locator('#study-heading').innerText(),'11月5日 · 自习');

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {timelineScale,timelineSegments,timelineLabelLayout} from '../site/dist/timeline.mjs';
+import {timelineScale,timelineSegments,timelineVerticalLayout,timelineOffset} from '../site/dist/timeline.mjs';
 import {roomsFor,minute} from '../site/dist/engine.mjs';
 import {schoolPeriods} from '../site/dist/personal-engine.mjs';
 
@@ -34,16 +34,16 @@ test('all bars use the shared scale and retain occupied, free, closed and unknow
  assert(segments.some(s=>s.kind==='occupied'));assert(segments.some(s=>s.kind==='unknown'));
 });
 
-test('vertical timestamps align with their boundaries without overlapping, including at larger text sizes',()=>{
+test('vertical rows keep all timestamps horizontal and apart, including enlarged text',()=>{
  const scale=timelineScale(schoolPeriods,rooms);
- for(const width of [254,327,375,775,1162,1600])for(const labelWidth of [11,22]) {
-  const layout=timelineLabelLayout(scale,width,scale.ticks.map(()=>labelWidth)),labels=layout.labels;
-  assert(layout.width+2*layout.gutter>=width);
-  assert.deepEqual(labels.map(l=>l.time),scale.ticks);
-  for(const [i,label] of labels.entries()) {
-   assert(label.left>=-layout.gutter&&label.left+label.width<=layout.width+layout.gutter);
-   assert.equal(label.x,(label.time-scale.from)/(scale.to-scale.from)*layout.width);
-   for(const other of labels.slice(0,i))assert(other.left+other.width+1<=label.left+1e-9);
-  }
+ for(const size of [1,1.5,2]) {
+  const layout=timelineVerticalLayout(scale,size);
+  assert.deepEqual(layout.labels.map(l=>l.time),scale.ticks);
+  assert.equal(layout.labels[0].y,0);assert.equal(layout.labels.at(-1).y,layout.height);
+  for(let i=1;i<layout.labels.length;i++)assert(layout.labels[i].y-layout.labels[i-1].y>=16*size);
+  for(const label of layout.labels)assert.equal(timelineOffset(layout,label.time),label.y);
+  const before=layout.labels.find(l=>l.time===610),after=layout.labels.find(l=>l.time===660);
+  assert.equal(timelineOffset(layout,635),(before.y+after.y)/2);
+  assert.equal(timelineOffset(layout,0),0);assert.equal(timelineOffset(layout,1440),layout.height);
  }
 });
