@@ -80,5 +80,5 @@ export function installTimelineHover(board) {
   window.addEventListener('scroll',()=>{if(input==='touch')reset();else refresh();},{capture:true,passive:true,signal:events.signal});
   window.addEventListener('resize',refresh,{passive:true,signal:events.signal});
   window.addEventListener('blur',reset,{signal:events.signal});
-  return {refresh,destroy(){events.abort();reset();}};
+  return {refresh,reset,destroy(){events.abort();reset();}};
 }

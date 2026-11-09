@@ -10,7 +10,7 @@ async function geometry(page){
   const rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom};};
   return {width:innerWidth,pageWidth:document.documentElement.scrollWidth,boards:[...document.querySelectorAll('.room-board')].map(board=>{
    const axis=board.querySelector('.ruler-axis');
-   return {axis:rect(axis),labels:[...axis.querySelectorAll('.ruler-label')].map(rect),ticks:[...axis.querySelectorAll('.ruler-tick')].map(t=>({time:Number(t.dataset.time),x:rect(t).x})),rooms:[...board.querySelectorAll('.timeline')].map(chart=>({rect:rect(chart),segments:[...chart.querySelectorAll('.segment')].map(s=>({rect:rect(s),text:s.textContent,color:getComputedStyle(s).backgroundColor,backgroundImage:getComputedStyle(s).backgroundImage,start:Number(s.dataset.start),end:Number(s.dataset.end)}))}))};
+   return {axis:rect(axis),labels:[...axis.querySelectorAll('.ruler-label')].map(rect),ticks:[...axis.querySelectorAll('.ruler-tick')].map(t=>({time:Number(t.dataset.time),x:rect(t).x})),rooms:[...board.querySelectorAll('.room:not([hidden]) .timeline')].map(chart=>({rect:rect(chart),segments:[...chart.querySelectorAll('.segment')].map(s=>({rect:rect(s),text:s.textContent,color:getComputedStyle(s).backgroundColor,backgroundImage:getComputedStyle(s).backgroundImage,start:Number(s.dataset.start),end:Number(s.dataset.end)}))}))};
   })};
  });
  assert(result.pageWidth<=result.width,'Only individual room boards may scroll horizontally');
@@ -27,10 +27,50 @@ async function geometry(page){
   }
  }
 }
+async function disclosure(page,width){
+ await page.setViewportSize({width,height:900});
+ const board=page.locator('.room-board'),toggle=page.locator('.room-toggle'),limit=width<=760?6:8;
+ const total=await board.locator('.room').count();assert(total>limit);
+ await page.waitForFunction(limit=>document.querySelectorAll('.room:not([hidden])').length===limit,limit);
+ assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+ assert.equal(await board.locator('.room:visible').count(),limit);
+ assert.equal(await board.getByRole('img').count(),limit,'Collapsed rooms are excluded from accessibility navigation');
+ async function singleScroll(){
+  assert(await page.evaluate(()=>[...document.querySelectorAll('.room-board,.room-scroll,.ruler-scroll')].every(el=>{
+   el.scrollTop=100;return el.scrollTop===0&&el.scrollHeight<=el.clientHeight+1;
+  })),'No inner vertical scroll range, including after expansion');
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ }
+ await singleScroll();await toggle.focus();
+ const before=await page.evaluate(()=>scrollY);await toggle.press('Enter');
+ await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+ assert.equal(await board.locator('.room:visible').count(),total);await singleScroll();
+ assert(Math.abs(await page.evaluate(()=>scrollY)-before)<2,'Expanding does not jump to the end of the full list');
+ await board.evaluate(el=>el.scrollIntoView({block:'start'}));
+ const top=await page.evaluate(()=>scrollY);await page.mouse.move(width-50,200);await page.mouse.wheel(0,160);
+ await page.waitForFunction(y=>scrollY>y,top);await singleScroll();
+ assert(Math.abs((await page.locator('.ruler-scroll').boundingBox()).y)<2);
+ const scroller=page.locator('.room-scroll');
+ if(await scroller.evaluate(el=>el.scrollWidth>el.clientWidth)){
+  await scroller.evaluate(el=>{el.scrollLeft=48;});
+  await page.waitForFunction(()=>document.querySelector('.ruler-scroll').scrollLeft===48);
+  await page.locator('.ruler-scroll').evaluate(el=>{el.scrollLeft=96;});
+  await page.waitForFunction(()=>document.querySelector('.room-scroll').scrollLeft===96);
+ }
+ await page.locator('#refresh').click();await page.waitForFunction(()=>document.querySelector('#refresh').textContent==='已刷新');
+ assert.equal(await toggle.getAttribute('aria-expanded'),'true');assert.equal(await board.locator('.room:visible').count(),total);
+ await toggle.focus();await toggle.press('Enter');assert.equal(await board.locator('.room:visible').count(),limit);await singleScroll();
+ const button=await toggle.boundingBox();assert(button.y>=0&&button.y+button.height<=900,'The collapse control stays in view');
+ if([1440,393,320].includes(width))await page.screenshot({path:`${output}/collapsed-${width}.png`});
+}
 async function crosshair(page,width){
  await page.setViewportSize({width,height:760});
- const board=page.locator('.room-board');await board.scrollIntoViewIfNeeded();
- await board.evaluate(el=>{el.scrollTop=0;el.scrollLeft=0;});
+ const board=page.locator('.room-board');
+ if(await page.locator('.room-toggle').getAttribute('aria-expanded')==='false')await page.locator('.room-toggle').click();
+ await board.evaluate(el=>{el.scrollIntoView({block:'start'});el.querySelector('.room-scroll').scrollLeft=0;});
+ await page.waitForFunction(()=>document.querySelector('.ruler-scroll').scrollLeft===0);
+ await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
  const point=await board.evaluate(el=>{
   const chart=el.querySelectorAll('.timeline')[2].getBoundingClientRect();
   const a=el.querySelector('[data-time="480"]').getBoundingClientRect(),b=el.querySelector('[data-time="530"]').getBoundingClientRect();
@@ -51,12 +91,12 @@ async function crosshair(page,width){
  }
  await aligned();
  await page.screenshot({path:`${output}/crosshair-${width}.png`});
- if(await board.evaluate(el=>el.scrollWidth>el.clientWidth)){
-  await board.evaluate(el=>{el.scrollLeft=48;});
+ if(await page.locator('.room-scroll').evaluate(el=>el.scrollWidth>el.clientWidth)){
+  await page.locator('.room-scroll').evaluate(el=>{el.scrollLeft=48;});
   await page.waitForFunction(()=>document.querySelector('.crosshair-time')?.dataset.time!=='480');await aligned();
  }
  const room=await page.locator('.crosshair-room .room-name').innerText();
- await board.evaluate(el=>{el.scrollTop=88;});
+ await page.evaluate(()=>window.scrollBy(0,88));
  await page.waitForFunction(name=>document.querySelector('.crosshair-room .room-name')?.textContent!==name,room);await aligned();
  const header=await board.evaluate(el=>{const top=el.querySelector('.time-ruler').getBoundingClientRect().bottom;return [...el.querySelectorAll('.room-meta')].map(e=>e.getBoundingClientRect().toJSON()).find(r=>r.y>=top&&r.bottom<innerHeight);});
  await page.mouse.move(header.x+header.width/2,header.y+header.height/2);
@@ -83,16 +123,18 @@ async function crosshair(page,width){
   const expected=[...new Set([...fixture.snapshot.periods.flatMap(p=>[minute(p.start),minute(p.end)]),420,1350])].sort((a,b)=>a-b);
   assert.deepEqual(await page.locator('.ruler-axis').first().locator('.ruler-tick').evaluateAll(ts=>ts.map(t=>Number(t.dataset.time))),expected);
   assert((await page.locator('.segment').allTextContents()).every(text=>text===''));
+  for(const width of [1440,1024,768,393,320])await disclosure(page,width);
   for(const width of [1440,393])await crosshair(page,width);
   for(const width of [1440,1024,768,393,320]){
    await page.setViewportSize({width,height:900});await geometry(page);
    if(width>=1024){const centers=await page.locator('#building-summary,#floor-picker,.only-free,#timeline-legend,#building-count').evaluateAll(es=>es.map(e=>{const r=e.getBoundingClientRect();return r.y+r.height/2;}));assert(Math.max(...centers)-Math.min(...centers)<2,'Building, floors, availability and legend share a row');}
 
-   const board=page.locator('.room-board').first();await board.scrollIntoViewIfNeeded();
-   await board.evaluate(el=>{el.scrollTop=240;el.scrollLeft=250;});
+   const board=page.locator('.room-board').first();
+   await board.evaluate(el=>{window.scrollTo(0,el.getBoundingClientRect().top+scrollY+240);el.querySelector('.room-scroll').scrollLeft=250;});
+   await page.waitForFunction(()=>document.querySelector('.ruler-scroll').scrollLeft===document.querySelector('.room-scroll').scrollLeft);
    const frame=await board.boundingBox(),header=await board.locator('.room-meta').first().boundingBox(),axis=await board.locator('.time-ruler').boundingBox();
    assert(Math.abs(header.x-frame.x)<2,'Room labels stay visible while scrolling time');
-   assert(Math.abs(axis.y-frame.y-1)<2,'The time header stays visible while scrolling rooms');
+   assert(Math.abs(axis.y)<2,'The time header stays visible while the page scrolls');
    await geometry(page);
    if([1440,393,320].includes(width))await page.screenshot({path:`${output}/horizontal-${width}.png`});
   }
@@ -115,7 +157,7 @@ async function crosshair(page,width){
   await page.setViewportSize({width:393,height:852});await page.addStyleTag({content:':root{font-size:200%}'});
   await page.waitForFunction(()=>parseFloat(document.querySelector('.ruler-tick:nth-child(2)').style.left)>=80);await geometry(page);
   assert.deepEqual(errors,[]);
-  const result={url:base,public_apis_mocked:true,horizontal_time:true,horizontal_timestamps:true,all_boundaries:true,hover_crosshair:true,hover_scroll_alignment:true,hover_cleanup_and_touch:true,compact_single_row_toolbar:true,stable_room_order:true,sticky_room_column:true,sticky_time_header:true,aligned_room_intervals:true,no_repeated_cell_times:true,phone_320_and_393:true,text_zoom:true,single_building_all_rooms:true,two_color_textless_bars:true,filters_dates_refresh:true};
+  const result={url:base,public_apis_mocked:true,horizontal_time:true,horizontal_timestamps:true,all_boundaries:true,hover_crosshair:true,hover_scroll_alignment:true,page_vertical_scroll:true,expand_collapse:true,keyboard_disclosure:true,refresh_keeps_expansion:true,hover_cleanup_and_touch:true,compact_single_row_toolbar:true,stable_room_order:true,sticky_room_column:true,sticky_time_header:true,aligned_room_intervals:true,no_repeated_cell_times:true,phone_320_and_393:true,text_zoom:true,single_building_all_rooms:true,two_color_textless_bars:true,filters_dates_refresh:true};
   fs.writeFileSync(output+'/result.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result));
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

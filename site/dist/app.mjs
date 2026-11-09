@@ -77,6 +77,31 @@ const timelineLabels={free:'可自习',occupied:'课表占用',closed:'未开放
 const rulerObserver=new ResizeObserver(()=>layoutRuler());
 let rulerScale,rulerQuery,rulerLayoutKey='',rulerViewKey='',timelineHover;
 const boardScroll=new Map();
+const expandedBuildings=new Set();
+const compactResults=matchMedia('(max-width: 760px)');
+function syncRoomVisibility(board) {
+  const rooms=[...board.querySelectorAll('.room')],limit=compactResults.matches?6:8;
+  const expanded=expandedBuildings.has(board.dataset.timetableBuilding);
+  rooms.forEach((room,i)=>{room.hidden=!expanded&&i>=limit;});
+  const toggle=board.parentElement.querySelector('.room-toggle');
+  toggle.hidden=rooms.length<=limit;
+  toggle.setAttribute('aria-expanded',String(expanded));
+  toggle.textContent=expanded?'收起教室列表':`展开剩余 ${rooms.length-limit} 间教室`;
+  timelineHover?.reset();
+}
+compactResults.addEventListener('change',()=>{
+  const board=$('results').querySelector('.room-board');
+  if(board)syncRoomVisibility(board);
+});
+$('results').addEventListener('click',event=>{
+  const toggle=event.target.closest('.room-toggle');if(!toggle)return;
+  const board=toggle.parentElement.querySelector('.room-board'),building=board.dataset.timetableBuilding;
+  const collapsing=expandedBuildings.has(building),top=window.scrollY;
+  if(collapsing)expandedBuildings.delete(building);else expandedBuildings.add(building);
+  syncRoomVisibility(board);
+  if(collapsing)toggle.scrollIntoView({block:'nearest',behavior:'instant'});
+  else window.scrollTo({top,behavior:'instant'});
+});
 const majorTick=(scale,time)=>scale.labelTimes.includes(time);
 function rulerHTML(scale) {
   return `<div class="time-ruler"><div class="ruler-corner">教室</div><div class="axis-wrap"><div class="ruler-axis" aria-label="时间从左往右">${scale.ticks.map(time=>`<span class="ruler-tick${majorTick(scale,time)?' major':''}" data-time="${time}"><span class="ruler-label">${clock(time)}</span></span>`).join('')}</div></div></div>`;
@@ -116,9 +141,15 @@ function syncRuler(scale) {
   const start=timelineOffset(timelineHorizontalLayout(scale,parseFloat(getComputedStyle(document.documentElement).fontSize)/16,axis.getBoundingClientRect().width),rulerQuery.start);
   for(const board of $('results').querySelectorAll('.room-board')){
     const building=board.dataset.timetableBuilding,saved=boardScroll.get(building);
-    board.scrollTop=saved?.top??0;
-    board.scrollLeft=saved?.left??Math.max(0,start-40);
-    board.addEventListener('scroll',()=>{if(board.isConnected)boardScroll.set(building,{top:board.scrollTop,left:board.scrollLeft});},{passive:true});
+    syncRoomVisibility(board);
+    const scrollers=[board.querySelector('.room-scroll'),board.querySelector('.ruler-scroll')];
+    for(const scroller of scrollers){
+      scroller.scrollLeft=saved?.left??Math.max(0,start-40);
+      scroller.addEventListener('scroll',()=>{
+        for(const other of scrollers)if(other!==scroller&&other.scrollLeft!==scroller.scrollLeft)other.scrollLeft=scroller.scrollLeft;
+        if(board.isConnected)boardScroll.set(building,{left:scroller.scrollLeft});
+      },{passive:true});
+    }
     rulerObserver.observe(board);
     timelineHover=installTimelineHover(board);
   }
@@ -157,7 +188,7 @@ $('plans').innerHTML=(plans.length?'<h2 class="range-note">换教室方案</h2>'
 if(o.end!==null&&!available.length)$('plans').insertAdjacentHTML('afterbegin',`<p class="range-note">${plans.length?'没有全程空闲的教室，可按以下方案中途换教室。':(selectedFloor?'所选楼层内没有全程空闲的教室，也未找到可行的切换方案。试试其他楼层或缩短时间。':'没有覆盖全程的教室，也未找到可行的同楼切换方案。试试缩短时间或选择其他教学楼。')}</p>`);
 const scale=timelineScale(data.snapshot.periods,rooms);
 const visible=rooms.filter(r=>!$('only-free').checked||qualifies(r)).sort((a,b)=>String(a.room).localeCompare(String(b.room),'zh-CN',{numeric:true}));
-$('results').innerHTML=visible.length?`<article class="building" aria-label="${esc(o.building)}教室"><div class="room-board" data-timetable-building="${esc(o.building)}" tabindex="0" aria-label="${esc(o.building)}教室时间表，可左右浏览时间、上下浏览教室"><div class="room-list">${rulerHTML(scale)}<div class="timeline-highlight" aria-hidden="true"></div>${visible.map(r=>roomHTML(r,o,scale)).join('')}</div></div></article>`:'<div class="empty">没有符合条件的教室。取消“只看可用”可查看全部课表。</div>';syncRuler(scale);
+$('results').innerHTML=visible.length?`<article class="building" aria-label="${esc(o.building)}教室"><div class="room-board" data-timetable-building="${esc(o.building)}"><div class="ruler-scroll">${rulerHTML(scale)}</div><div class="room-scroll" tabindex="0" aria-label="${esc(o.building)}教室时间表，可左右浏览时间"><div class="room-list" id="room-list"><div class="timeline-highlight" aria-hidden="true"></div>${visible.map(r=>roomHTML(r,o,scale)).join('')}</div></div></div><button type="button" class="room-toggle" aria-expanded="false" aria-controls="room-list"></button></article>`:'<div class="empty">没有符合条件的教室。取消“只看可用”可查看全部课表。</div>';syncRuler(scale);
 }catch(e){timelineHover?.destroy();timelineHover=null;rulerObserver.disconnect();$('timeline-legend').hidden=true;$('building-summary').hidden=true;$('building-count').hidden=true;const missing=!data.snapshot.queries.some(q=>q.date===$('date').value);$('form-error').textContent=missing?'':e.message;$('transfer-link').hidden=true;$('results').innerHTML=missing?'<div class="empty">这一天暂无完整课表，请选择其他日期。</div>':'';$('plans').innerHTML='';lastResult=null;if(position)$('location-status').textContent='';}}
 function setMode(value){const enteringRange=value==='range'&&mode!=='range';mode=value;live=value==='now';$('now-mode').classList.toggle('active',live);$('range-mode').classList.toggle('active',!live);$('now-mode').setAttribute('aria-pressed',String(live));$('range-mode').setAttribute('aria-pressed',String(!live));$('start-caption').textContent=live?'时间':'从';$('back-to-now').hidden=!live;$('end-label').hidden=live;$('end').required=!live;if(enteringRange&&$('start').value&&$('end').value<=$('start').value)$('end').value='';$('transfer-label').hidden=live;$('transfer-options').hidden=live;if(live){const now=beijingNow();if(![...$('date').options].some(o=>o.value===now.date))$('date').add(new Option('今天 '+now.date.slice(5).replace('-','/'),now.date));$('date').value=now.date;$('start').value=now.time;}render();}
 async function load(preserve=false){document.querySelector('.primary').disabled=true;const saved=preserve?{date:$('date').value,start:$('start').value,building:$('building').value}:null;try{const response=await fetch('/api/data',{cache:'no-store',signal:AbortSignal.timeout(15000)});if(!response.ok)throw Error('暂时无法读取课表，请稍后重试。');data=await response.json();syncStatus(data.collector);if(!refreshing)$('refresh').textContent=refreshLabel();$('refresh').title=data.sync_mode==='mobile'?'读取最新数据':'更新课表';const dates=[...new Set(data.snapshot.queries.map(q=>q.date))],now=beijingNow();const labels=['今天','明天','后天'],windowDates=labels.map((_,i)=>new Date(Date.parse(now.date+'T00:00:00Z')+i*86400000).toISOString().slice(0,10));$('date').innerHTML=[...new Set([...windowDates,...dates])].sort().map(d=>{const diff=Math.round((Date.parse(d)-Date.parse(now.date))/86400000);return `<option value="${d}">${labels[diff]?labels[diff]+' '+d.slice(5).replace('-','/'):d}${dates.includes(d)?'':' 暂无数据'}</option>`;}).join('');$('date').value=now.date;$('start').value=now.time;const names=buildingNames(),chosen=saved?.building||$('building').value;$('building').value=names.includes(chosen)?chosen:names[0]||'';if(saved){if([...$('date').options].some(x=>x.value===saved.date))$('date').value=saved.date;$('start').value=saved.start;}else if(mode==='range'&&$('end').value<=$('start').value)$('end').value='';render();return true;}catch(e){const message=e.name==='TimeoutError'?'读取课表超时，请重试。':e.message;if(data){$('form-error').textContent=message;}else{$('results').innerHTML=`<div class="empty">${esc(message)} <button id="retry">重试</button></div>`;$('retry')?.addEventListener('click',()=>void load());}return false;}finally{document.querySelector('.primary').disabled=!data;}}

@@ -10,6 +10,7 @@ async function setup(browser,width,touch=false){
  await context.addInitScript(()=>{const D=Date;globalThis.Date=class extends D{constructor(...args){super(...(args.length?args:['2026-09-28T10:15:00+08:00']));}static now(){return new D('2026-09-28T10:15:00+08:00').getTime();}};});
  await context.route('**/api/data',r=>r.fulfill({json:fixture}));await context.route('**/api/collector/status',r=>r.fulfill({json:fixture.collector}));
  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(base+'/');await page.locator('.room-board').waitFor();
+ if(await page.locator('.room-toggle').isVisible())await page.locator('.room-toggle').click();
  return {context,page};
 }
 const visible=page=>page.locator('.ruler-tick').evaluateAll(es=>es.filter(e=>getComputedStyle(e.querySelector('.ruler-label')).visibility==='visible').map(e=>Number(e.dataset.time)));
@@ -28,11 +29,10 @@ async function spaced(page){
  for(let i=1;i<boxes.length;i++)assert(boxes[i].left>=boxes[i-1].right+3.9,'Visible labels retain at least four pixels between them');
 }
 async function pointFor(page,start,end,index=2){
- const board=page.locator('.room-board');await board.scrollIntoViewIfNeeded();
+ const board=page.locator('.room-board');
+ await page.locator('.room').nth(index).evaluate(el=>el.scrollIntoView({block:'center'}));
  await board.evaluate((el,{start,index})=>{
-  const room=el.querySelectorAll('.room')[index],axis=el.querySelector('.ruler-axis');
-  el.scrollLeft=Math.max(0,el.querySelector(`[data-time="${start}"]`).offsetLeft-24);
-  if(room.offsetTop-el.scrollTop<axis.clientHeight||room.offsetTop+room.offsetHeight-el.scrollTop>el.clientHeight)el.scrollTop=room.offsetTop-axis.clientHeight;
+  el.querySelector('.room-scroll').scrollLeft=Math.max(0,el.querySelector(`[data-time="${start}"]`).offsetLeft-24);
  },{start,index});
  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
  return board.evaluate((el,{start,end,index})=>{
@@ -70,15 +70,16 @@ async function touchGesture(page,context,start,axis='y'){
    p=await pointFor(page,540,590,3);await page.touchscreen.tap(p.x,p.y);await selection(page,[540,590]);
    await page.touchscreen.tap(2,2);await page.locator('.has-crosshair').waitFor({state:'detached'});await baseline(page);
    p=await pointFor(page,530,540);await page.touchscreen.tap(p.x,p.y);await selection(page,[530,540]);
-   await board.evaluate(el=>{el.scrollTop+=16;});await page.locator('.has-crosshair').waitFor({state:'detached'});await baseline(page);
+   await page.evaluate(()=>window.scrollBy(0,16));await page.locator('.has-crosshair').waitFor({state:'detached'});await baseline(page);
    // Native touch scrolling must work, and must not turn a swipe into a selection.
-   p=await pointFor(page,530,540);const before=await board.evaluate(el=>el.scrollTop);
+   p=await pointFor(page,530,540);const before=await page.evaluate(()=>scrollY);
    await touchGesture(page,context,{x:p.x,y:p.y+100});
-   await page.waitForFunction(top=>document.querySelector('.room-board').scrollTop>top,before);
+   await page.waitForFunction(top=>scrollY>top,before);
+   assert.equal(await board.evaluate(el=>el.scrollTop),0,'Vertical swipes scroll the page');
    assert.equal(await page.locator('.has-crosshair').count(),0);await baseline(page);
-   p=await pointFor(page,530,540);const beforeLeft=await board.evaluate(el=>el.scrollLeft);
+   p=await pointFor(page,530,540);const beforeLeft=await page.locator('.room-scroll').evaluate(el=>el.scrollLeft);
    await touchGesture(page,context,{x:p.x+40,y:p.y},'x');
-   await page.waitForFunction(left=>document.querySelector('.room-board').scrollLeft>left,beforeLeft);
+   await page.waitForFunction(left=>document.querySelector('.room-scroll').scrollLeft>left,beforeLeft);
    assert.equal(await page.locator('.has-crosshair').count(),0);await baseline(page);
    // Check the exact tap slop and a drag that returns to its starting point.
    p=await pointFor(page,530,540);
@@ -86,7 +87,7 @@ async function touchGesture(page,context,start,axis='y'){
    await send('pointerdown');await send('pointermove',8);await send('pointerup',8);await selection(page,[530,540]);
    await send('pointerdown');await send('pointermove',9);await send('pointermove');await send('pointerup');assert.equal(await page.locator('.has-crosshair').count(),0);
    await send('pointerdown');await send('pointermove',6,6);await send('pointerup',6,6);assert.equal(await page.locator('.has-crosshair').count(),0);
-   await send('pointerdown');await board.evaluate(el=>{el.scrollTop+=10;});await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));await send('pointerup');assert.equal(await page.locator('.has-crosshair').count(),0);
+   await send('pointerdown');await page.evaluate(()=>window.scrollBy(0,10));await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));await send('pointerup');assert.equal(await page.locator('.has-crosshair').count(),0);
    p=await pointFor(page,530,540);await page.touchscreen.tap(p.x,p.y);await selection(page,[530,540]);
    await page.locator('[data-choose="二教"]').tap();assert.equal(await page.locator('.has-crosshair').count(),0);await baseline(page);
    await page.addStyleTag({content:':root{font-size:200%}'});
