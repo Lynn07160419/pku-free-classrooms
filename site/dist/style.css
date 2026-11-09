@@ -5,7 +5,7 @@
 @media(max-width:760px){main{padding-top:20px}.intro{display:none}.fields label:first-child{grid-column:auto}.header-right{flex-wrap:wrap;justify-content:flex-end}.brand{flex-shrink:0}.overview{flex-wrap:wrap;row-gap:14px}.query-panel{padding:16px}.options{margin-top:16px}.results-heading{margin-top:18px}select,input[type=time]{padding:0 8px}.mode-tabs{gap:16px}}
 .building-picker{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-top:20px}.building-choices{display:flex;gap:6px;flex-wrap:wrap}.building-choice{border:1px solid transparent;background:none;border-radius:6px;min-height:38px;padding:6px 12px;color:#586779;font-size:.875rem}.building-choice:hover{background:#f3f5f8}.building-choice[aria-pressed=true]{color:var(--red);background:#f8edf0;border-color:#ead0d6;font-weight:600}.location-controls{display:flex;gap:14px;flex-shrink:0;flex-wrap:wrap}.location-controls button{min-height:38px}.location-status{font-size:.875rem;color:#52667c;line-height:1.6;margin-top:10px}.location-status:empty{display:none}.location-status button{color:var(--red);font-weight:600}@media(max-width:1000px){.building-picker{align-items:start;flex-direction:column;gap:4px}}@media(max-width:760px){.building-picker{margin-top:14px}.building-choice{padding:5px 11px}.fields .primary{grid-column:1/-1}.building-choices{gap:4px}.location-controls{gap:14px}}
 @media(max-width:760px){.building-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(3rem,1fr));width:100%}.building-choice{padding:5px 6px}}
-.floor-picker{display:flex;align-items:center;gap:16px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);flex-wrap:wrap}.floor-choices{display:flex;gap:6px;flex-wrap:wrap}.floor-picker small{font-size:.75rem;color:var(--muted)}
+.floor-picker{display:flex;align-items:center;gap:16px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);flex-wrap:wrap}.floor-choices{display:flex;gap:6px;flex-wrap:wrap}
 #overview,#form-error{scroll-margin-top:24px}
 
 .time-field{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}.time-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}.time-heading .text-button{color:var(--red);white-space:nowrap;line-height:inherit}
@@ -14,23 +14,39 @@
 
 .site-nav{display:flex;gap:28px;max-width:1240px;margin:auto;padding:0 24px;border-bottom:1px solid var(--line)}.site-nav a{display:block;padding:17px 0 14px;text-decoration:none;color:var(--muted);font-size:.9375rem}.site-nav a[aria-current=page]{color:var(--red);border-bottom:2px solid var(--red);font-weight:600}@media(max-width:760px){.site-nav{padding:0 16px;gap:24px}.site-nav a{padding-top:14px;font-size:.875rem}}
 
-/* The shared ruler uses exactly the same columns and insets as each room. */
-#results{--room-columns:120px 215px minmax(0,1fr);--room-gap:18px;--room-inset:22px;position:relative}
-.room{grid-template-columns:var(--room-columns);gap:var(--room-gap)}
-.time-ruler{position:sticky;top:0;z-index:5;display:grid;grid-template-columns:var(--room-columns);column-gap:var(--room-gap);align-items:end;padding:8px calc(var(--room-inset) + 1px) 10px;background:#f5f6f8;border-bottom:1px solid var(--line);margin-bottom:12px}
-.time-ruler .legend{grid-column:1/3;align-self:center;gap:12px;margin:0;line-height:1.6}
- .ruler-scroll{grid-column:3;min-width:0;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#c6ced7 transparent;overscroll-behavior-x:contain}
-.ruler-axis{position:relative;width:var(--timeline-width,100%);height:50px;color:#536273;font-size:.75rem;font-variant-numeric:tabular-nums;border-bottom:1px solid #d7dde5}
+/* Keep the room summary above a full-width bar, aligned with the shared ruler. */
+#results{--room-inset:14px;position:relative}
+#results .building{margin-bottom:12px}
+#results .building-head{padding:10px var(--room-inset)}
+#results .building-head>div{display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap}
+#results .building-head h3{font-size:1rem}
+#results .building-head p{margin:0;font-size:.75rem}
+#results .badge{padding:4px 8px;font-size:.75rem}
+#results .room-list{padding:0 var(--room-inset)}
+.room{grid-template-columns:max-content minmax(0,1fr);column-gap:14px;row-gap:5px;padding:8px 0}
+.room-name{display:flex;align-items:baseline;gap:7px;font-size:.875rem}
+.room-name .capacity{margin:0;font-weight:400;font-size:.6875rem;white-space:nowrap}
+.room .status{display:flex;justify-content:flex-end;align-items:baseline;gap:2px 10px;flex-wrap:wrap;font-size:.8125rem;line-height:1.4}
+.room .status strong{white-space:nowrap}
+.room .status small{font-size:.75rem}
+.results-controls{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+#timeline-legend{gap:12px;margin:0;line-height:1.4}
+.results-heading{margin-bottom:10px}
+.time-ruler{position:sticky;top:0;z-index:5;padding:4px calc(var(--room-inset) + 1px) 6px;background:#f5f6f8;border-bottom:1px solid var(--line);margin-bottom:8px}
+.ruler-scroll{min-width:0;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#c6ced7 transparent;overscroll-behavior-x:contain}
+.ruler-axis{position:relative;width:var(--timeline-width,100%);height:40px;color:#536273;font-size:.6875rem;font-variant-numeric:tabular-nums;border-bottom:1px solid #d7dde5}
 .ruler-tick{position:absolute;top:0;bottom:0}
 .ruler-tick:after{content:'';position:absolute;bottom:0;height:4px;border-left:1px solid #b9c3ce}
-.ruler-label{position:absolute;bottom:9px;white-space:nowrap;line-height:1;writing-mode:vertical-rl;text-orientation:mixed;transform:rotate(180deg)}
-.room-chart{min-width:0;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}
+.ruler-label{position:absolute;bottom:6px;white-space:nowrap;line-height:1;writing-mode:vertical-rl;text-orientation:mixed;transform:rotate(180deg)}
+.room-chart{grid-column:1/-1;min-width:0;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}
 .room-chart::-webkit-scrollbar{display:none}
-.timeline{width:var(--timeline-width,100%)}
+.timeline{width:var(--timeline-width,100%);height:16px;border-radius:3px}
 @media(max-width:760px){
- #results{--room-columns:88px minmax(0,1fr);--room-gap:12px;--room-inset:16px}
- .time-ruler{grid-template-columns:minmax(0,1fr);row-gap:8px;padding-top:10px}
- .time-ruler .legend,.ruler-scroll{grid-column:1}
+ #results{--room-inset:10px}
+ .results-heading{align-items:stretch;gap:8px}
+ .results-controls{align-items:flex-start;gap:8px}
+ #timeline-legend{width:100%;gap:10px}
+ .room{column-gap:10px}
 }
 
 .ruler-axis,.timeline{margin-inline:var(--timeline-gutter,0px)}

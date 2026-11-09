@@ -30,7 +30,7 @@ export function timelineSegments(room, periods, scale) {
 
 // Vertical labels share one baseline. Keep the time scale proportional and
 // widen it only when nearby boundaries would otherwise overlap.
-export function timelineLabelLayout(scale, availableWidth, widths, gap=3) {
+export function timelineLabelLayout(scale, availableWidth, widths, gap=1) {
   const gutter=Math.ceil(Math.max(...widths)/2)+1;
   let width=Math.max(1,availableWidth-2*gutter);
   for(let i=1;i<scale.ticks.length;i++) {

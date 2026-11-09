@@ -36,14 +36,14 @@ test('all bars use the shared scale and retain occupied, free, closed and unknow
 
 test('vertical timestamps align with their boundaries without overlapping, including at larger text sizes',()=>{
  const scale=timelineScale(schoolPeriods,rooms);
- for(const width of [254,327,375,775,1600])for(const labelWidth of [12,24]) {
+ for(const width of [254,327,375,775,1162,1600])for(const labelWidth of [11,22]) {
   const layout=timelineLabelLayout(scale,width,scale.ticks.map(()=>labelWidth)),labels=layout.labels;
   assert(layout.width+2*layout.gutter>=width);
   assert.deepEqual(labels.map(l=>l.time),scale.ticks);
   for(const [i,label] of labels.entries()) {
    assert(label.left>=-layout.gutter&&label.left+label.width<=layout.width+layout.gutter);
    assert.equal(label.x,(label.time-scale.from)/(scale.to-scale.from)*layout.width);
-   for(const other of labels.slice(0,i))assert(other.left+other.width+3<=label.left+1e-9);
+   for(const other of labels.slice(0,i))assert(other.left+other.width+1<=label.left+1e-9);
   }
  }
 });

@@ -13,12 +13,14 @@ async function geometry(page) {
   const rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom};};
   const axis=document.querySelector('.ruler-axis');
   return {width:innerWidth,pageWidth:document.documentElement.scrollWidth,axis:rect(axis),
+   viewport:rect(axis.parentElement),fontSize:parseFloat(getComputedStyle(document.documentElement).fontSize),
    gutter:parseFloat(getComputedStyle(document.querySelector('#results')).getPropertyValue('--timeline-gutter')),
    labels:[...document.querySelectorAll('.ruler-label')].map(rect),
    ticks:[...document.querySelectorAll('.ruler-tick')].map(rect),
    bars:[...document.querySelectorAll('.timeline')].map(rect)};
  });
  assert(result.pageWidth<=result.width,'Page must not overflow horizontally');
+ if(result.width>=1280&&result.fontSize===16)assert(result.axis.width+2*result.gutter<=result.viewport.width+1,'The full day must fit on desktop');
  for(const bar of result.bars){assert(Math.abs(bar.x-result.axis.x)<1);assert(Math.abs(bar.width-result.axis.width)<1);}
  for(const [i,label] of result.labels.entries()) {
   assert(label.x>=result.axis.x-result.gutter-1&&label.right<=result.axis.right+result.gutter+1,'Label must stay inside the ruler');
@@ -40,15 +42,19 @@ async function geometry(page) {
   await page.route('**/api/collector/status',r=>r.fulfill({json:fixture.collector}));
   await page.goto(base+'/');await page.locator('.ruler-axis[data-layout]').waitFor();
   assert.equal(await page.locator('.time-ruler').count(),1);
+  assert.equal(await page.locator('#sources,#source-content,#floor-note,a[href="#sources"]').count(),0);
   assert.equal(await page.locator('.room .axis,.room-chart [title]').count(),0);
   assert.match(await page.locator('.timeline').first().getAttribute('aria-label'),/\d{2}:\d{2}–\d{2}:\d{2} (可自习|课表占用|未开放|未确认)/);
   const expected=[...new Set([...fixture.snapshot.periods.flatMap(p=>[minute(p.start),minute(p.end)]),420,450,1320,1350])].sort((a,b)=>a-b);
   assert.deepEqual(await page.locator('.ruler-tick').evaluateAll(ts=>ts.map(t=>Number(t.dataset.time))),expected);
   for(const [start,end] of await page.locator('.segment').evaluateAll(ss=>ss.map(s=>[Number(s.dataset.start),Number(s.dataset.end)])))assert(expected.includes(start)&&expected.includes(end));
-  for(const width of [1440,800,761,760,393,320]) {
+  for(const width of [1440,1280,800,761,760,393,320]) {
    await page.setViewportSize({width,height:900});
    await page.waitForFunction(()=>{const a=document.querySelector('.ruler-axis');return Math.abs(JSON.parse(a.dataset.layout)[0]-a.parentElement.getBoundingClientRect().width)<.1;});
    await geometry(page);
+   const row=await page.locator('.room').first().boundingBox(),chart=await page.locator('.room-chart').first().boundingBox();
+   assert(Math.abs(row.width-chart.width)<1,'Each time bar must use the full room row width');
+   assert(row.height<=76,'Room rows must stay compact');
    await page.evaluate(()=>window.scrollTo(0,document.querySelector('.time-ruler').getBoundingClientRect().top+scrollY+10));
    const ruler=await page.locator('.time-ruler').boundingBox();assert(Math.abs(ruler.y)<1,'Shared ruler must stick to viewport top');
    if([1440,393,320].includes(width))await page.screenshot({path:`${output}/ruler-${width}.png`});
@@ -79,7 +85,7 @@ async function geometry(page) {
   await page.setViewportSize({width:393,height:852});await page.addStyleTag({content:':root{font-size:200%}'});
   await page.waitForFunction(()=>{const a=document.querySelector('.ruler-axis');return JSON.parse(a.dataset.layout)[1][1]>20;});await geometry(page);
   assert.deepEqual(errors,[]);
-  const result={url:base,public_apis_mocked:true,all_boundaries:true,shared_sticky_ruler:true,vertical_timestamps:true,one_baseline:true,synchronized_horizontal_scroll:true,aligned_bars:true,no_repeated_labels:true,phone_320_and_393:true,text_zoom:true,filter_expand_dates_refresh:true};
+  const result={url:base,public_apis_mocked:true,all_boundaries:true,shared_sticky_ruler:true,vertical_timestamps:true,one_baseline:true,full_day_fits_desktop:true,compact_full_width_rows:true,source_and_floor_notes_removed:true,synchronized_horizontal_scroll:true,aligned_bars:true,no_repeated_labels:true,phone_320_and_393:true,text_zoom:true,filter_expand_dates_refresh:true};
   fs.writeFileSync(output+'/result.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result));
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});
