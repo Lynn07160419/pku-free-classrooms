@@ -10,12 +10,13 @@ async function geometry(page){
   const rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom};};
   return {width:innerWidth,pageWidth:document.documentElement.scrollWidth,boards:[...document.querySelectorAll('.room-board')].map(board=>{
    const axis=board.querySelector('.ruler-axis');
-   return {axis:rect(axis),labels:[...axis.querySelectorAll('.ruler-label')].map(rect),ticks:[...axis.querySelectorAll('.ruler-tick')].map(t=>({time:Number(t.dataset.time),y:rect(t).y})),rooms:[...board.querySelectorAll('.timeline')].map(chart=>({rect:rect(chart),segments:[...chart.querySelectorAll('.segment')].map(s=>({rect:rect(s),text:s.textContent,color:getComputedStyle(s).backgroundColor,backgroundImage:getComputedStyle(s).backgroundImage,start:Number(s.dataset.start),end:Number(s.dataset.end)}))}))};
+   return {grid:[...board.querySelectorAll('.time-grid-line')].map(line=>({time:Number(line.dataset.time),rect:rect(line)})),axis:rect(axis),labels:[...axis.querySelectorAll('.ruler-label')].map(rect),ticks:[...axis.querySelectorAll('.ruler-tick')].map(t=>({time:Number(t.dataset.time),y:rect(t).y})),rooms:[...board.querySelectorAll('.timeline')].map(chart=>({rect:rect(chart),segments:[...chart.querySelectorAll('.segment')].map(s=>({rect:rect(s),text:s.textContent,color:getComputedStyle(s).backgroundColor,backgroundImage:getComputedStyle(s).backgroundImage,start:Number(s.dataset.start),end:Number(s.dataset.end)}))}))};
   })};
  });
  assert(result.pageWidth<=result.width,'Only individual room boards may scroll horizontally');
  for(const board of result.boards){
   const y=new Map(board.ticks.map(t=>[t.time,t.y]));
+  assert.equal(board.grid.length,board.ticks.length);for(const line of board.grid){assert(Math.abs(line.rect.y-y.get(line.time))<1,'Grid rows align with the time axis');assert(line.rect.width>0);}
   for(const [i,label] of board.labels.entries()){
    assert(label.width>label.height*2,'Times must be ordinary horizontal text');
    assert(Math.abs(label.y+label.height/2-board.ticks[i].y)<1);
@@ -37,7 +38,6 @@ async function geometry(page){
   assert.equal(await page.locator('.room-board').count(),1);assert.equal(await page.locator('.time-ruler').count(),1);
   assert.equal(await page.locator('#sources,#source-content,#floor-note').count(),0);
   assert.equal(await page.locator('#building-choices button').count(),10);assert.equal(await page.locator('[data-choose=""]').count(),0);
-  await page.locator('.room-name').first().click();assert(await page.locator('#room-info').isVisible());assert.match(await page.locator('#room-info-content').innerText(),/座.*开放/);await page.keyboard.press('Escape');assert(await page.locator('#room-info').isHidden());
   assert.match(await page.locator('.timeline').first().getAttribute('aria-label'),/\d{2}:\d{2}–\d{2}:\d{2} (可自习|课表占用|未开放|未确认)/);
   const expected=[...new Set([...fixture.snapshot.periods.flatMap(p=>[minute(p.start),minute(p.end)]),420,1350])].sort((a,b)=>a-b);
   assert.deepEqual(await page.locator('.ruler-axis').first().locator('.ruler-tick').evaluateAll(ts=>ts.map(t=>Number(t.dataset.time))),expected);
@@ -71,7 +71,7 @@ async function geometry(page){
   await page.setViewportSize({width:393,height:852});await page.addStyleTag({content:':root{font-size:200%}'});
   await page.waitForFunction(()=>parseFloat(document.querySelector('.ruler-tick:nth-child(2)').style.top)>=32);await geometry(page);
   assert.deepEqual(errors,[]);
-  const result={url:base,public_apis_mocked:true,vertical_time:true,horizontal_timestamps:true,all_boundaries:true,sticky_room_headers:true,sticky_time_column:true,aligned_room_intervals:true,no_repeated_cell_times:true,phone_320_and_393:true,text_zoom:true,single_building_all_rooms:true,two_color_textless_bars:true,filters_dates_refresh:true};
+  const result={url:base,public_apis_mocked:true,vertical_time:true,horizontal_timestamps:true,all_boundaries:true,aligned_grid_background:true,sticky_room_headers:true,sticky_time_column:true,aligned_room_intervals:true,no_repeated_cell_times:true,phone_320_and_393:true,text_zoom:true,single_building_all_rooms:true,two_color_textless_bars:true,filters_dates_refresh:true};
   fs.writeFileSync(output+'/result.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result));
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

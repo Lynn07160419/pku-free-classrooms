@@ -9,24 +9,24 @@ const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_10
   const page=await browser.newPage({viewport});const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{const R=Date;globalThis.Date=class extends R{constructor(...args){super(...(args.length?args:['2026-09-28T11:40:00+08:00']));}static now(){return new R('2026-09-28T11:40:00+08:00').getTime();}};});
   await page.route('**/api/data',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(fixture)}));
-  const response=await page.goto('http://127.0.0.1:8791/');assert.equal(response.headers()['cache-control'],'no-store');
+  const response=await page.goto((process.env.PKU_SITE_URL||'http://127.0.0.1:8794')+'/');assert.equal(response.headers()['cache-control'],'no-store');
   await page.waitForSelector('.room');assert.equal(await page.locator('#estimate').count(),0);
   await page.locator('#range-mode').click();await page.locator('#start').fill('11:40');await page.locator('#end').fill('18:00');
   await page.locator('.primary').click();
-  await page.waitForFunction(()=>{const r=document.getElementById('overview').getBoundingClientRect();return r.top>=0&&r.top<50;});
-  assert.equal(await page.evaluate(()=>document.activeElement.id),'overview');assert.match(await page.locator('#result-title').innerText(),/11:40–18:00/);
-  assert(Number(await page.locator('#overview strong').first().innerText())>0);
+  await page.waitForFunction(()=>{const r=document.getElementById('results').getBoundingClientRect();return r.top>=0&&r.top<innerHeight/2;});
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'results');assert.equal(await page.locator('#start').inputValue(),'11:40');assert.equal(await page.locator('#end').inputValue(),'18:00');
+  assert(await page.locator('.room').count()>0);
   // The same query also gives feedback when submitted again.
-  await page.locator('.primary').click();await page.waitForFunction(()=>document.getElementById('overview').getBoundingClientRect().top<50);
+  await page.locator('.primary').click();await page.waitForFunction(()=>document.getElementById('results').getBoundingClientRect().top<innerHeight/2);
   // Invalid input directs attention to a visible error rather than empty results.
   await page.locator('#end').fill('10:00');await page.locator('.primary').click();
   assert.equal(await page.evaluate(()=>document.activeElement.id),'form-error');assert.match(await page.locator('#form-error').innerText(),/结束时间须晚于/);
   await page.locator('#end').fill('18:00');await page.locator('#end').press('Enter');
-  await page.waitForFunction(()=>document.getElementById('overview').getBoundingClientRect().top<50);assert.equal(await page.evaluate(()=>document.activeElement.id),'overview');
+  await page.waitForFunction(()=>document.getElementById('results').getBoundingClientRect().top<innerHeight/2);assert.equal(await page.evaluate(()=>document.activeElement.id),'results');
   assert.deepEqual(errors,[]);await page.close();
  }
  // No active search control while data is unavailable.
- const page=await browser.newPage();await page.route('**/api/data',r=>r.fulfill({status:503,body:'unavailable'}));await page.goto('http://127.0.0.1:8791/');await page.waitForSelector('#retry');assert(await page.locator('.primary').isDisabled());
+ const page=await browser.newPage();await page.route('**/api/data',r=>r.fulfill({status:503,body:'unavailable'}));await page.goto((process.env.PKU_SITE_URL||'http://127.0.0.1:8794')+'/');await page.waitForSelector('#retry');assert(await page.locator('.primary').isDisabled());
  console.log('Search submission passed on desktop/mobile: screenshot interval, result scroll/focus, repeated query, invalid input, Enter, default rule, unavailable data, no-store headers.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1)});

@@ -23,7 +23,7 @@ const fs=require('node:fs');
  await page.locator('#only-free').uncheck();await page.locator('[data-choose="理教"]').click();
  assert((await page.locator('.status.free').count())>0);assert((await page.locator('.plan').count())>0);
  await page.locator('[data-choose="国关"]').click();assert.match(await page.locator('.building').innerText(),/07:30–22:00/);
- await page.locator('#date').selectOption('2026-09-29');assert.match(await page.locator('#data-time').innerText(),/2026-09-29/);
+ await page.locator('#date').selectOption('2026-09-29');assert.equal(await page.locator('#date').inputValue(),'2026-09-29');
  await page.locator('#end').fill('12:00');await page.locator('.primary').click();assert.match(await page.locator('#form-error').innerText(),/结束时间须晚于/);assert.equal(await page.locator('.room').count(),0);
  await page.locator('#end').fill('18:00');await page.locator('#date').selectOption('2026-09-28');await page.locator('[data-choose="一教"]').click();
  await page.locator('#now-mode').click();

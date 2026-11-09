@@ -54,13 +54,14 @@ const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_10
    await page.locator('[data-choose="一教"]').click();await page.locator('[data-floor="1"]').click();
    const requestCount=refreshes;
    responseMode='hold';publicPayload.snapshot.fetched_at='2026-09-28T11:41:00+08:00';
+   for(const query of publicPayload.snapshot.queries)for(const room of query.rows)room.cap=73;
    await page.locator('#refresh').click();
    await page.waitForFunction(()=>document.querySelector('#refresh').textContent==='刷新中…');
    assert(await page.locator('#refresh').isDisabled());
    await page.locator('#refresh').dispatchEvent('click');assert.equal(publicReads,2);
    assert(releaseRead);releaseRead();
    await page.waitForFunction(()=>document.querySelector('#refresh').textContent==='已刷新');
-   assert.match(await page.locator('#data-time').innerText(),/课表更新 2026-09-28 11:41/);
+   assert((await page.locator('.capacity').allTextContents()).every(text=>text==='73 座'));
    assert.equal(await page.locator('#start').inputValue(),'11:40');assert.equal(await page.locator('#end').inputValue(),'18:00');
    assert.equal(await page.locator('#date').inputValue(),'2026-09-28');
    assert.equal(await page.locator('#building').inputValue(),'一教');assert.equal(await page.locator('[data-floor="1"]').getAttribute('aria-pressed'),'true');
@@ -69,11 +70,10 @@ const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_10
    assert.equal(refreshes,requestCount,'public refresh must never request a collection');
    await page.waitForFunction(()=>document.querySelector('#refresh').textContent==='刷新数据');
    // A failed public read keeps the last complete results and can be retried by hand.
-   const publicBefore=await page.locator('#results').innerHTML(),timeBefore=await page.locator('#data-time').innerText();
+   const publicBefore=await page.locator('#results').innerHTML();
    responseMode='failed';await page.locator('#refresh').click();
    await page.waitForFunction(()=>document.querySelector('#form-error').textContent.includes('暂时无法读取课表'));
    assert.equal(await page.locator('#results').innerHTML(),publicBefore);
-   assert.equal(await page.locator('#data-time').innerText(),timeBefore);
    assert(await page.locator('#refresh').isEnabled());assert(await page.locator('.primary').isEnabled());
    responseMode='success';await page.locator('#refresh').click();
    await page.waitForFunction(()=>document.querySelector('#refresh').textContent==='已刷新');

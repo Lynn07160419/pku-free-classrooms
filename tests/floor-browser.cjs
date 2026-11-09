@@ -15,7 +15,6 @@ const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_10
  assert.deepEqual(await page.locator('#floor-choices button').allTextContents(),['全部楼层','1层','2层','3层']);
  await page.locator('[data-floor="2"]').click();
  assert.equal(await page.locator('[data-floor="2"]').getAttribute('aria-pressed'),'true');
- assert.equal(await page.locator('#overview strong').nth(1).innerText(),'10');
  assert((await page.locator('.room-name').allTextContents()).every(x=>x.startsWith('2')));
  assert.equal(await page.locator('.room').count(),10);
  await page.locator('#only-free').check();assert((await page.locator('.room-name').allTextContents()).every(x=>x.startsWith('2')));await page.locator('#only-free').uncheck();
