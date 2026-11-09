@@ -1,0 +1,5 @@
+/* Shared identity for the classroom finder and personal timetable. */
+.brand.brand-link{color:var(--red);text-decoration:none;gap:10px;flex-shrink:0}
+.brand .brand-logo{display:block;width:42px;height:42px;object-fit:contain;flex:none}
+.brand .brand-name{font-family:"Songti SC","STSong","SimSun",serif;font-size:1.625rem;font-weight:700;letter-spacing:.12em;line-height:1;white-space:nowrap}
+@media(max-width:760px){.brand .brand-logo{width:36px;height:36px}.brand .brand-name{font-size:1.5rem}.brand.brand-link{gap:8px}}

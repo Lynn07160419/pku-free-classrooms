@@ -23,7 +23,7 @@ async function edit(page,label){await page.locator('.course-item').filter({hasTe
   await desktop.goto(base+'/');await desktop.locator('nav a[href="/my/"]').click();await desktop.locator('#auth').waitFor({state:'visible'});
   await desktop.locator('[data-auth="register"]').click();await desktop.locator('#username').fill(username);await desktop.locator('#auth-password').fill(password);await desktop.locator('#auth-submit').click();
   await desktop.locator('#recovery-dialog').waitFor({state:'visible'});assert.match(await desktop.locator('#recovery-code').inputValue(),/^[A-F0-9-]{71}$/);
-  const download=desktop.waitForEvent('download');await desktop.locator('#download-recovery').click();assert.equal((await download).suggestedFilename(),'燕园课表-恢复码.txt');
+  const download=desktop.waitForEvent('download');await desktop.locator('#download-recovery').click();assert.equal((await download).suggestedFilename(),'虚室-恢复码.txt');
   await desktop.locator('#recovery-dialog .close-dialog').click();await desktop.locator('#timetable').waitFor({state:'visible'});
   assert.equal(await desktop.locator('.day-column').count(),7);
   await add(desktop,'10:10','12:00','社会学');await add(desktop,'15:10','17:00');

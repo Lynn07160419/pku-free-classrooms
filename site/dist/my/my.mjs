@@ -311,8 +311,8 @@ $('copy-recovery').onclick=async()=>{
   catch{$('recovery-code').select();$('recovery-notice').textContent='请复制选中的恢复码。';}
 };
 $('download-recovery').onclick=()=>{
-  const blob=new Blob([`燕园空闲教室\n用户名：${session.user.username}\n恢复码：${$('recovery-code').value}\n请私下保存。使用后更换，旧码失效。\n`],{type:'text/plain;charset=utf-8'});
-  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='燕园课表-恢复码.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);$('recovery-notice').textContent='已下载';
+  const blob=new Blob([`虚室\n用户名：${session.user.username}\n恢复码：${$('recovery-code').value}\n请私下保存。使用后更换，旧码失效。\n`],{type:'text/plain;charset=utf-8'});
+  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='虚室-恢复码.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);$('recovery-notice').textContent='已下载';
 };
 for(const b of document.querySelectorAll('.close-dialog'))b.onclick=()=>b.closest('dialog').close();
 $('study-dialog').addEventListener('close',()=>{activeStudyKey=null;studyChoiceError='';});
