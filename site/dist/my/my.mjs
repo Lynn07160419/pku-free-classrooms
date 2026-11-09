@@ -1,6 +1,7 @@
 import {beijingNow,clock} from '../engine.mjs';
 import {installPickers,syncPickers} from '../field-pickers.mjs';
 import {locations} from '../locations.mjs';
+import {courseLocations,isSportsLocation} from '../course-locations.mjs';
 import {studySlots,recommend,savedStudyChoices,hasCompleteClassroomData,addDays,schoolPeriods} from '../personal-engine.mjs';
 import {scheduleWindow,scheduleLanes,schedulePosition} from './schedule-layout.mjs';
 
@@ -135,7 +136,7 @@ function renderCalendar() {
 
 function studyUnavailable(g,date,result){
   if(g.conflict)return '课程时间冲突';
-  if(![g.before,g.after].filter(Boolean).every(c=>locations[c.building||c.reference_building]))return '请完善上课地点';
+  if(![g.before,g.after].filter(Boolean).every(c=>courseLocations[c.building||c.reference_building]))return '请完善上课地点';
   if(!publicData)return '暂未读取教室数据';
   if(!hasCompleteClassroomData(publicData.snapshot,date))return '暂无教室数据';
   if(result?.reason==='travel')return '转场时间不足';
@@ -252,11 +253,20 @@ for(const [id,action] of [['password-form','password'],['delete-form','delete']]
   finally{button.disabled=false;}
 };
 
-$('place-choices').innerHTML=[...Object.keys(locations),'其他地点'].map(b=>`<button type="button" data-building="${b}">${b}</button>`).join('');
+$('place-choices').innerHTML=[...Object.keys(courseLocations),'其他地点'].map(b=>`<button type="button" data-building="${b}">${b}</button>`).join('');
 $('reference-building').insertAdjacentHTML('beforeend',Object.keys(locations).map(b=>`<option>${b}</option>`).join(''));
 $('weekdays').innerHTML=days.map((d,i)=>`<label><input type="checkbox" value="${i}" aria-label="星期${d}"><span>${d}</span></label>`).join('');
 $('month-weekday').innerHTML='<option value="" disabled>请选择</option>'+days.map((d,i)=>`<option value="${i}">星期${d}</option>`).join('');
-function chooseBuilding(b){chosenBuilding=b;for(const x of $('place-choices').children)x.setAttribute('aria-pressed',String(x.dataset.building===b));$('custom-location').hidden=b!=='其他地点';$('course-place').required=b==='其他地点';}
+function chooseBuilding(b){
+  chosenBuilding=b;
+  for(const x of $('place-choices').children)x.setAttribute('aria-pressed',String(x.dataset.building===b));
+  $('custom-location').hidden=b!=='其他地点';$('course-place').required=b==='其他地点';
+  const sports=isSportsLocation(b),room=$('course-room');
+  $('room-label').textContent=sports?'场地 / 房间':'教室号';
+  room.required=!sports;room.placeholder=sports?'选填，如篮球场':'必填，如203';
+  if(sports){room.removeAttribute('pattern');$('room-error').textContent='';room.setAttribute('aria-invalid','false');}
+  else room.setAttribute('pattern','.*\\S.*');
+}
 $('place-choices').onclick=e=>{const b=e.target.closest('[data-building]');if(b){chooseBuilding(b.dataset.building);schedulePreview();}};
 
 function timeFields(){
@@ -389,7 +399,7 @@ function formCourse(){
 }
 function courseFormReady(){
   if(!occurrenceDateEdit()&&!['started','scheduled'].includes($('start-status').value))return false;
-  if(!chosenBuilding||!$('course-room').value.trim()||chosenBuilding==='其他地点'&&!$('course-place').value.trim())return false;
+  if(!chosenBuilding||!isSportsLocation(chosenBuilding)&&!$('course-room').value.trim()||chosenBuilding==='其他地点'&&!$('course-place').value.trim())return false;
   if(!customTime&&(periodAnchor!==null||periodStart===null||periodEnd===null))return false;
   if(!$('course-start').value||!$('course-end').value||$('course-end').value<=$('course-start').value)return false;
   if([...$('course-form').querySelectorAll('input,select')].some(el=>!el.disabled&&!el.validity.valid))return false;
@@ -458,7 +468,7 @@ $('course-form').oninput=e=>{
   if(e.target.id==='interval')recurrenceFields();
   schedulePreview();
 };
-$('course-room').onblur=()=>{if(!$('course-room').value.trim()){$('room-error').textContent='请填写教室号';$('course-room').setAttribute('aria-invalid','true');}};
+$('course-room').onblur=()=>{if($('course-room').required&&!$('course-room').value.trim()){$('room-error').textContent='请填写教室号';$('course-room').setAttribute('aria-invalid','true');}};
 $('course-form').onchange=e=>{
   if(e.target.id==='start-status'&&e.target.value==='scheduled'&&!firstDateChosen){
     $('first-date').value='';

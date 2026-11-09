@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {schoolPeriods,studyGaps,studySlots,recommend,savedStudyChoices,compareCandidates,travelMinutes,addDays} from '../site/dist/personal-engine.mjs';
 import {minute,covers,roomsFor,planTransfers} from '../site/dist/engine.mjs';
 import {locations} from '../site/dist/locations.mjs';
+import {sportsLocations,courseLocations} from '../site/dist/course-locations.mjs';
+import {distanceMeters} from '../site/dist/geo.mjs';
 
 const date='2026-11-05';
 const event=(start,end,building='一教')=>({date,start_time:start,end_time:end,building,place:building,title:''});
@@ -11,6 +13,28 @@ const row=(room,overrides={})=>({room,cap:40,...Object.fromEntries(Array.from({l
 const snapshot={periods:schoolPeriods,queries:Object.keys(locations).map(building=>({date,building,rows:[row('101'),row('102',{c6:'占用'}),row('103',{c5:'占用'})]}))};
 const config={buildings:Object.fromEntries(Object.keys(locations).map(b=>[b,{open:'07:00',close:'22:00'}]))};
 const between=()=>studyGaps(events).find(g=>g.kind==='between');
+
+test('sports venues anchor course travel directly while only teaching buildings supply study rooms',()=>{
+ assert.equal(Object.keys(locations).length,10);assert.equal(Object.keys(courseLocations).length,14);
+ assert.deepEqual(Object.keys(sportsLocations),['邱德拔','五四体育场','第一体育馆','第二体育馆']);
+ for(const venue of Object.keys(sportsLocations)) {
+  const timetable=[{...events[0],building:venue,place:venue,room:'',reference_building:''},events[1]];
+  const gap=studyGaps(timetable)[0],r=recommend(gap,date,snapshot,config,'previous',date);
+  assert.equal(r.full.length,3);assert.equal(r.message,'');
+  const nearest=Object.keys(locations).sort((a,b)=>distanceMeters(sportsLocations[venue],locations[a])-distanceMeters(sportsLocations[venue],locations[b]))[0];
+  assert.equal(r.selected.building,nearest);
+  for(const c of r.full) {
+   assert(Object.hasOwn(locations,c.building));assert(!Object.hasOwn(sportsLocations,c.building));
+   assert.equal(c.previousDistance,distanceMeters(sportsLocations[venue],locations[c.building]));
+   assert.equal(c.previousTravel,travelMinutes(c.previousDistance));assert.equal(c.start,720+c.previousTravel);
+  }
+  const toVenue={...gap,before:events[0],after:{...events[1],building:venue,place:venue,room:''}};
+  const next=recommend(toVenue,date,snapshot,config,'next',date).selected;
+  assert.equal(next.building,nearest);assert.equal(next.nextRoom,false);
+  assert.equal(next.nextDistance,distanceMeters(locations[next.building],sportsLocations[venue]));
+  assert.equal(next.end,910-next.nextTravel-5);
+ }
+});
 
 test('continuous free intervals include noon without artificial boundaries, preserving actual classes',()=>{
  assert.deepEqual(studyGaps(events).map(g=>[g.kind,g.start,g.end]),[['between',720,910]]);

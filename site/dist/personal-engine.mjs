@@ -1,5 +1,6 @@
 import {minute, opening, roomsFor, covers, beijingNow} from './engine.mjs';
 import {locations, distanceMeters} from './geo.mjs';
+import {courseLocations} from './course-locations.mjs';
 import {floorInfo} from './floors.mjs';
 
 // Beijing class periods remain useful when the public snapshot is temporarily unavailable.
@@ -120,7 +121,7 @@ export function recommend(gap,date,snapshot,config,preference='balanced',today=b
   if(gap.end-gap.start<=shortBreakMinutes)return {...result,message:'暂无连续空闲教室'};
   if(gap.conflict) return {...result,message:'相邻课程有时间冲突，请先调整课表。'};
   const previous=anchor(gap.before),next=anchor(gap.after);
-  if((gap.before&&!locations[previous]) || (gap.after&&!locations[next])) return {...result,message:'请为相邻课程补充教学楼或参照教学楼。'};
+  if((gap.before&&!courseLocations[previous]) || (gap.after&&!courseLocations[next])) return {...result,message:'请为相邻课程补充上课地点或参照教学楼。'};
   if(!hasCompleteClassroomData(snapshot,date,today)) {
     return {...result,message:'这一天暂无完整教室数据，课程仍可正常查看。'};
   }
@@ -129,8 +130,8 @@ export function recommend(gap,date,snapshot,config,preference='balanced',today=b
     const group=rooms.filter(r=>r.building===building);
     const hours=group[0]?.access.hours;
     if(!hours)continue;
-    const previousDistance=gap.before?distanceMeters(locations[previous],locations[building]):0;
-    const nextDistance=gap.after?distanceMeters(locations[building],locations[next]):0;
+    const previousDistance=gap.before?distanceMeters(courseLocations[previous],locations[building]):0;
+    const nextDistance=gap.after?distanceMeters(locations[building],courseLocations[next]):0;
     for(const room of group) {
       const previousRoom=sameClassroom(gap.before,room),nextRoom=sameClassroom(gap.after,room);
       const previousTravel=gap.before&&!previousRoom?travelMinutes(previousDistance,previous===building):0;

@@ -1,0 +1,401 @@
+{
+  "retrieved_at": "2026-11-09T15:54:46.848921+08:00",
+  "coordinate_system": "WGS84",
+  "method": "Midpoint of each named OSM way bounding box, consistent with teaching-building centers; approximate venue location, not a surveyed entrance.",
+  "license": "OpenStreetMap contributors (ODbL)",
+  "license_url": "https://www.openstreetmap.org/copyright",
+  "api_source": "https://api.openstreetmap.org/api/0.6/map?bbox=116.299,39.984,116.315,39.998",
+  "cross_checked_against": [
+    "https://www.pku.edu.cn/detail/62.html",
+    "https://www.pku.edu.cn/Uploads/Picture/2020/01/15/u5e1e8c63b4735.jpg",
+    "https://www.oir.pku.edu.cn/ifc/info/1025/1252.htm"
+  ],
+  "features": [
+    {
+      "label": "邱德拔",
+      "osm_type": "way",
+      "osm_id": 33457546,
+      "osm_version": 8,
+      "osm_timestamp": "2026-10-19T08:30:49Z",
+      "tags": {
+        "access": "private",
+        "building": "yes",
+        "building:levels": "5",
+        "leisure": "sports_centre",
+        "name": "邱德拔体育馆",
+        "name:en": "Khoo Teck Puat Gymnasium",
+        "name:zh": "邱德拔体育馆",
+        "name:zh-Hans": "邱德拔体育馆",
+        "name:zh-Hant": "邱德拔體育館"
+      },
+      "latitude": 39.9873556,
+      "longitude": 116.3090668,
+      "geometry": [
+        {
+          "latitude": 39.9869223,
+          "longitude": 116.3086847
+        },
+        {
+          "latitude": 39.987286,
+          "longitude": 116.3086624
+        },
+        {
+          "latitude": 39.9877594,
+          "longitude": 116.3086333
+        },
+        {
+          "latitude": 39.9877733,
+          "longitude": 116.3090181
+        },
+        {
+          "latitude": 39.9877888,
+          "longitude": 116.309449
+        },
+        {
+          "latitude": 39.9869517,
+          "longitude": 116.3095004
+        },
+        {
+          "latitude": 39.9869223,
+          "longitude": 116.3086847
+        }
+      ],
+      "source": "https://www.openstreetmap.org/way/33457546"
+    },
+    {
+      "label": "五四体育场",
+      "osm_type": "way",
+      "osm_id": 783033430,
+      "osm_version": 8,
+      "osm_timestamp": "2026-04-13T07:34:06Z",
+      "tags": {
+        "access": "private",
+        "area": "yes",
+        "leisure": "track",
+        "name": "五四体育场",
+        "name:en": "The 4th of May Arena",
+        "name:zh": "五四体育场",
+        "name:zh-Hans": "五四体育场",
+        "name:zh-Hant": "五四體育場",
+        "sport": "running"
+      },
+      "latitude": 39.986313,
+      "longitude": 116.3071167,
+      "geometry": [
+        {
+          "latitude": 39.9856428,
+          "longitude": 116.3066038
+        },
+        {
+          "latitude": 39.985648,
+          "longitude": 116.3067918
+        },
+        {
+          "latitude": 39.985601,
+          "longitude": 116.3068318
+        },
+        {
+          "latitude": 39.9855637,
+          "longitude": 116.3068869
+        },
+        {
+          "latitude": 39.9855405,
+          "longitude": 116.3069447
+        },
+        {
+          "latitude": 39.9855253,
+          "longitude": 116.3070084
+        },
+        {
+          "latitude": 39.9855149,
+          "longitude": 116.3070781
+        },
+        {
+          "latitude": 39.9855097,
+          "longitude": 116.3071684
+        },
+        {
+          "latitude": 39.9855142,
+          "longitude": 116.3072464
+        },
+        {
+          "latitude": 39.9855274,
+          "longitude": 116.3073186
+        },
+        {
+          "latitude": 39.9855445,
+          "longitude": 116.3073879
+        },
+        {
+          "latitude": 39.9855638,
+          "longitude": 116.3074377
+        },
+        {
+          "latitude": 39.9855846,
+          "longitude": 116.3074784
+        },
+        {
+          "latitude": 39.9856076,
+          "longitude": 116.307513
+        },
+        {
+          "latitude": 39.98564,
+          "longitude": 116.3075565
+        },
+        {
+          "latitude": 39.9856731,
+          "longitude": 116.3075847
+        },
+        {
+          "latitude": 39.985704,
+          "longitude": 116.3076026
+        },
+        {
+          "latitude": 39.9857061,
+          "longitude": 116.3077217
+        },
+        {
+          "latitude": 39.9870002,
+          "longitude": 116.3076241
+        },
+        {
+          "latitude": 39.986993,
+          "longitude": 116.3074871
+        },
+        {
+          "latitude": 39.9870208,
+          "longitude": 116.3074502
+        },
+        {
+          "latitude": 39.9870432,
+          "longitude": 116.3074083
+        },
+        {
+          "latitude": 39.987061,
+          "longitude": 116.3073702
+        },
+        {
+          "latitude": 39.9870754,
+          "longitude": 116.3073309
+        },
+        {
+          "latitude": 39.9870874,
+          "longitude": 116.3072982
+        },
+        {
+          "latitude": 39.9871008,
+          "longitude": 116.3072456
+        },
+        {
+          "latitude": 39.9871089,
+          "longitude": 116.3071948
+        },
+        {
+          "latitude": 39.9871128,
+          "longitude": 116.3071534
+        },
+        {
+          "latitude": 39.9871164,
+          "longitude": 116.3071151
+        },
+        {
+          "latitude": 39.9871138,
+          "longitude": 116.3070696
+        },
+        {
+          "latitude": 39.9871103,
+          "longitude": 116.3070257
+        },
+        {
+          "latitude": 39.9871052,
+          "longitude": 116.306987
+        },
+        {
+          "latitude": 39.9870981,
+          "longitude": 116.3069498
+        },
+        {
+          "latitude": 39.9870877,
+          "longitude": 116.3069141
+        },
+        {
+          "latitude": 39.9870764,
+          "longitude": 116.3068744
+        },
+        {
+          "latitude": 39.9870617,
+          "longitude": 116.3068368
+        },
+        {
+          "latitude": 39.987046,
+          "longitude": 116.3068011
+        },
+        {
+          "latitude": 39.98703,
+          "longitude": 116.3067681
+        },
+        {
+          "latitude": 39.9870137,
+          "longitude": 116.3067414
+        },
+        {
+          "latitude": 39.986996,
+          "longitude": 116.3067159
+        },
+        {
+          "latitude": 39.9869735,
+          "longitude": 116.3066907
+        },
+        {
+          "latitude": 39.986951,
+          "longitude": 116.3066707
+        },
+        {
+          "latitude": 39.9869494,
+          "longitude": 116.3066343
+        },
+        {
+          "latitude": 39.9869453,
+          "longitude": 116.3065371
+        },
+        {
+          "latitude": 39.9869442,
+          "longitude": 116.3065117
+        },
+        {
+          "latitude": 39.9856428,
+          "longitude": 116.3066038
+        }
+      ],
+      "source": "https://www.openstreetmap.org/way/783033430"
+    },
+    {
+      "label": "第一体育馆",
+      "osm_type": "way",
+      "osm_id": 240832226,
+      "osm_version": 6,
+      "osm_timestamp": "2026-10-29T00:07:41Z",
+      "tags": {
+        "building": "university",
+        "building:levels": "4",
+        "layer": "1",
+        "name": "第一体育馆",
+        "name:en": "Gymnasium No. 1",
+        "name:zh": "第一体育馆",
+        "name:zh-Hans": "第一体育馆",
+        "name:zh-Hant": "第一體育館",
+        "operator": "北京大学",
+        "roof:colour": "grey",
+        "roof:height": "10",
+        "roof:shape": "hipped",
+        "smoking": "no",
+        "wheelchair": "yes"
+      },
+      "latitude": 39.9939722,
+      "longitude": 116.3054538,
+      "geometry": [
+        {
+          "latitude": 39.9936869,
+          "longitude": 116.3054407
+        },
+        {
+          "latitude": 39.9937259,
+          "longitude": 116.305639
+        },
+        {
+          "latitude": 39.9938282,
+          "longitude": 116.3056047
+        },
+        {
+          "latitude": 39.9938361,
+          "longitude": 116.3056448
+        },
+        {
+          "latitude": 39.9941465,
+          "longitude": 116.3055406
+        },
+        {
+          "latitude": 39.9941387,
+          "longitude": 116.3055009
+        },
+        {
+          "latitude": 39.9942574,
+          "longitude": 116.3054611
+        },
+        {
+          "latitude": 39.9942183,
+          "longitude": 116.3052628
+        },
+        {
+          "latitude": 39.9940993,
+          "longitude": 116.3053027
+        },
+        {
+          "latitude": 39.9940918,
+          "longitude": 116.3052643
+        },
+        {
+          "latitude": 39.9937814,
+          "longitude": 116.3053686
+        },
+        {
+          "latitude": 39.9937889,
+          "longitude": 116.3054065
+        },
+        {
+          "latitude": 39.9936869,
+          "longitude": 116.3054407
+        }
+      ],
+      "source": "https://www.openstreetmap.org/way/240832226"
+    },
+    {
+      "label": "第二体育馆",
+      "osm_type": "way",
+      "osm_id": 226703041,
+      "osm_version": 8,
+      "osm_timestamp": "2026-10-29T10:58:25Z",
+      "tags": {
+        "abbr_name": "二体",
+        "building": "university",
+        "building:levels": "3",
+        "name": "第二体育馆",
+        "name:en": "Gymnasium No. 2",
+        "name:zh": "第二体育馆",
+        "name:zh-Hans": "第二体育馆",
+        "name:zh-Hant": "第二體育館",
+        "operator": "北京大学",
+        "roof:colour": "grey",
+        "roof:height": "10",
+        "roof:shape": "hipped",
+        "smoking": "no",
+        "wheelchair": "yes"
+      },
+      "latitude": 39.9894768,
+      "longitude": 116.3021076,
+      "geometry": [
+        {
+          "latitude": 39.9895903,
+          "longitude": 116.3018112
+        },
+        {
+          "latitude": 39.989358,
+          "longitude": 116.3018147
+        },
+        {
+          "latitude": 39.9893633,
+          "longitude": 116.3024039
+        },
+        {
+          "latitude": 39.9895955,
+          "longitude": 116.3024004
+        },
+        {
+          "latitude": 39.9895903,
+          "longitude": 116.3018112
+        }
+      ],
+      "source": "https://www.openstreetmap.org/way/226703041"
+    }
+  ]
+}

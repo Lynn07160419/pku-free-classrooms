@@ -85,10 +85,23 @@ async function edit(page,label){await page.locator('.course-item').filter({hasTe
   for(const page of [desktop,mobile])assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   fs.mkdirSync('.runtime/personal-qa',{recursive:true});
   await desktop.screenshot({path:'.runtime/personal-qa/desktop.png',fullPage:true});await mobile.screenshot({path:'.runtime/personal-qa/mobile.png',fullPage:true});
+  // Venue courses use real temporary storage and sync without a room or reference.
+  for(const venue of ['邱德拔','五四体育场','第一体育馆','第二体育馆']) {
+   await mobile.locator('#add-course').click();await chooseSchedule(mobile);
+   await mobile.locator('[data-building="'+venue+'"]').click();
+   assert(await mobile.locator('#custom-location').isHidden());assert.equal(await mobile.locator('#course-room').getAttribute('required'),null);
+   await mobile.locator('#course-title').fill('场馆测试-'+venue);
+   await mobile.locator('#toggle-custom-time').click();await mobile.locator('#course-start').fill('20:40');await mobile.locator('#course-end').fill('21:30');await save(mobile);
+   await desktop.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await desktop.locator('.course-item').filter({hasText:'场馆测试-'+venue}).waitFor();
+  }
+  await edit(desktop,'场馆测试-邱德拔');assert.equal(await desktop.locator('[data-building="邱德拔"]').getAttribute('aria-pressed'),'true');
+  assert.equal(await desktop.locator('#course-room').inputValue(),'');assert(await desktop.locator('#custom-location').isHidden());
+  await desktop.locator('#course-room').fill('游泳馆');await save(desktop);
+  await mobile.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await mobile.locator('.course-item').filter({hasText:'场馆测试-邱德拔'}).filter({hasText:'游泳馆'}).waitFor();
   // Delete only the synthetic account created by this test.
   await mobile.locator('#account-button').click();await mobile.locator('#account-dialog summary').click();
   await mobile.locator('#delete-form input[type="password"]').fill(password);await mobile.locator('#delete-form input[type="checkbox"]').check();await mobile.locator('#delete-form button').click();await mobile.locator('#auth').waitFor({state:'visible'});
   await desktop.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await desktop.locator('#auth').waitFor({state:'visible'});
-  assert.deepEqual(errors,[]);console.log('Personal browser checks passed: desktop/week, mobile/day, recovery download, saved account sync, unsaved edits, conflict reload, failed save, custom location reference, recommendations, delete/revoke.');
+  assert.deepEqual(errors,[]);console.log('Personal browser checks passed: desktop/week, mobile/day, recovery download, saved account sync, unsaved edits, conflict reload, failed save, custom location reference, four sports venues with optional rooms, recommendations, delete/revoke.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

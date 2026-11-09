@@ -4,6 +4,8 @@ from datetime import date, datetime, time, timedelta
 from dateutil.rrule import rrule, DAILY, WEEKLY, MONTHLY, YEARLY, MO
 
 BUILDINGS = ('一教', '二教', '三教', '四教', '理教', '文史', '哲学', '地学', '国关', '政管')
+SPORTS_VENUES = ('邱德拔', '五四体育场', '第一体育馆', '第二体育馆')
+COURSE_LOCATIONS = (*BUILDINGS, *SPORTS_VENUES)
 
 
 class Invalid(ValueError):
@@ -51,14 +53,16 @@ def validate_course(raw):
     place = text(raw.get('place', ''), 100, '地点')
     building = raw.get('building', '')
     reference = raw.get('reference_building', '')
-    if building not in ('', *BUILDINGS) or reference not in ('', *BUILDINGS):
+    if building not in ('', *COURSE_LOCATIONS):
+        raise Invalid('请选择已有上课地点')
+    if reference not in ('', *BUILDINGS):
         raise Invalid('请选择已有教学楼作为参照')
     if building:
         place, reference = building, ''
     if not place:
         raise Invalid('请填写上课地点')
     room = text(raw.get('room', ''), 30, '教室号')
-    if not room:
+    if not room and building not in SPORTS_VENUES:
         raise Invalid('请填写教室号')
     repeat = raw.get('recurrence', {'freq': 'weekly'})
     if not isinstance(repeat, dict):

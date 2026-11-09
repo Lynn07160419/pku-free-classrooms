@@ -45,8 +45,8 @@ input[type=date]:not(:disabled){cursor:pointer}
 .room-input{display:block;width:120px}#course-form .room-inline input{margin:0;width:100%}
 #course-form .field-error{display:block;color:#ae2632;margin:4px 0 0;white-space:normal}.field-error:empty{display:none!important}
 #course-form input[aria-invalid=true]{border-color:#ae2632}
-.place-choices{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
-.place-choices button{min-width:0;padding:6px 2px}.place-choices button:last-child{grid-column:span 2}
+.place-choices{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.place-choices button{min-width:0;padding:6px 2px}
 #custom-location{margin-top:12px}.field-help{display:block;font-size:.6875rem;color:var(--muted);margin-top:2px}
 .repeat-rule{display:flex;gap:8px;align-items:center;font-size:.875rem}
 .recurrence-summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
@@ -64,7 +64,7 @@ input[type=date]:not(:disabled){cursor:pointer}
  .recurrence-summary{gap:8px}.repeat-rule{gap:4px}
  #course-form .repeat-rule input{width:48px}#course-form .repeat-rule>.web-field{flex-basis:76px}
  #course-form #repeat-end-label{width:126px}
- .room-input{width:110px}.place-choices button{min-height:40px}
+ .room-input{width:110px}.place-choices{grid-template-columns:repeat(3,minmax(0,1fr))}.place-choices button{min-height:40px}
  #course-form .weekday-inputs span{min-height:36px}
  #course-form .monthly-rule>label{flex-basis:126px}.monthly-rule>#nth-label{flex-basis:90px!important}
  #course-dialog .form-actions{bottom:-20px}

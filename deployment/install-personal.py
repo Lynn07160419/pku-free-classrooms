@@ -22,7 +22,7 @@ UNITS = ('pku-personal-backup.service', 'pku-personal-backup.timer')
 ALLOWED = {
     'scripts/mobile_server.py', 'scripts/personal_api.py', 'scripts/personal_calendar.py',
     'scripts/backup_personal.py', 'scripts/serve.py', 'scripts/start_preview.py',
-    'site/dist/index.html', 'site/dist/style.css', 'site/dist/personal-engine.mjs',
+    'site/dist/index.html', 'site/dist/style.css', 'site/dist/personal-engine.mjs', 'site/dist/course-locations.mjs',
     'site/dist/my/index.html', 'site/dist/my/my.mjs', 'site/dist/my/my.css',
     'deployment/requirements.txt', 'deployment/pku-personal-backup.service',
     'deployment/pku-personal-backup.timer', 'deployment/personal-timetable.md',

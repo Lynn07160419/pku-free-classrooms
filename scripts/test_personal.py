@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from personal_api import PersonalAPI
-from personal_calendar import validate_course, dates_between, preview, expand, mark_conflicts, Invalid
+from personal_calendar import validate_course, dates_between, preview, expand, mark_conflicts, Invalid, BUILDINGS, SPORTS_VENUES
 from backup_personal import backup
 
 
@@ -95,6 +95,24 @@ class PersonalTests(unittest.TestCase):
         self.api=PersonalAPI(Path(self.tmp.name)/'personal.db','https://test.local',now=lambda:self.clock)
         self.a=Client(self.api);self.b=Client(self.api)
     def tearDown(self):self.tmp.cleanup()
+    def test_sports_venues_save_sync_and_edit_without_reference_or_room(self):
+        self.a.register('sports_student')
+        self.b.call('/api/auth/login',{'username':'sports_student','password':'test-password-123'})
+        self.assertEqual(len(BUILDINGS),10)
+        for venue in SPORTS_VENUES:
+            raw=course(building=venue,room='',reference_building='')
+            self.assertEqual(self.a.call('/api/me/courses/preview',raw)[0],200)
+            status,result=self.a.call('/api/me/courses',raw);self.assertEqual(status,200)
+            saved=next(c for c in self.b.call('/api/me/courses')[1]['courses'] if c['id']==result['id'])
+            self.assertEqual((saved['building'],saved['place'],saved['reference_building'],saved['room']),(venue,venue,'',''))
+            changed={**raw,'room':' 篮球场 '}
+            self.assertEqual(self.b.call('/api/me/courses/'+saved['id'],{'version':1,'scope':'all','course':changed},'PATCH')[0],200)
+            event=next(e for e in self.a.call('/api/me/calendar?start=2026-11-05&end=2026-11-05')[1]['events'] if e['id']==saved['id'])
+            self.assertEqual(event['room'],'篮球场');self.assertEqual(event['building'],venue)
+            status,_=self.a.call('/api/me/preferences',{'study_choice':{'key':'2026-11-05|between|720|910','building':venue,'room':'101'}},'PATCH')
+            self.assertEqual(status,400)
+        with self.assertRaises(Invalid):validate_course(course(building='不存在的体育馆',room=''))
+        with self.assertRaises(Invalid):validate_course(course(building='',place='图书馆',reference_building='邱德拔'))
     def test_room_required_on_writes_but_legacy_courses_remain_readable(self):
         self.a.register('student1')
         for raw in (course(room=''),course(room='   '),{k:v for k,v in course().items() if k!='room'}):
