@@ -1,5 +1,6 @@
 import {minute, opening, roomsFor, covers, beijingNow} from './engine.mjs';
 import {locations, distanceMeters} from './geo.mjs';
+import {floorInfo} from './floors.mjs';
 
 // Beijing class periods remain useful when the public snapshot is temporarily unavailable.
 export const schoolPeriods = [
@@ -26,6 +27,7 @@ function courseGroups(events) {
   return groups;
 }
 const conflicted = group => group.events.length>1 || group.events.some(e=>e.conflict);
+const shortBreakMinutes=20;
 
 // A continuous break stays one interval, including noon and other meal times.
 const studySlot=(slot,periods)=>({...slot,
@@ -35,7 +37,7 @@ export function studyGaps(events,periods=schoolPeriods) {
   const groups=courseGroups(events),gaps=[];
   for(let i=1;i<groups.length;i++) {
     const before=groups[i-1],after=groups[i];
-    if(before.end>=after.start)continue;
+    if(after.start-before.end<=shortBreakMinutes)continue;
     gaps.push(studySlot({kind:'between',start:before.end,end:after.start,before:before.events[0],after:after.events[0],
       conflict:conflicted(before)||conflicted(after)},periods));
   }
@@ -50,10 +52,10 @@ export function studySlots(events,date,config,periods=schoolPeriods) {
   const hours=Object.keys(locations).map(b=>opening(config,b,date).hours).filter(Boolean);
   if(!hours.length)return slots;
   const start=Math.min(...hours.map(h=>minute(h.open))),end=Math.max(...hours.map(h=>minute(h.close)));
-  if(!groups.length)return [{kind:'all-day',start,end,periods:[],before:null,after:null,conflict:false}];
+  if(!groups.length)return end-start>shortBreakMinutes?[{kind:'all-day',start,end,periods:[],before:null,after:null,conflict:false}]:[];
   const first=groups[0],last=groups.at(-1);
-  if(start<first.start)slots.unshift(studySlot({kind:'before',start,end:first.start,before:null,after:first.events[0],conflict:conflicted(first)},periods));
-  if(last.end<end)slots.push(studySlot({kind:'after',start:last.end,end,before:last.events[0],after:null,conflict:conflicted(last)},periods));
+  if(first.start-start>shortBreakMinutes)slots.unshift(studySlot({kind:'before',start,end:first.start,before:null,after:first.events[0],conflict:conflicted(first)},periods));
+  if(end-last.end>shortBreakMinutes)slots.push(studySlot({kind:'after',start:last.end,end,before:last.events[0],after:null,conflict:conflicted(last)},periods));
   return slots;
 }
 
@@ -72,12 +74,36 @@ export function savedStudyChoices(choices,date,gap) {
 }
 
 export function compareCandidates(a,b,preference='balanced') {
-  const score=x=>preference==='next'?[x.nextDistance,x.previousDistance]:preference==='previous'?
-    [x.previousDistance,x.nextDistance]:[x.previousDistance+x.nextDistance,Math.max(x.previousDistance,x.nextDistance)];
+  const fallback=[0,0,Infinity];
+  const score=x=>preference==='next'?[x.nextDistance,...(x.nextFloorRank||fallback),x.previousDistance]:preference==='previous'?
+    [x.previousDistance,...(x.previousFloorRank||fallback),x.nextDistance]:
+    [x.previousDistance+x.nextDistance,Math.max(x.previousDistance,x.nextDistance),...(x.balancedFloorRank||[0,0,0,Infinity])];
   const x=score(a),y=score(b);
   // Avoid floating point noise in symmetric routes.
-  return Math.round((x[0]-y[0])*1000)/1000 || Math.round((x[1]-y[1])*1000)/1000 ||
-    a.building.localeCompare(b.building,'zh-CN') || String(a.room?.room||'').localeCompare(String(b.room?.room||''),'zh-CN',{numeric:true});
+  for(let i=0;i<x.length;i++) {
+    if(x[i]===y[i])continue;
+    const difference=Math.round((x[i]-y[i])*1000)/1000;
+    if(difference)return difference;
+  }
+  return a.building.localeCompare(b.building,'zh-CN') || String(a.room?.room||'').localeCompare(String(b.room?.room||''),'zh-CN',{numeric:true});
+}
+
+function candidateFloors(room,gap,config) {
+  const floor=floorInfo(room,config).key;
+  const number=key=>/^-?\d+$/.test(key)?Number(key):null;
+  const level=number(floor);
+  const rank=course=>{
+    // A reference building is a distance anchor, not the course's actual floor.
+    if(!course?.building||course.building!==room.building)return [3,0,level??Infinity];
+    const target=floorInfo(course,config).key,targetLevel=number(target);
+    if(floor!=='unknown'&&floor===target)return [0,0,level??Infinity];
+    if(level!==null&&targetLevel!==null)return [1,Math.abs(level-targetLevel),level];
+    return [2,0,level??Infinity];
+  };
+  const previousFloorRank=rank(gap.before),nextFloorRank=rank(gap.after);
+  const ranks=[previousFloorRank,nextFloorRank],distances=ranks.filter(r=>r[0]<2).map(r=>r[1]);
+  return {previousFloorRank,nextFloorRank,balancedFloorRank:[ranks.filter(r=>r[0]===2).length,
+    distances.reduce((sum,d)=>sum+d,0),Math.max(0,...distances),level??Infinity]};
 }
 
 export function hasCompleteClassroomData(snapshot,date,today=beijingNow().date) {
@@ -90,6 +116,7 @@ export function hasCompleteClassroomData(snapshot,date,today=beijingNow().date) 
 
 export function recommend(gap,date,snapshot,config,preference='balanced',today=beijingNow().date,choice=null) {
   const result={full:[],selected:null,message:''};
+  if(gap.end-gap.start<=shortBreakMinutes)return {...result,message:'暂无连续空闲教室'};
   if(gap.conflict) return {...result,message:'相邻课程有时间冲突，请先调整课表。'};
   const previous=anchor(gap.before),next=anchor(gap.after);
   if((gap.before&&!locations[previous]) || (gap.after&&!locations[next])) return {...result,message:'请为相邻课程补充教学楼或参照教学楼。'};
@@ -107,11 +134,12 @@ export function recommend(gap,date,snapshot,config,preference='balanced',today=b
     const nextTravel=gap.after?travelMinutes(nextDistance,next===building):0;
     const start=Math.max(gap.start,minute(hours.open),gap.before?minute(gap.before.end_time)+previousTravel:0);
     const end=Math.min(gap.end,minute(hours.close),gap.after?minute(gap.after.start_time)-nextTravel-5:1440);
-    if(start>=end)continue;
+    if(end-start<=shortBreakMinutes)continue;
     const route={building,start,end,previousDistance,nextDistance,previousTravel,nextTravel};
-    for(const room of group.filter(r=>covers(r,start,end))) result.full.push({...route,room});
+    for(const room of group.filter(r=>covers(r,start,end))) result.full.push({...route,room,...candidateFloors(room,gap,config)});
   }
-  result.full.sort((a,b)=>(gap.kind==='all-day'?(b.end-b.start)-(a.end-a.start):0)||compareCandidates(a,b,preference));
+  const effectivePreference=gap.before&&gap.after?preference:gap.after?'next':'previous';
+  result.full.sort((a,b)=>(gap.kind==='all-day'?(b.end-b.start)-(a.end-a.start):0)||compareCandidates(a,b,effectivePreference));
   const choices=Array.isArray(choice)?choice:[choice];
   const chosen=choices.map(p=>result.full.find(c=>c.building===p?.building&&String(c.room.room)===p?.room)).find(Boolean);
   result.full=result.full.slice(0,3);

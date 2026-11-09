@@ -1,5 +1,5 @@
-// Verified mappings override the limited numbering fallback used only for filtering.
-// Inferred floors never populate the planner's verified room.floor field.
+// Verified mappings override numbering estimates used for filtering and personal ranking.
+// Estimates never populate the transfer planner's verified room.floor field.
 export function floorInfo(room, config) {
   const mapped = config.room_floors?.[room.building]?.[room.room];
   if (mapped !== undefined && mapped !== null && String(mapped).trim()) {

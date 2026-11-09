@@ -91,6 +91,14 @@ async function contained(page){assert(await page.evaluate(()=>document.documentE
   assert.equal(await page.locator('#refresh-classrooms').innerText(),'重试');
   await page.unroute('**/api/data');await page.locator('#refresh-classrooms').click();await page.waitForFunction(()=>document.querySelector('#refresh-classrooms').textContent==='已刷新');
   assert.equal(await page.locator('#notice').innerText(),'');
+  // Short breaks stay empty, including the first/last twenty minutes of the day.
+  state.events=[event('2026-11-05','short-a','07:20','12:00','一教','上午课'),event('2026-11-05','short-b','12:20','22:10','一教','下午课')];
+  await refresh(page,state);await day.locator('[data-course="short-a"]').waitFor();
+  assert.equal(await day.locator('.study-item').count(),0);
+  state.events[1].start_time='12:32';await refresh(page,state);
+  await day.locator('.study-item:not(.unavailable)').waitFor();
+  assert.equal(await day.locator('.study-item').count(),1);
+  assert.match(await day.locator('.study-item').getAttribute('aria-label'),/12:03–12:24/);
   // Overlapping courses keep separate lanes; their adjacent study gap is not recommended.
   state.events=initialEvents.map(e=>({...e,conflict:e.date==='2026-11-05'&&e.id.endsWith('a')}));
   state.events.push({...event('2026-11-05','overlap','11:00','12:10','一教','重叠课程'),conflict:true});await refresh(page,state);
@@ -134,7 +142,7 @@ async function contained(page){assert(await page.evaluate(()=>document.documentE
    await mobile.page.locator('#day-view').click();await contained(mobile.page);
   }
   assert.deepEqual(errors,[]);
-  const result={url:base+'/my/',checked_at:new Date().toISOString(),mocked_apis:true,real_accounts_accessed:false,week_and_day:true,time_geometry:true,before_and_after_classes:true,continuous_across_noon:true,unified_study_labels:true,legacy_choice_revalidated:true,notes_removed:true,refresh_retry:true,all_day_without_courses:true,continuous_rooms_only:true,select_room:true,saved_choice_after_reload:true,invalid_choice_replaced:true,solid_choice_cards:true,opening_closing_bounds:true,one_sided_travel:true,colors:true,preference_sort:true,refresh_updates_open_dialog:true,missing_data:true,overlap_lanes:true,phone_320_and_393:true};
+  const result={url:base+'/my/',checked_at:new Date().toISOString(),mocked_apis:true,real_accounts_accessed:false,week_and_day:true,time_geometry:true,before_and_after_classes:true,continuous_across_noon:true,unified_study_labels:true,legacy_choice_revalidated:true,notes_removed:true,refresh_retry:true,all_day_without_courses:true,continuous_rooms_only:true,select_room:true,saved_choice_after_reload:true,invalid_choice_replaced:true,solid_choice_cards:true,opening_closing_bounds:true,short_breaks_excluded:true,one_sided_travel:true,colors:true,preference_sort:true,refresh_updates_open_dialog:true,missing_data:true,overlap_lanes:true,phone_320_and_393:true};
   fs.writeFileSync(output+'/result.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result));
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

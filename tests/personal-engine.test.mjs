@@ -16,7 +16,7 @@ test('continuous free intervals include noon without artificial boundaries, pres
  assert.deepEqual(studyGaps(events).map(g=>[g.kind,g.start,g.end]),[['between',720,910]]);
  assert.deepEqual(studyGaps([event('08:00','09:50'),event('19:40','20:30')]).map(g=>[g.start,g.end]),[[590,1180]]);
  assert.deepEqual(studyGaps([...events,event('12:59','13:01')]).map(g=>[g.start,g.end]),[[720,779],[781,910]]);
- assert.deepEqual(studyGaps([event('10:10','12:20'),event('12:40','13:00')]).map(g=>[g.kind,g.start,g.end]),[['between',740,760]]);
+ assert.deepEqual(studyGaps([event('10:10','12:20'),event('12:40','13:00')]),[]);
  assert.equal(studyGaps([events[0]]).length,0);
 });
 
@@ -28,6 +28,53 @@ test('all buildings are ranked before the top three; distance preference changes
  assert(compareCandidates(a,b,'balanced')>0);assert(compareCandidates(a,b,'previous')<0);assert(compareCandidates(a,b,'next')>0);
 });
 
+test('nearest-class preferences rank same floor, nearby floors, other same-building rooms, then nearby buildings with low floors first',()=>{
+ const course={...event('15:10','17:00'),room:'403'};
+ const gap={...between(),after:course};
+ const publicData={...snapshot,queries:snapshot.queries.map(q=>({...q,rows:['601','101','501','301','405','研讨室'].map(n=>row(n))}))};
+ let r=recommend(gap,date,publicData,config,'next',date);
+ assert.deepEqual(r.full.map(c=>[c.building,c.room.room]),[['一教','405'],['一教','301'],['一教','501']]);
+ const own=publicData.queries.find(q=>q.building==='一教');
+ own.rows.find(r=>r.room==='405').c6='占用';
+ r=recommend(gap,date,publicData,config,'next',date);
+ assert.deepEqual(r.full.map(c=>c.room.room),['301','501','601']);
+ own.rows=own.rows.filter(r=>r.room==='研讨室');
+ r=recommend(gap,date,publicData,config,'next',date);
+ assert.equal(r.full[0].building,'一教');assert.equal(r.full[0].room.room,'研讨室');
+ own.rows[0].c6='占用';
+ r=recommend(gap,date,publicData,config,'next',date);
+ assert(r.full.every(c=>c.building!=='一教'));assert.equal(new Set(r.full.map(c=>c.building)).size,1);
+ assert.deepEqual(r.full.map(c=>c.room.room),['101','301','405']);
+ const previousGap={...between(),before:{...events[0],room:'403'}};
+ own.rows=['101','301','405','501'].map(n=>row(n));
+ assert.deepEqual(recommend(previousGap,date,publicData,config,'previous',date).full.map(c=>c.room.room),['405','301','501']);
+});
+
+test('floor ranking respects verified mappings, C-prefixed rooms, unknown rooms and custom reference buildings',()=>{
+ const gap={...between(),after:{...events[1],room:'403'}};
+ const publicData={...snapshot,queries:snapshot.queries.map(q=>({...q,rows:['101','405','501'].map(n=>row(n))}))};
+ const mapped={...config,room_floors:{'一教':{'403':'4','405':'1','501':'4'}}};
+ assert.equal(recommend(gap,date,publicData,mapped,'next',date).selected.room.room,'501');
+ const reference={...gap,after:{...gap.after,building:'',place:'其他地点',reference_building:'一教'}};
+ assert.equal(recommend(reference,date,publicData,config,'next',date).selected.room.room,'101');
+ publicData.queries.find(q=>q.building==='国关').rows=['C101','C201','C301','不详'].map(n=>row(n));
+ const cRoom={...gap,after:{...gap.after,building:'国关',room:'C203'}};
+ assert.deepEqual(recommend(cRoom,date,publicData,config,'next',date).full.map(c=>c.room.room),['C201','C101','C301']);
+ const unknown={...gap,after:{...gap.after,room:'不详'}};
+ assert.equal(recommend(unknown,date,publicData,config,'next',date).selected.room.room,'101');
+});
+
+test('balanced same-building routes consider both course floors; one-sided slots use their only class',()=>{
+ const timetable=[{...events[0],room:'201'},{...events[1],room:'401'}];
+ const publicData={...snapshot,queries:snapshot.queries.map(q=>({...q,rows:['101','203','303','403','501'].map(n=>row(n))}))};
+ const gaps=studySlots(timetable,date,config),gap=gaps.find(g=>g.kind==='between');
+ assert.equal(recommend(gap,date,publicData,config,'balanced',date).selected.room.room,'303');
+ assert.equal(recommend(gap,date,publicData,config,'previous',date).selected.room.room,'203');
+ assert.equal(recommend(gap,date,publicData,config,'next',date).selected.room.room,'403');
+ assert.equal(recommend(gaps[0],date,publicData,config,'previous',date).selected.room.room,'203');
+ assert.equal(recommend(gaps.at(-1),date,publicData,config,'next',date).selected.room.room,'403');
+});
+
 test('classroom routes reserve movement and five-minute arrival buffers, including the lunch hour',()=>{
  assert.equal(travelMinutes(0,true),3);assert.equal(travelMinutes(100),6);
  const continuous=recommend(between(),date,snapshot,config,'balanced',date).full[0];
@@ -36,8 +83,7 @@ test('classroom routes reserve movement and five-minute arrival buffers, includi
  const noon=recommend(noonGap,date,snapshot,config,'balanced',date).full[0];
  assert.deepEqual([noon.start,noon.end],[723,772]);
  for(const c of [continuous,noon])assert(covers(c.room,c.start,c.end));
- const tooShort=studyGaps([event('12:00','12:55'),event('13:00','14:50')])[0];
- assert.equal(recommend(tooShort,date,snapshot,config,'balanced',date).message,'暂无连续空闲教室');
+ assert.deepEqual(studyGaps([event('12:00','12:55'),event('13:00','14:50')]),[]);
 });
 
 test('missing dates/buildings, custom references and overlaps cannot produce false recommendations',()=>{
@@ -106,14 +152,45 @@ test('closed buildings, insufficient travel time, missing fields and overlapping
  const slots=studySlots(events,date,hours);
  for(const gap of [slots[0],slots.at(-1)])assert(recommend(gap,date,snapshot,hours,'balanced',date).full.every(c=>c.building!=='一教'));
  for(const eventTimes of [['07:05','08:00'],['21:00','21:59']]){
-  const gaps=studySlots([event(...eventTimes)],date,config),gap=eventTimes[0]==='07:05'?gaps[0]:gaps.at(-1);
-  assert.equal(recommend(gap,date,snapshot,config,'balanced',date).message,'暂无连续空闲教室');
+  const gaps=studySlots([event(...eventTimes)],date,config),kind=eventTimes[0]==='07:05'?'before':'after';
+  assert(!gaps.some(g=>g.kind===kind));
  }
  const gap=studySlots([],date,config)[0],incomplete=structuredClone(snapshot);delete incomplete.queries[0].rows[0].c12;
  assert.match(recommend(gap,date,incomplete,config,'balanced',date).message,/完整/);
  assert.match(recommend(gap,addDays(date,3),snapshot,config,'balanced',date).message,/完整/);
  for(const g of studySlots([event('10:10','12:00','')],date,config))assert.match(recommend(g,date,snapshot,config,'balanced',date).message,/参照/);
  for(const g of studySlots([event('10:10','12:00'),event('11:00','11:50')],date,config))assert.match(recommend(g,date,snapshot,config,'balanced',date).message,/冲突/);
+});
+
+test('breaks of twenty minutes or less stay blank, including opening and closing edges',()=>{
+ for(const minutes of [10,19,20]) {
+  assert.deepEqual(studyGaps([event('10:10','12:00'),event(`12:${minutes}`,'13:00')]),[]);
+  const slots=studySlots([event('07:20','21:40')],date,config);
+  assert.deepEqual(slots,[]);
+ }
+ assert.equal(studyGaps([event('10:10','12:00'),event('12:21','13:00')]).length,1);
+ assert.equal(studySlots([event('07:21','21:39')],date,config).length,2);
+});
+
+test('actual study time must also exceed twenty minutes after walking, arrival and building bounds',()=>{
+ for(const [nextTime,duration] of [['12:31',20],['12:32',21]]) {
+  const gap=studyGaps([event('10:10','12:00'),event(nextTime,'13:00')])[0];
+  const r=recommend(gap,date,snapshot,config,'balanced',date);
+  if(duration===20)assert.equal(r.full.length,0);
+  else {assert(r.full.length);assert.equal(r.selected.end-r.selected.start,21);}
+  assert(r.full.every(c=>c.end-c.start>20));
+ }
+ for(const [start,end,kind,available] of [
+  ['07:28','08:00','before',false],['07:29','08:00','before',true],
+  ['21:00','21:37','after',false],['21:00','21:36','after',true]
+ ]) {
+  const gap=studySlots([event(start,end)],date,config).find(g=>g.kind===kind);
+  const r=recommend(gap,date,snapshot,config,'balanced',date);
+  assert.equal(Boolean(r.full.length),available);
+  assert(r.full.every(c=>c.end-c.start>20));
+ }
+ const shortHours={buildings:Object.fromEntries(Object.keys(locations).map(b=>[b,{open:'12:00',close:'12:20'}]))};
+ assert.deepEqual(studySlots([],date,shortHours),[]);
 });
 
 test('a saved room stays selectable beyond the top three but never survives an occupied interval',()=>{
