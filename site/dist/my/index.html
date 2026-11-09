@@ -20,7 +20,7 @@
     <div class="calendar-toolbar">
       <h1>我的课表</h1>
       <div class="calendar-navigation">
-        <div class="date-controls"><button type="button" class="quiet" id="previous-week" aria-label="上一周">‹</button><label class="date-jump"><span class="sr-only">跳转日期</span><input id="calendar-date" type="date" min="2000-01-01" max="2100-12-31" required></label><button type="button" class="quiet" id="next-week" aria-label="下一周">›</button><button type="button" class="text-button" id="today">今天</button></div>
+        <div class="date-controls"><div class="date-stepper" role="group" aria-label="日期导航"><button type="button" class="quiet" id="previous-week" aria-label="上一周">‹</button><label class="date-jump"><span class="sr-only">跳转日期</span><input id="calendar-date" type="date" min="2000-01-01" max="2100-12-31" required></label><button type="button" class="quiet" id="next-week" aria-label="下一周">›</button></div><button type="button" class="quiet" id="today">今天</button></div>
         <div class="view-controls" role="group" aria-label="课表视图"><button type="button" class="quiet" id="day-view">日</button><button type="button" class="quiet" id="week-view">周</button></div>
       </div>
       <div class="calendar-options">
