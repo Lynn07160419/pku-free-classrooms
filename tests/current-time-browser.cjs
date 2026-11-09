@@ -31,6 +31,7 @@ const events=[['10:10','12:00','社会政策'],['13:00','14:50','一个很长的
   await page.clock.fastForward(61000);await page.waitForFunction(()=>document.querySelector('.current-time').textContent==='现在 10:31');
   assert(await page.evaluate(()=>globalThis.originalCourse===document.querySelector('.course-item')));assert.equal(calendarReads,reads);
   await page.locator('#today').click();await marker.waitFor();
+  await page.waitForFunction(()=>globalThis.originalCourse!==document.querySelector('.course-item'));
   await page.waitForFunction(()=>{const r=document.querySelector('.current-time').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight;});
   const hit=await marker.evaluate(el=>{const r=el.getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+1)?.closest('.course-item')?.dataset.course;});assert.equal(hit,'c0');
   await page.locator('[data-course="c0"]').click();assert.equal(await page.locator('#event-title').innerText(),'社会政策');await page.locator('#event-dialog .close-dialog').click();

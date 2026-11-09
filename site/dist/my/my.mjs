@@ -3,7 +3,7 @@ import {installPickers,syncPickers} from '../field-pickers.mjs';
 import {locations} from '../locations.mjs';
 import {floorOptions,floorLabel} from '../floors.mjs';
 import {courseLocations,isSportsLocation} from '../course-locations.mjs';
-import {studySlots,recommend,savedStudyChoices,hasCompleteClassroomData,addDays,schoolPeriods} from '../personal-engine.mjs';
+import {studySlots,recommend,roomCapacity,capacityRange,savedStudyChoices,hasCompleteClassroomData,addDays,schoolPeriods} from '../personal-engine.mjs';
 import {scheduleWindow,scheduleLanes,schedulePosition,scheduleMinuteHeight} from './schedule-layout.mjs';
 
 const $=id=>document.getElementById(id), days=['一','二','三','四','五','六','日'];
@@ -12,6 +12,7 @@ const weekday=d=>(new Date(d+'T12:00:00+08:00').getUTCDay()+6)%7;
 const shortDate=d=>`${Number(d.slice(5,7))}月${Number(d.slice(8,10))}日`;
 const place=c=>[c.place,c.room].filter(Boolean).join(' ');
 const title=c=>c.title||'未命名课程';
+const seatLabel=room=>roomCapacity(room)===null?'座位数未知':roomCapacity(room)+' 座';
 let session={user:null,csrf:''}, selectedDate=beijingNow().date, view=matchMedia('(max-width:760px)').matches?'day':'week';
 let calendar={events:[],courses:[]}, publicData=null, revision=null, preference='balanced', authMode='login';
 let editing=null, selectedEvent=null, chosenBuilding='', previewTimer, previewSequence=0, validPreview=false;
@@ -130,8 +131,8 @@ function renderCalendar() {
     const studies=[...scheduleSlots.entries()].filter(([,s])=>s.date===d).map(([key,{gap:g,result:r,best,start,end}])=>{
       const p=schedulePosition(start,end,window,0);
       const label=best?`${best.building} ${best.room.room}`:studyUnavailable(g,d,r);
-      const description=`${clock(start)}–${clock(end)} 自习：${label}，点击查看详情`;
-      return `<button type="button" class="schedule-event study-item${best?'':' unavailable'}${end-start<65?' compact':''}${end-start<35?' tiny':''}" data-study="${key}" data-study-kind="${g.kind}" style="top:${p.top}%;height:${p.height}%" aria-label="${esc(description)}" title="${esc(description)}"><time>${clock(start)}–${clock(end)}</time><div class="event-details"><strong>${esc(label)}</strong><small>自习</small></div></button>`;
+      const description=`${clock(start)}–${clock(end)} 自习：${label}${best?`，${seatLabel(best.room)}`:''}，点击查看详情`;
+      return `<button type="button" class="schedule-event study-item${best?'':' unavailable'}${end-start<65?' compact':''}${end-start<35?' tiny':''}" data-study="${key}" data-study-kind="${g.kind}" style="top:${p.top}%;height:${p.height}%" aria-label="${esc(description)}" title="${esc(description)}"><time>${clock(start)}–${clock(end)}</time><div class="event-details"><strong>${esc(label)}</strong><small class="study-capacity">${best?seatLabel(best.room):'自习'}</small></div></button>`;
     }).join('');
     return `<section class="day-column${d===today?' is-today':''}" data-day="${d}" aria-label="${shortDate(d)}日程">${courses}${studies}</section>`;
   }).join('');
@@ -192,15 +193,18 @@ function renderStudyFilters(date) {
     $('study-floors').dataset.signature=signature;
   }
   for(const button of $('study-floors').children)button.setAttribute('aria-pressed',String(button.dataset.studyFloor===studyFloor));
-  for(const button of $('study-dialog').querySelectorAll('[data-study-mode],[data-study-building],[data-study-floor]'))button.disabled=savingStudyChoice;
+  for(const button of $('study-dialog').querySelectorAll('[data-study-mode],[data-study-building],[data-study-floor],#study-min-seats,#study-max-seats'))button.disabled=savingStudyChoice;
 }
 function renderRecommendations() {
   const slot=scheduleSlots.get(activeStudyKey);
   if(!slot){$('study-dialog').close();$('study-results').replaceChildren();return;}
   const {date,gap:g,best}=slot;
   renderStudyFilters(date);
-  const r=studyMode==='system'?slot.result:studyBuilding?
-    recommend(g,date,publicData?.snapshot,publicData?.config,preference,beijingNow().date,savedStudyChoices(studyChoices,date,g),{building:studyBuilding,floor:studyFloor}):
+  const minSeats=$('study-min-seats').value,maxSeats=$('study-max-seats').value,range=capacityRange(minSeats,maxSeats);
+  const seatError=studyMode==='custom'?([$('study-min-seats'),$('study-max-seats')].some(input=>!input.validity.valid)?'座位数请填写正整数':range.error):'';
+  $('study-capacity-error').textContent=seatError;
+  const r=studyMode==='system'?slot.result:studyBuilding&&!seatError?
+    recommend(g,date,publicData?.snapshot,publicData?.config,preference,beijingNow().date,savedStudyChoices(studyChoices,date,g),{building:studyBuilding,floor:studyFloor,minSeats,maxSeats}):
     {full:[],message:''};
   studyCandidates=r.full;
   const isSelected=c=>c.room.id===best?.room.id;
@@ -212,7 +216,7 @@ function renderRecommendations() {
   const route=[g.before?courseLabel(g.before):'', '自习', g.after?courseLabel(g.after):''].filter(Boolean).join(' → ');
   const anchored=!!(g.before||g.after);
   $('study-results').innerHTML=`<article class="study-gap">${anchored?`<p class="gap-anchors">${route}${reference?`<br>${esc(reference)}`:''}</p>`:''}${r.message?`<p class="muted">${esc(r.message)}</p>`:''}
-    ${r.full.length?`<h4>全程空闲</h4><div class="study-options" role="group" aria-label="选择自习教室">${r.full.map((c,i)=>`<button type="button" class="study-option" data-study-choice="${i}" data-study-room="${esc(c.room.id)}" aria-pressed="${isSelected(c)}" aria-label="选用 ${esc(c.building)} ${esc(c.room.room)}，${clock(c.start)}至${clock(c.end)}" ${savingStudyChoice?'disabled':''}><span class="study-option-heading"><strong>${esc(c.building)} ${esc(c.room.room)}</strong>${isSelected(c)?'<small>✓ 已选</small>':''}</span><span class="study-option-time">${clock(c.start)}–${clock(c.end)}</span>${routeLabel(c)}</button>`).join('')}</div>`:''}
+    ${r.full.length?`<h4>全程空闲</h4><div class="study-options" role="group" aria-label="选择自习教室">${r.full.map((c,i)=>`<button type="button" class="study-option" data-study-choice="${i}" data-study-room="${esc(c.room.id)}" aria-pressed="${isSelected(c)}" aria-label="选用 ${esc(c.building)} ${esc(c.room.room)}，${clock(c.start)}至${clock(c.end)}，${seatLabel(c.room)}" ${savingStudyChoice?'disabled':''}><span class="study-option-heading"><strong>${esc(c.building)} ${esc(c.room.room)}</strong>${isSelected(c)?'<small>✓ 已选</small>':''}</span><span class="study-option-meta"><span class="study-option-time">${clock(c.start)}–${clock(c.end)}</span><small class="study-option-capacity">${seatLabel(c.room)}</small></span>${routeLabel(c)}</button>`).join('')}</div>`:''}
     <p id="study-choice-error" class="error" role="alert">${esc(studyChoiceError)}</p>
     ${savingStudyChoice?'<p class="muted small" role="status">保存中…</p>':''}
     ${r.full.length&&anchored?`<p class="muted small route-note">距离与移动时间为估算${g.after&&r.full.some(c=>!c.nextRoom)?'；下一堂课在别处时，已预留提前 5 分钟':''}。</p>`:''}</article>`;
@@ -233,6 +237,7 @@ $('study-floors').onclick=e=>{
   const button=e.target.closest('[data-study-floor]');if(!button||savingStudyChoice)return;
   studyFloor=button.dataset.studyFloor;studyChoiceError='';renderRecommendations();
 };
+for(const id of ['study-min-seats','study-max-seats'])$(id).addEventListener('input',()=>{studyChoiceError='';renderRecommendations();});
 $('study-results').onclick=async e=>{
   const button=e.target.closest('[data-study-choice]'),key=activeStudyKey,slot=scheduleSlots.get(key);
   if(!button||!slot||savingStudyChoice)return;
@@ -573,7 +578,7 @@ function openEvent(event){
 }
 $('calendar').onclick=e=>{
   const study=e.target.closest('[data-study]');
-  if(study){activeStudyKey=study.dataset.study;studyMode='system';studyBuilding='';studyFloor='';studyChoiceError='';renderRecommendations();$('study-dialog').showModal();return;}
+  if(study){activeStudyKey=study.dataset.study;studyMode='system';studyBuilding='';studyFloor='';$('study-min-seats').value='';$('study-max-seats').value='';studyChoiceError='';renderRecommendations();$('study-dialog').showModal();return;}
   const b=e.target.closest('[data-course]');if(b){const event=calendar.events.find(c=>c.id===b.dataset.course&&c.original_date===b.dataset.original);if(event)openEvent(event);}
 };
 function editingCourse(event,scope){

@@ -44,7 +44,8 @@ async function contained(page){assert(await page.evaluate(()=>document.documentE
   assert.equal(await page.locator('.course-item').count(),14);
   assert.equal(await page.locator('.study-item:not(.unavailable)').count(),9);
   assert.equal(await page.locator('.study-item.unavailable').count(),12);
-  assert((await page.locator('.study-item small').allTextContents()).every(label=>label==='自习'));
+  assert((await page.locator('.study-item:not(.unavailable) .study-capacity').allTextContents()).every(label=>/^\d+ 座$/.test(label)));
+  assert((await page.locator('.study-item.unavailable .study-capacity').allTextContents()).every(label=>label==='自习'));
   assert.equal(await page.locator('[data-study-kind="lunch"]').count(),0);
   assert.equal(await page.locator('#study-notes,#snapshot-time').count(),0);
   const day=page.locator('[data-day="2026-11-05"]'),course=day.locator('.course-item').first(),study=day.locator('[data-study-kind="between"]');

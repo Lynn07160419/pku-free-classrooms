@@ -116,8 +116,26 @@ export function hasCompleteClassroomData(snapshot,date,today=beijingNow().date) 
       q.rows.every(row=>snapshot.periods.every(p=>row['c'+p.period]===''||row['c'+p.period]==='占用'))));
 }
 
+export function roomCapacity(room) {
+  const raw=room?.cap;
+  if(!['string','number'].includes(typeof raw)||String(raw).trim()==='')return null;
+  const value=Number(raw);
+  return Number.isSafeInteger(value)&&value>0?value:null;
+}
+
+export function capacityRange(minSeats='',maxSeats='') {
+  const present=value=>value!=null&&String(value).trim()!=='';
+  const min=roomCapacity({cap:minSeats}),max=roomCapacity({cap:maxSeats});
+  let error='';
+  if((present(minSeats)&&min===null)||(present(maxSeats)&&max===null))error='座位数请填写正整数';
+  else if(min!==null&&max!==null&&min>max)error='最多座位数不能少于最少座位数';
+  return {min,max,error};
+}
+
 export function recommend(gap,date,snapshot,config,preference='balanced',today=beijingNow().date,choice=null,filter=null) {
   const result={full:[],selected:null,message:''};
+  const seats=capacityRange(filter?.minSeats,filter?.maxSeats);
+  if(seats.error)return {...result,reason:'capacity',message:seats.error};
   if(gap.end-gap.start<=shortBreakMinutes)return {...result,message:'暂无连续空闲教室'};
   if(gap.conflict) return {...result,message:'相邻课程有时间冲突，请先调整课表。'};
   const previous=anchor(gap.before),next=anchor(gap.after);
@@ -126,9 +144,12 @@ export function recommend(gap,date,snapshot,config,preference='balanced',today=b
     return {...result,message:'这一天暂无完整教室数据，课程仍可正常查看。'};
   }
   // Filter the full inventory before ranking and limiting to three choices.
-  // Empty-state travel checks must use the same building and floor restriction.
-  const rooms=roomsFor(snapshot,config||{buildings:{}},date,true).filter(room=>
-    (!filter?.building||room.building===filter.building)&&(!filter?.floor||floorInfo(room,config||{}).key===filter.floor));
+  // Travel checks use the same location and capacity constraints as the results.
+  const rooms=roomsFor(snapshot,config||{buildings:{}},date,true).filter(room=>{
+    const capacity=roomCapacity(room),limited=seats.min!==null||seats.max!==null;
+    return (!filter?.building||room.building===filter.building)&&(!filter?.floor||floorInfo(room,config||{}).key===filter.floor)&&
+      (!limited||(capacity!==null&&(seats.min===null||capacity>=seats.min)&&(seats.max===null||capacity<=seats.max)));
+  });
   for(const building of Object.keys(locations)) {
     const group=rooms.filter(r=>r.building===building);
     const hours=group[0]?.access.hours;

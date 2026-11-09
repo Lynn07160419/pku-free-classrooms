@@ -17,7 +17,7 @@ async function refresh(page){await page.evaluate(()=>window.dispatchEvent(new Ev
  try {
   for(const width of [1440,1024,768,393,320]) {
    const state={revision:1,proximity:'balanced',choices:{},failSave:false,writes:0};
-   const row=room=>({room,cap:40,...Object.fromEntries(periods.map(p=>['c'+p.period,room==='301'&&[5,6].includes(p.period)?'占用':'']))});
+   const row=room=>({room,cap:({'101':20,'102':40,'103':60,'201':40,'202':80,'203':120,'204':200})[room]||40,...Object.fromEntries(periods.map(p=>['c'+p.period,room==='301'&&[5,6].includes(p.period)?'占用':'']))});
    const data={snapshot:{fetched_at:'2026-11-05T12:00:00+08:00',periods,queries:dates.flatMap(date=>buildings.map(building=>({date,building,rows:['101','102','103','201','202','203','204','301'].map(row)})))},config:{buildings:Object.fromEntries(buildings.map(b=>[b,{open:'07:00',close:'22:30'}]))}};
    const profile=()=>({user:{username:'custom_study_demo',revision:state.revision},csrf:'mock',preferences:{proximity:state.proximity,study_choices:state.choices}});
    const context=await browser.newContext({viewport:{width,height:1000}});await context.addInitScript(freeze);
@@ -64,13 +64,27 @@ async function refresh(page){await page.evaluate(()=>window.dispatchEvent(new Ev
    await custom(page).click();assert.equal(await page.locator('[data-study-floor="3"]').getAttribute('aria-pressed'),'true');
    await page.locator('[data-study-floor="2"]').click();
    assert.deepEqual(await page.locator('.study-option strong').allTextContents(),['文史 201','文史 202','文史 203']);
+   assert.deepEqual(await page.locator('.study-option-capacity').allTextContents(),['40 座','80 座','120 座']);
+   const beforeFilters=state.writes;
+   await page.locator('#study-min-seats').fill('80');await page.locator('#study-max-seats').fill('120');
+   assert.deepEqual(await page.locator('.study-option strong').allTextContents(),['文史 202','文史 203']);
+   await page.locator('#study-min-seats').fill('121');assert.match(await page.locator('#study-capacity-error').innerText(),/最多座位数不能少于/);assert.equal(await page.locator('.study-option').count(),0);
+   await page.locator('#study-min-seats').fill('80');await page.locator('#study-max-seats').fill('80');assert.equal(await page.locator('.study-option strong').innerText(),'文史 202');
+   await page.locator('[data-study-building="一教"]').click();assert.equal(await page.locator('.study-option strong').innerText(),'一教 202');
+   await page.locator('[data-study-building="文史"]').click();await page.locator('[data-study-floor="2"]').click();
+   await page.locator('[data-study-mode="system"]').click();assert.equal(await page.locator('.study-option').count(),3);
+   await custom(page).click();assert.equal(await page.locator('#study-min-seats').inputValue(),'80');assert.equal(await page.locator('.study-option strong').innerText(),'文史 202');
+   await page.locator('#study-max-seats').fill('');await page.locator('#study-min-seats').fill('150');assert.equal(await page.locator('.study-option strong').innerText(),'文史 204');
+   assert.equal(state.writes,beforeFilters);
+   await page.locator('#study-min-seats').fill('');
+
    assert(await page.locator('#study-dialog').evaluate(e=>e.scrollWidth<=e.clientWidth));
    await page.screenshot({path:`${output}/custom-${width}.png`});
    const before=await study(page).innerText();state.failSave=true;
    await page.locator('[data-study-room="文史-201"]').click();await page.locator('#study-choice-error').filter({hasText:'测试保存失败'}).waitFor();
    assert.equal(await study(page).innerText(),before);assert.equal(await custom(page).getAttribute('aria-pressed'),'true');
    state.failSave=false;await page.locator('[data-study-room="文史-203"]').click();await page.locator('#study-dialog').waitFor({state:'hidden'});
-   await study(page).filter({hasText:'文史 203'}).waitFor();assert(Object.values(state.choices).some(c=>c.building==='文史'&&c.room==='203'));
+   await study(page).filter({hasText:'文史 203'}).waitFor();assert.match(await study(page).innerText(),/120 座/);assert(Object.values(state.choices).some(c=>c.building==='文史'&&c.room==='203'));
    const other=await context.newPage();await other.goto(base+'/my/');await study(other).filter({hasText:'文史 203'}).waitFor();await other.close();
    await page.reload();await study(page).filter({hasText:'文史 203'}).waitFor();await study(page).click();
    assert.equal(await page.locator('.study-option[aria-pressed=true] strong').innerText(),'文史 203');
@@ -79,6 +93,11 @@ async function refresh(page){await page.evaluate(()=>window.dispatchEvent(new Ev
    const writes=state.writes;await page.locator('[data-study-room="文史-203"]').click();await page.locator('#study-dialog').waitFor({state:'hidden'});assert.equal(state.writes,writes);
    // Data changes revalidate the custom choices and retain the active filter.
    await study(page).click();await custom(page).click();await page.locator('[data-study-building="文史"]').click();await page.locator('[data-study-floor="2"]').click();
+   await page.locator('#study-min-seats').fill('100');await page.locator('#study-max-seats').fill('140');assert.equal(await page.locator('.study-option strong').innerText(),'文史 203');
+   data.snapshot.queries.find(q=>q.date===dates[0]&&q.building==='文史').rows.find(r=>r.room==='203').cap=80;
+   data.snapshot.fetched_at='2026-11-05T12:00:30+08:00';await refresh(page);
+   await page.locator('#study-results').filter({hasText:'暂无连续空闲教室'}).waitFor();assert.equal(await page.locator('#study-min-seats').inputValue(),'100');assert.match(await study(page).innerText(),/80 座/);
+   await page.locator('#study-min-seats').fill('');await page.locator('#study-max-seats').fill('');
    data.snapshot.queries.find(q=>q.date===dates[0]&&q.building==='文史').rows.filter(r=>r.room.startsWith('2')).forEach(r=>r.c5='占用');
    data.snapshot.fetched_at='2026-11-05T12:01:00+08:00';await refresh(page);
    await page.locator('#study-results').filter({hasText:'暂无连续空闲教室'}).waitFor();
@@ -89,7 +108,7 @@ async function refresh(page){await page.evaluate(()=>window.dispatchEvent(new Ev
    await context.close();
   }
   assert.deepEqual(errors,[]);
-  const result={url:base,all_apis_mocked:true,real_accounts_accessed:false,layouts,custom_building_and_optional_floor:true,search_beyond_initial_three:true,no_result_feedback:true,saved_choice_and_account_sync:true,failed_save_preserved:true,refresh_revalidates:true,missing_data_suppresses_choices:true};
+  const result={url:base,all_apis_mocked:true,real_accounts_accessed:false,layouts,custom_building_and_optional_floor:true,capacity_display_and_range_filter:true,capacity_refresh_revalidation:true,search_beyond_initial_three:true,no_result_feedback:true,saved_choice_and_account_sync:true,failed_save_preserved:true,refresh_revalidates:true,missing_data_suppresses_choices:true};
   fs.writeFileSync(output+'/result.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result));
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

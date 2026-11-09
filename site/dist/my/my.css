@@ -157,7 +157,16 @@ input[type=date]:not(:disabled){cursor:pointer}
 .study-option:disabled{cursor:wait;opacity:.65}
 .study-option-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 .study-option small{color:inherit}.study-option-heading small{white-space:nowrap;font-size:.75rem}
-.study-option-time{display:block;font-variant-numeric:tabular-nums}
+.study-option-meta{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 12px;font-variant-numeric:tabular-nums}
+.study-option-time{display:block}
+.study-option-capacity{font-size:.75rem;white-space:nowrap}
+.study-seat-range{display:flex;align-items:center;gap:8px;font-size:.8125rem}
+#study-dialog .study-seat-range input{width:88px;min-height:36px;margin:0;padding:6px 8px}
+#study-capacity-error{margin:0}
+#study-capacity-error:empty{display:none}
+.study-item .study-capacity{font-size:.6875rem}
+.study-item.tiny .event-details{flex:1;flex-wrap:nowrap;gap:4px}
+.study-item.tiny .study-capacity{display:block;flex-shrink:0}
 #study-choice-error:empty{display:none}
 @media(max-width:760px){
  #study-buildings{grid-template-columns:repeat(5,minmax(0,1fr))}

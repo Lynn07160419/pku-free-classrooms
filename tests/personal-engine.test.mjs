@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {schoolPeriods,studyGaps,studySlots,recommend,savedStudyChoices,compareCandidates,travelMinutes,addDays} from '../site/dist/personal-engine.mjs';
+import {schoolPeriods,studyGaps,studySlots,recommend,roomCapacity,capacityRange,savedStudyChoices,compareCandidates,travelMinutes,addDays} from '../site/dist/personal-engine.mjs';
 import {minute,covers,roomsFor,planTransfers} from '../site/dist/engine.mjs';
 import {locations} from '../site/dist/locations.mjs';
 import {sportsLocations,courseLocations} from '../site/dist/course-locations.mjs';
@@ -35,6 +35,26 @@ test('custom study searches all rooms by building and optional floor before sele
  // Rooms elsewhere must not cause a false "not enough travel time" message.
  assert(recommend(gap,date,data,config,'balanced',date).full.length);
  assert(!recommend(gap,date,data,config,'balanced',date,null,{building:'邱德拔'}).full.length);
+});
+
+test('capacity ranges filter the complete inventory, including saved choices, and reject unknown seats when bounded',()=>{
+ const data=structuredClone(snapshot),building='文史',gap=between();
+ data.queries.find(q=>q.building===building).rows=[row('101',{cap:20}),row('102',{cap:40}),row('103',{cap:60}),row('201',{cap:100}),row('202',{cap:null}),row('203',{cap:0}),row('204',{cap:'80'}),row('205',{cap:300})];
+ const run=(bounds={},choice=null)=>recommend(gap,date,data,config,'balanced',date,choice,{building,...bounds});
+ assert.deepEqual(run({minSeats:60,maxSeats:100}).full.map(c=>c.room.room),['103','201','204']);
+ assert.deepEqual(run({minSeats:80,maxSeats:80}).full.map(c=>c.room.room),['204']);
+ assert.deepEqual(run({maxSeats:40}).full.map(c=>c.room.room),['101','102']);
+ assert.deepEqual(run({minSeats:100}).full.map(c=>c.room.room),['201','205']);
+ assert.notEqual(run({minSeats:60},{building,room:'101'}).selected.room.room,'101');
+ assert.equal(run({}, {building,room:'202'}).selected.room.room,'202');
+ assert(!run({maxSeats:100},{building,room:'202'}).full.some(c=>c.room.room==='202'));
+ assert.equal(run({minSeats:500}).message,'暂无连续空闲教室');
+ for(const bounds of [{minSeats:100,maxSeats:80},{minSeats:-1},{maxSeats:1.5},{minSeats:'x'}]){
+  const result=run(bounds);assert.equal(result.reason,'capacity');assert.equal(result.full.length,0);
+ }
+ assert.deepEqual(capacityRange('',''),{min:null,max:null,error:''});
+ assert.equal(roomCapacity({cap:' 40 '}),40);
+ for(const cap of [null,undefined,'',0,-1,1.5,true,'未知',Infinity])assert.equal(roomCapacity({cap}),null);
 });
 
 test('custom study retains completeness, closure, conflict, short-break and travel checks',()=>{

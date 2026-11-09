@@ -40,6 +40,7 @@
   <div id="study-custom" class="study-custom" hidden>
     <div class="study-filter-row"><span class="study-filter-label">地点</span><div id="study-buildings" class="study-filter-choices" role="group" aria-label="自定义教学楼"></div></div>
     <div id="study-floor-filter" class="study-filter-row" hidden><span class="study-filter-label">楼层 <small>选填</small></span><div id="study-floors" class="study-filter-choices" role="group" aria-label="自定义楼层"></div></div>
+    <div class="study-filter-row"><span class="study-filter-label" id="study-seats-label">座位数 <small>选填</small></span><div class="study-seat-range" role="group" aria-labelledby="study-seats-label"><input id="study-min-seats" type="number" min="1" step="1" inputmode="numeric" placeholder="最少" aria-label="最少座位数" aria-describedby="study-capacity-error"><span>至</span><input id="study-max-seats" type="number" min="1" step="1" inputmode="numeric" placeholder="最多" aria-label="最多座位数" aria-describedby="study-capacity-error"><span>座</span></div><p id="study-capacity-error" class="error" role="alert"></p></div>
   </div>
   <div id="study-results" aria-live="polite"></div>
 </dialog>

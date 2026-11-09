@@ -24,7 +24,7 @@ async function geometry(page){
   }
   for(const room of board.rooms){
    assert(Math.abs(room.rect.y-board.axis.y)<1);assert(Math.abs(room.rect.height-board.axis.height)<1);
-   for(const segment of room.segments){assert.equal(segment.text,'');assert.equal(segment.rect.width,12);assert(['rgb(104, 180, 147)','rgb(187, 100, 116)'].includes(segment.color));assert.equal(segment.backgroundImage,'none');assert(Math.abs(segment.rect.y-y.get(segment.start))<1);assert(Math.abs(segment.rect.bottom-y.get(segment.end))<1);}
+   for(const segment of room.segments){assert.equal(segment.text,'');assert.equal(segment.rect.width,14);assert(['rgb(104, 180, 147)','rgb(187, 100, 116)'].includes(segment.color));assert.equal(segment.backgroundImage,'none');assert(Math.abs(segment.rect.y-y.get(segment.start))<1);assert(Math.abs(segment.rect.bottom-y.get(segment.end))<1);}
   }
  }
 }
@@ -38,12 +38,15 @@ async function geometry(page){
   assert.equal(await page.locator('.room-board').count(),1);assert.equal(await page.locator('.time-ruler').count(),1);
   assert.equal(await page.locator('#sources,#source-content,#floor-note').count(),0);
   assert.equal(await page.locator('#building-choices button').count(),10);assert.equal(await page.locator('[data-choose=""]').count(),0);
+  const roomNames=await page.locator('.room-name').allTextContents();assert.deepEqual(roomNames,[...roomNames].sort((a,b)=>a.localeCompare(b,'zh-CN',{numeric:true})));
   assert.match(await page.locator('.timeline').first().getAttribute('aria-label'),/\d{2}:\d{2}–\d{2}:\d{2} (可自习|课表占用|未开放|未确认)/);
   const expected=[...new Set([...fixture.snapshot.periods.flatMap(p=>[minute(p.start),minute(p.end)]),420,1350])].sort((a,b)=>a-b);
   assert.deepEqual(await page.locator('.ruler-axis').first().locator('.ruler-tick').evaluateAll(ts=>ts.map(t=>Number(t.dataset.time))),expected);
   assert((await page.locator('.segment').allTextContents()).every(text=>text===''));
   for(const width of [1440,1024,768,393,320]){
    await page.setViewportSize({width,height:900});await geometry(page);
+   if(width>=1024){const centers=await page.locator('#building-summary,#floor-picker,.only-free,#timeline-legend,#building-count').evaluateAll(es=>es.map(e=>{const r=e.getBoundingClientRect();return r.y+r.height/2;}));assert(Math.max(...centers)-Math.min(...centers)<2,'Building, floors, availability and legend share a row');}
+
    const board=page.locator('.room-board').first();await board.scrollIntoViewIfNeeded();
    await board.evaluate(el=>{el.scrollTop=240;el.scrollLeft=250;});
    const frame=await board.boundingBox(),header=await board.locator('.room-meta').first().boundingBox(),axis=await board.locator('.time-ruler').boundingBox();
@@ -71,7 +74,7 @@ async function geometry(page){
   await page.setViewportSize({width:393,height:852});await page.addStyleTag({content:':root{font-size:200%}'});
   await page.waitForFunction(()=>parseFloat(document.querySelector('.ruler-tick:nth-child(2)').style.top)>=32);await geometry(page);
   assert.deepEqual(errors,[]);
-  const result={url:base,public_apis_mocked:true,vertical_time:true,horizontal_timestamps:true,all_boundaries:true,aligned_grid_background:true,sticky_room_headers:true,sticky_time_column:true,aligned_room_intervals:true,no_repeated_cell_times:true,phone_320_and_393:true,text_zoom:true,single_building_all_rooms:true,two_color_textless_bars:true,filters_dates_refresh:true};
+  const result={url:base,public_apis_mocked:true,vertical_time:true,horizontal_timestamps:true,all_boundaries:true,aligned_grid_background:true,compact_single_row_toolbar:true,stable_room_order:true,sticky_room_headers:true,sticky_time_column:true,aligned_room_intervals:true,no_repeated_cell_times:true,phone_320_and_393:true,text_zoom:true,single_building_all_rooms:true,two_color_textless_bars:true,filters_dates_refresh:true};
   fs.writeFileSync(output+'/result.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result));
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});
