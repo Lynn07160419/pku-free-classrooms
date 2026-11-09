@@ -13,13 +13,14 @@ async function geometry(page) {
   const rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom};};
   const axis=document.querySelector('.ruler-axis');
   return {width:innerWidth,pageWidth:document.documentElement.scrollWidth,axis:rect(axis),
+   gutter:parseFloat(getComputedStyle(document.querySelector('#results')).getPropertyValue('--timeline-gutter')),
    labels:[...document.querySelectorAll('.ruler-label')].map(rect),
    bars:[...document.querySelectorAll('.timeline')].map(rect)};
  });
  assert(result.pageWidth<=result.width,'Page must not overflow horizontally');
  for(const bar of result.bars){assert(Math.abs(bar.x-result.axis.x)<1);assert(Math.abs(bar.width-result.axis.width)<1);}
  for(const [i,label] of result.labels.entries()) {
-  assert(label.x>=result.axis.x-1&&label.right<=result.axis.right+1,'Label must stay inside the ruler');
+  assert(label.x>=result.axis.x-result.gutter-1&&label.right<=result.axis.right+result.gutter+1,'Label must stay inside the ruler');
   for(const other of result.labels.slice(0,i))assert(label.right<=other.x||other.right<=label.x||label.bottom<=other.y||other.bottom<=label.y,'Timestamp labels must not overlap');
  }
 }
@@ -42,11 +43,17 @@ async function geometry(page) {
   for(const [start,end] of await page.locator('.segment').evaluateAll(ss=>ss.map(s=>[Number(s.dataset.start),Number(s.dataset.end)])))assert(expected.includes(start)&&expected.includes(end));
   for(const width of [1440,800,761,760,393,320]) {
    await page.setViewportSize({width,height:900});
-   await page.waitForFunction(()=>{const a=document.querySelector('.ruler-axis');return Math.abs(JSON.parse(a.dataset.layout)[0]-a.getBoundingClientRect().width)<.1;});
+   await page.waitForFunction(()=>{const a=document.querySelector('.ruler-axis');return Math.abs(JSON.parse(a.dataset.layout)[0]-a.parentElement.getBoundingClientRect().width)<.1;});
    await geometry(page);
-   await page.evaluate(()=>window.scrollTo(0,document.querySelector('.room').getBoundingClientRect().top+scrollY-180));
+   await page.evaluate(()=>window.scrollTo(0,document.querySelector('.time-ruler').getBoundingClientRect().top+scrollY+10));
    const ruler=await page.locator('.time-ruler').boundingBox();assert(Math.abs(ruler.y)<1,'Shared ruler must stick to viewport top');
    if([1440,393,320].includes(width))await page.screenshot({path:`${output}/ruler-${width}.png`});
+   const rows=await page.locator('.ruler-tick').evaluateAll(ts=>[...new Set(ts.map(t=>t.dataset.row))]);assert.equal(rows.length,2);
+   await page.locator('.ruler-scroll').evaluate(el=>el.scrollLeft=el.scrollWidth);
+   await page.waitForFunction(()=>{const left=document.querySelector('.ruler-scroll').scrollLeft;return [...document.querySelectorAll('.room-chart')].every(el=>Math.abs(el.scrollLeft-left)<1);});
+   await geometry(page);
+   await page.locator('.room-chart').first().evaluate(el=>el.scrollLeft=0);
+   await page.waitForFunction(()=>document.querySelector('.ruler-scroll').scrollLeft<1);await geometry(page);
   }
   await page.setViewportSize({width:1440,height:1000});
   await page.locator('.building').nth(1).scrollIntoViewIfNeeded();await geometry(page);
@@ -69,7 +76,7 @@ async function geometry(page) {
   await page.setViewportSize({width:393,height:852});await page.addStyleTag({content:':root{font-size:200%}'});
   await page.waitForFunction(()=>{const a=document.querySelector('.ruler-axis');return JSON.parse(a.dataset.layout)[1][1]>20;});await geometry(page);
   assert.deepEqual(errors,[]);
-  const result={url:base,public_apis_mocked:true,all_boundaries:true,shared_sticky_ruler:true,aligned_bars:true,no_repeated_labels:true,phone_320_and_393:true,text_zoom:true,filter_expand_dates_refresh:true};
+  const result={url:base,public_apis_mocked:true,all_boundaries:true,shared_sticky_ruler:true,two_fixed_rows:true,synchronized_horizontal_scroll:true,aligned_bars:true,no_repeated_labels:true,phone_320_and_393:true,text_zoom:true,filter_expand_dates_refresh:true};
   fs.writeFileSync(output+'/result.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result));
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

@@ -34,14 +34,17 @@ test('all bars use the shared scale and retain occupied, free, closed and unknow
  assert(segments.some(s=>s.kind==='occupied'));assert(segments.some(s=>s.kind==='unknown'));
 });
 
-test('dense labels stay inside the ruler without overlaps on desktop, phones and text zoom',()=>{
+test('all starts and ends use two stable rows, widening on phones instead of stacking labels',()=>{
  const scale=timelineScale(schoolPeriods,rooms);
  for(const width of [254,327,375,775])for(const labelWidth of [34,68]) {
-  const labels=timelineLabelRows(scale,width,scale.ticks.map(()=>labelWidth));
+  const layout=timelineLabelRows(scale,width,scale.ticks.map(()=>labelWidth)),labels=layout.labels;
+  assert(layout.width+2*layout.gutter>=width);assert(labels.every(l=>l.row===0||l.row===1));
+  assert(labels.filter(l=>scale.starts.includes(l.time)).every(l=>l.row===0));
+  assert(labels.filter(l=>scale.ends.includes(l.time)).every(l=>l.row===1));
   assert.deepEqual(labels.map(l=>l.time),scale.ticks);
   for(const [i,label] of labels.entries()) {
-   assert(label.left>=0&&label.left+label.width<=width);
-   for(const other of labels.slice(0,i).filter(l=>l.row===label.row))assert(other.left+other.width+6<=label.left);
+   assert(label.left>=-layout.gutter&&label.left+label.width<=layout.width+layout.gutter);
+   for(const other of labels.slice(0,i).filter(l=>l.row===label.row))assert(other.left+other.width+8<=label.left);
   }
  }
 });

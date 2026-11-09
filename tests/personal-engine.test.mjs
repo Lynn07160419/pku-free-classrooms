@@ -86,6 +86,36 @@ test('classroom routes reserve movement and five-minute arrival buffers, includi
  assert.deepEqual(studyGaps([event('12:00','12:55'),event('13:00','14:50')]),[]);
 });
 
+test('evening breaks keep the previous and next classrooms in the first choices, with no same-room movement',()=>{
+ const timetable=[{...event('17:10','18:00','一教'),room:'103'},{...event('18:40','20:30','二教'),room:'102'}];
+ const gap=studyGaps(timetable)[0];
+ for(const preference of ['balanced','previous','next']) {
+  const r=recommend(gap,date,snapshot,config,preference,date);
+  const previous=r.full.find(c=>c.building==='一教'&&c.room.room==='103');
+  const next=r.full.find(c=>c.building==='二教'&&c.room.room==='102');
+  assert(previous&&next);assert.equal(previous.start,1080);assert.equal(previous.previousTravel,0);
+  assert.equal(next.end,1115);assert.equal(next.nextTravel,0);
+  if(preference==='previous')assert.equal(r.selected,previous);
+  if(preference==='next')assert.equal(r.selected,next);
+  assert(r.full.every(c=>c.end>c.start&&covers(c.room,c.start,c.end)));
+ }
+ const same={...gap,after:{...timetable[1],building:'一教',room:'103'}};
+ const r=recommend(same,date,snapshot,config,'balanced',date);
+ assert.equal(r.selected.room.room,'103');assert.deepEqual([r.selected.start,r.selected.end],[1080,1115]);
+ assert.equal(r.selected.previousTravel+r.selected.nextTravel,0);
+});
+
+test('familiar classrooms must still be free; impossible travel is not reported as no empty classroom',()=>{
+ const gap=studyGaps([{...event('17:10','18:00'),room:'103'},{...event('18:40','20:30','二教'),room:'102'}])[0];
+ const publicData=structuredClone(snapshot);
+ publicData.queries.find(q=>q.building==='一教').rows.find(r=>r.room==='103').c10='占用';
+ const longer={...gap,end:1140,after:{...gap.after,start_time:'19:00'}};
+ assert(!recommend(longer,date,publicData,config,'previous',date).full.some(c=>c.building==='一教'&&c.room.room==='103'));
+ const distant=studyGaps([event('17:10','18:00','政管'),event('18:21','19:30','国关')])[0];
+ const r=recommend(distant,date,snapshot,config,'balanced',date);
+ assert.equal(r.full.length,0);assert.equal(r.reason,'travel');assert.equal(r.message,'课间时间不足以往返教室');
+});
+
 test('missing dates/buildings, custom references and overlaps cannot produce false recommendations',()=>{
  const gap=between();
  assert.match(recommend(gap,date,{...snapshot,queries:snapshot.queries.slice(1)},config,'balanced',date).message,/完整/);
@@ -172,22 +202,21 @@ test('breaks of twenty minutes or less stay blank, including opening and closing
  assert.equal(studySlots([event('07:21','21:39')],date,config).length,2);
 });
 
-test('actual study time must also exceed twenty minutes after walking, arrival and building bounds',()=>{
+test('twenty-minute rule applies to the original break, not to the remaining time after travel',()=>{
  for(const [nextTime,duration] of [['12:31',20],['12:32',21]]) {
   const gap=studyGaps([event('10:10','12:00'),event(nextTime,'13:00')])[0];
   const r=recommend(gap,date,snapshot,config,'balanced',date);
-  if(duration===20)assert.equal(r.full.length,0);
-  else {assert(r.full.length);assert.equal(r.selected.end-r.selected.start,21);}
-  assert(r.full.every(c=>c.end-c.start>20));
+  assert(r.full.length);assert.equal(r.selected.end-r.selected.start,duration);
+  assert(r.full.every(c=>c.end>c.start));
  }
  for(const [start,end,kind,available] of [
-  ['07:28','08:00','before',false],['07:29','08:00','before',true],
-  ['21:00','21:37','after',false],['21:00','21:36','after',true]
+  ['07:28','08:00','before',true],['07:29','08:00','before',true],
+  ['21:00','21:37','after',true],['21:00','21:36','after',true]
  ]) {
   const gap=studySlots([event(start,end)],date,config).find(g=>g.kind===kind);
   const r=recommend(gap,date,snapshot,config,'balanced',date);
   assert.equal(Boolean(r.full.length),available);
-  assert(r.full.every(c=>c.end-c.start>20));
+  assert(r.full.every(c=>c.end>c.start));
  }
  const shortHours={buildings:Object.fromEntries(Object.keys(locations).map(b=>[b,{open:'12:00',close:'12:20'}]))};
  assert.deepEqual(studySlots([],date,shortHours),[]);

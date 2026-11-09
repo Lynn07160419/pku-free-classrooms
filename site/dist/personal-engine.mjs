@@ -16,6 +16,7 @@ export function addDays(date, days) {
 }
 export const anchor = course => course?.building || course?.reference_building || '';
 export const travelMinutes = (distance, sameBuilding=false) => sameBuilding ? 3 : 3 + Math.ceil(distance * 1.4 / 60);
+const sameClassroom=(course,room)=>course?.building===room.building&&String(course.room||'').trim().toUpperCase()===String(room.room).trim().toUpperCase();
 
 function courseGroups(events) {
   const groups=[];
@@ -130,21 +131,34 @@ export function recommend(gap,date,snapshot,config,preference='balanced',today=b
     if(!hours)continue;
     const previousDistance=gap.before?distanceMeters(locations[previous],locations[building]):0;
     const nextDistance=gap.after?distanceMeters(locations[building],locations[next]):0;
-    const previousTravel=gap.before?travelMinutes(previousDistance,previous===building):0;
-    const nextTravel=gap.after?travelMinutes(nextDistance,next===building):0;
-    const start=Math.max(gap.start,minute(hours.open),gap.before?minute(gap.before.end_time)+previousTravel:0);
-    const end=Math.min(gap.end,minute(hours.close),gap.after?minute(gap.after.start_time)-nextTravel-5:1440);
-    if(end-start<=shortBreakMinutes)continue;
-    const route={building,start,end,previousDistance,nextDistance,previousTravel,nextTravel};
-    for(const room of group.filter(r=>covers(r,start,end))) result.full.push({...route,room,...candidateFloors(room,gap,config)});
+    for(const room of group) {
+      const previousRoom=sameClassroom(gap.before,room),nextRoom=sameClassroom(gap.after,room);
+      const previousTravel=gap.before&&!previousRoom?travelMinutes(previousDistance,previous===building):0;
+      const nextTravel=gap.after&&!nextRoom?travelMinutes(nextDistance,next===building):0;
+      const start=Math.max(gap.start,minute(hours.open),gap.before?minute(gap.before.end_time)+previousTravel:0);
+      const end=Math.min(gap.end,minute(hours.close),gap.after?minute(gap.after.start_time)-nextTravel-5:1440);
+      if(start>=end||!covers(room,start,end))continue;
+      result.full.push({building,start,end,previousDistance,nextDistance,previousTravel,nextTravel,previousRoom,nextRoom,room,...candidateFloors(room,gap,config)});
+    }
   }
   const effectivePreference=gap.before&&gap.after?preference:gap.after?'next':'previous';
-  result.full.sort((a,b)=>(gap.kind==='all-day'?(b.end-b.start)-(a.end-a.start):0)||compareCandidates(a,b,effectivePreference));
+  const familiarRank=c=>effectivePreference==='next'?(c.nextRoom?0:c.previousRoom?1:2):
+    effectivePreference==='previous'?(c.previousRoom?0:c.nextRoom?1:2):(c.previousRoom||c.nextRoom?0:1);
+  result.full.sort((a,b)=>familiarRank(a)-familiarRank(b)||
+    (gap.kind==='all-day'?(b.end-b.start)-(a.end-a.start):0)||compareCandidates(a,b,effectivePreference));
   const choices=Array.isArray(choice)?choice:[choice];
   const chosen=choices.map(p=>result.full.find(c=>c.building===p?.building&&String(c.room.room)===p?.room)).find(Boolean);
   result.full=result.full.slice(0,3);
   if(chosen&&!result.full.includes(chosen))result.full=[...result.full.slice(0,2),chosen];
   result.selected=chosen||result.full[0]||null;
-  if(!result.full.length)result.message='暂无连续空闲教室';
+  if(!result.full.length) {
+    const freeWithoutTravel=rooms.some(room=>{
+      if(!room.access.hours)return false;
+      const start=Math.max(gap.start,minute(room.access.hours.open)),end=Math.min(gap.end,minute(room.access.hours.close));
+      return end>start&&covers(room,start,end);
+    });
+    result.reason=freeWithoutTravel?'travel':'occupied';
+    result.message=freeWithoutTravel?'课间时间不足以往返教室':'暂无连续空闲教室';
+  }
   return result;
 }

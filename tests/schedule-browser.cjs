@@ -99,6 +99,19 @@ async function contained(page){assert(await page.evaluate(()=>document.documentE
   await day.locator('.study-item:not(.unavailable)').waitFor();
   assert.equal(await day.locator('.study-item').count(),1);
   assert.match(await day.locator('.study-item').getAttribute('aria-label'),/12:03–12:24/);
+  // A forty-minute evening break offers both familiar rooms and saves the choice.
+  state.events=[{...event('2026-11-05','evening-a','17:10','18:00','一教','下午课'),room:'103'},
+    {...event('2026-11-05','evening-b','18:40','20:30','二教','晚课'),room:'102'}];
+  await refresh(page,state);await day.locator('[data-course="evening-a"]').waitFor();
+  const evening=day.locator('[data-study-kind="between"]');
+  await evening.click();
+  const originalRoom=page.locator('[data-study-room="一教-103"]'),nextRoom=page.locator('[data-study-room="二教-102"]');
+  await originalRoom.waitFor();await nextRoom.waitFor();
+  assert.match(await originalRoom.innerText(),/留在上堂课教室，无需移动/);
+  assert.match(await nextRoom.innerText(),/下一堂课就在这里/);
+  await page.screenshot({path:output+'/evening-classrooms.png'});
+  await originalRoom.click();await page.locator('#study-dialog').waitFor({state:'hidden'});
+  assert.match(await evening.innerText(),/一教 103/);assert.match(await evening.getAttribute('aria-label'),/18:00/);
   // Overlapping courses keep separate lanes; their adjacent study gap is not recommended.
   state.events=initialEvents.map(e=>({...e,conflict:e.date==='2026-11-05'&&e.id.endsWith('a')}));
   state.events.push({...event('2026-11-05','overlap','11:00','12:10','一教','重叠课程'),conflict:true});await refresh(page,state);
@@ -121,7 +134,7 @@ async function contained(page){assert(await page.evaluate(()=>document.documentE
   await alternative.click();await page.locator('#study-dialog').waitFor({state:'hidden'});assert((await allDay.innerText()).includes(chosenName));
   await page.reload();await allDay.filter({hasText:chosenName}).waitFor();
   await allDay.click();assert.equal(await page.locator('.study-option[aria-pressed="true"] strong').innerText(),chosenName);await page.locator('#study-dialog .close-dialog').click();
-  const savedChoice=Object.values(state.choices)[0];state.public.snapshot.queries.find(q=>q.date==='2026-11-05'&&q.building===savedChoice.building).rows.find(r=>r.room===savedChoice.room).c12='占用';
+  const savedChoice=state.choices['2026-11-05|all-day|420|1350'];state.public.snapshot.queries.find(q=>q.date==='2026-11-05'&&q.building===savedChoice.building).rows.find(r=>r.room===savedChoice.room).c12='占用';
   state.public.snapshot.fetched_at='2026-11-05T12:03:00+08:00';await refresh(page,state);
   await page.waitForFunction(name=>!document.querySelector('[data-day="2026-11-05"] [data-study-kind="all-day"]').textContent.includes(name),chosenName);
   // Early/late custom courses are not clipped off the timetable.
@@ -142,7 +155,7 @@ async function contained(page){assert(await page.evaluate(()=>document.documentE
    await mobile.page.locator('#day-view').click();await contained(mobile.page);
   }
   assert.deepEqual(errors,[]);
-  const result={url:base+'/my/',checked_at:new Date().toISOString(),mocked_apis:true,real_accounts_accessed:false,week_and_day:true,time_geometry:true,before_and_after_classes:true,continuous_across_noon:true,unified_study_labels:true,legacy_choice_revalidated:true,notes_removed:true,refresh_retry:true,all_day_without_courses:true,continuous_rooms_only:true,select_room:true,saved_choice_after_reload:true,invalid_choice_replaced:true,solid_choice_cards:true,opening_closing_bounds:true,short_breaks_excluded:true,one_sided_travel:true,colors:true,preference_sort:true,refresh_updates_open_dialog:true,missing_data:true,overlap_lanes:true,phone_320_and_393:true};
+  const result={url:base+'/my/',checked_at:new Date().toISOString(),mocked_apis:true,real_accounts_accessed:false,week_and_day:true,time_geometry:true,before_and_after_classes:true,continuous_across_noon:true,unified_study_labels:true,legacy_choice_revalidated:true,notes_removed:true,refresh_retry:true,all_day_without_courses:true,continuous_rooms_only:true,select_room:true,saved_choice_after_reload:true,invalid_choice_replaced:true,solid_choice_cards:true,opening_closing_bounds:true,short_breaks_excluded:true,original_and_next_classrooms:true,evening_break:true,one_sided_travel:true,colors:true,preference_sort:true,refresh_updates_open_dialog:true,missing_data:true,overlap_lanes:true,phone_320_and_393:true};
   fs.writeFileSync(output+'/result.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result));
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

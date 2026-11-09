@@ -118,9 +118,9 @@ function renderCalendar() {
       const p=schedulePosition(start,end,window),description=`${e.start_time}–${e.end_time} ${title(e)} ${place(e)}${e.conflict?' · 时间冲突':''}`;
       return `<button type="button" class="schedule-event course-item${e.conflict?' conflict':''}${end-start<65?' compact':''}${end-start<35?' tiny':''}" data-course="${esc(e.id)}" data-original="${e.original_date}" style="top:${p.top}%;height:${p.height}%;left:calc(${lane/columns*100}% + 3px);width:calc(${100/columns}% - 6px)" aria-label="${esc(description)}" title="${esc(description)}"><time>${e.start_time}–${e.end_time}</time><strong>${esc(title(e))}</strong><small>${esc(place(e))}</small>${e.conflict?'<small class="conflict-note">时间冲突</small>':''}</button>`;
     }).join('');
-    const studies=[...scheduleSlots.entries()].filter(([,s])=>s.date===d).map(([key,{gap:g,best,start,end}])=>{
+    const studies=[...scheduleSlots.entries()].filter(([,s])=>s.date===d).map(([key,{gap:g,result:r,best,start,end}])=>{
       const p=schedulePosition(start,end,window,0);
-      const label=best?`${best.building} ${best.room.room}`:studyUnavailable(g,d);
+      const label=best?`${best.building} ${best.room.room}`:studyUnavailable(g,d,r);
       const description=`${clock(start)}–${clock(end)} 自习：${label}，点击查看详情`;
       return `<button type="button" class="schedule-event study-item${best?'':' unavailable'}${end-start<65?' compact':''}${end-start<35?' tiny':''}" data-study="${key}" data-study-kind="${g.kind}" style="top:${p.top}%;height:${p.height}%" aria-label="${esc(description)}" title="${esc(description)}"><time>${clock(start)}–${clock(end)}</time><strong>${esc(label)}</strong><small>自习</small></button>`;
     }).join('');
@@ -133,18 +133,20 @@ function renderCalendar() {
   if($('study-dialog').open)renderRecommendations();
 }
 
-function studyUnavailable(g,date){
+function studyUnavailable(g,date,result){
   if(g.conflict)return '课程时间冲突';
   if(![g.before,g.after].filter(Boolean).every(c=>locations[c.building||c.reference_building]))return '请完善上课地点';
   if(!publicData)return '暂未读取教室数据';
   if(!hasCompleteClassroomData(publicData.snapshot,date))return '暂无教室数据';
+  if(result?.reason==='travel')return '转场时间不足';
   return '暂无连续空闲教室';
 }
 
 function distanceLabel(n){return n<1?'同楼':n<1000?`约 ${Math.round(n/10)*10} 米`:`约 ${(n/1000).toFixed(1)} 公里`;}
 function routeLabel(c) {
-  return (c.previousTravel?`<small>上一堂 → 这里：${distanceLabel(c.previousDistance)} · ${c.previousTravel} 分钟</small>`:'')+
-    (c.nextTravel?`<small>这里 → 下一堂：${distanceLabel(c.nextDistance)} · ${c.nextTravel} 分钟</small>`:'');
+  if(c.previousRoom&&c.nextRoom)return '<small>前后两堂课都在这里，无需换教室</small>';
+  return (c.previousRoom?'<small>留在上堂课教室，无需移动</small>':c.previousTravel?`<small>上一堂 → 这里：${distanceLabel(c.previousDistance)} · ${c.previousTravel} 分钟</small>`:'')+
+    (c.nextRoom?'<small>下一堂课就在这里</small>':c.nextTravel?`<small>这里 → 下一堂：${distanceLabel(c.nextDistance)} · ${c.nextTravel} 分钟</small>`:'');
 }
 function renderRecommendations() {
   const slot=scheduleSlots.get(activeStudyKey);

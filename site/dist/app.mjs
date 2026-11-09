@@ -43,32 +43,48 @@ function options(){return {date:$('date').value,start:minute($('start').value),e
 function valid(o){if(!data.snapshot.queries.some(q=>q.date===o.date))throw Error('这一天暂无课表，等待门户提供数据。');if(o.end!==null&&o.end<=o.start)throw Error('结束时间须晚于开始时间，暂不支持跨天查询。');if(o.start>=1440)throw Error('开始时间须早于 24:00。');}
 const timelineLabels={free:'可自习',occupied:'课表占用',closed:'未开放',unknown:'未确认'};
 const rulerObserver=new ResizeObserver(()=>layoutRuler());
-let rulerScale;
+let rulerScale,rulerStart,rulerOffset=0;
 function rulerHTML(scale) {
-  return `<div class="time-ruler" aria-label="教室时间刻度"><div class="legend"><span>可用</span><span class="occupied">占用</span><span class="unknown">未确认 / 未开放</span></div><div class="ruler-axis">${scale.ticks.map(time=>`<span class="ruler-tick" data-time="${time}" style="left:${(time-scale.from)/(scale.to-scale.from)*100}%"><span class="ruler-label">${clock(time)}</span></span>`).join('')}</div></div>`;
+  return `<div class="time-ruler" aria-label="教室时间刻度"><div class="legend"><span>可用</span><span class="occupied">占用</span><span class="unknown">未确认 / 未开放</span><small class="ruler-swipe" hidden>左右滑动</small></div><div class="ruler-scroll" tabindex="0" aria-label="时间刻度，可左右滑动"><div class="ruler-axis">${scale.ticks.map(time=>`<span class="ruler-tick" data-time="${time}" style="left:${(time-scale.from)/(scale.to-scale.from)*100}%"><span class="ruler-label">${clock(time)}</span></span>`).join('')}</div></div></div>`;
+}
+function scrollTimelines(left) {
+  rulerOffset=left;
+  for(const el of $('results').querySelectorAll('.ruler-scroll,.room-chart'))if(Math.abs(el.scrollLeft-left)>.5)el.scrollLeft=left;
 }
 function layoutRuler() {
-  const axis=$('results').querySelector('.ruler-axis');
+  const axis=$('results').querySelector('.ruler-axis'),viewport=axis?.parentElement;
   if(!axis||!rulerScale)return;
-  const ticks=[...axis.children],labels=ticks.map(t=>t.firstElementChild);
-  const width=axis.getBoundingClientRect().width;
+  const ticks=[...axis.children],labels=ticks.map(t=>t.firstElementChild),width=viewport.getBoundingClientRect().width;
   if(!width)return;
   const sizes=labels.map(label=>label.getBoundingClientRect());
   const signature=JSON.stringify([width,...sizes.map(s=>[s.width,s.height])]);
   if(axis.dataset.layout===signature)return;
-  const rows=timelineLabelRows(rulerScale,width,sizes.map(s=>s.width));
-  const lineHeight=Math.max(...sizes.map(s=>s.height))+5;
-  rows.forEach((position,i)=>{
-    ticks[i].style.height=(6+position.row*lineHeight)+'px';
+  const layout=timelineLabelRows(rulerScale,width,sizes.map(s=>s.width));
+  const lineHeight=Math.max(...sizes.map(s=>s.height))+7;
+  $('results').style.setProperty('--timeline-width',layout.width+'px');
+  $('results').style.setProperty('--timeline-gutter',layout.gutter+'px');
+  $('results').querySelector('.ruler-swipe').hidden=layout.width+2*layout.gutter<=width+1;
+  layout.labels.forEach((position,i)=>{
+    ticks[i].dataset.row=position.row;
     labels[i].style.left=(position.left-position.x)+'px';
+    labels[i].style.top=(position.row*lineHeight)+'px';
   });
-  axis.style.height=(12+(1+Math.max(...rows.map(p=>p.row)))*lineHeight)+'px';
+  axis.style.height=(2*lineHeight+6)+'px';
   axis.dataset.layout=signature;
+  const left=Math.max(0,Math.min(layout.width+2*layout.gutter-width,((rulerStart??rulerScale.from)-rulerScale.from)/(rulerScale.to-rulerScale.from)*layout.width));
+  scrollTimelines(left);
 }
 function syncRuler(scale) {
   rulerObserver.disconnect();rulerScale=scale;
   const axis=$('results').querySelector('.ruler-axis');
-  if(axis){layoutRuler();rulerObserver.observe(axis);for(const label of axis.querySelectorAll('.ruler-label'))rulerObserver.observe(label);}
+  if(!axis)return;
+  layoutRuler();rulerObserver.observe(axis.parentElement);
+  for(const label of axis.querySelectorAll('.ruler-label'))rulerObserver.observe(label);
+  for(const el of $('results').querySelectorAll('.ruler-scroll,.room-chart'))el.addEventListener('scroll',()=>{
+    if(!el.isConnected||Math.abs(el.scrollLeft-rulerOffset)<.5)return;
+    rulerStart=scale.from+el.scrollLeft/axis.getBoundingClientRect().width*(scale.to-scale.from);
+    scrollTimelines(el.scrollLeft);
+  },{passive:true});
 }
 function chart(room,scale) {
   const segments=timelineSegments(room,data.snapshot.periods,scale);
