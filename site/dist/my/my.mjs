@@ -1,3 +1,4 @@
+import {compactViewport,readView,saveView} from '../view-preferences.mjs';
 import {installGuide} from '../guide.mjs';
 import {beijingNow,clock,minute} from '../engine.mjs';
 import {installPickers,syncPickers} from '../field-pickers.mjs';
@@ -14,7 +15,10 @@ const shortDate=d=>`${Number(d.slice(5,7))}月${Number(d.slice(8,10))}日`;
 const place=c=>[c.place,c.room].filter(Boolean).join(' ');
 const title=c=>c.title||'未命名课程';
 const seatLabel=room=>roomCapacity(room)===null?'座位数未知':roomCapacity(room)+' 座';
-let session={user:null,csrf:''}, selectedDate=beijingNow().date, view=matchMedia('(max-width:760px)').matches?'day':'week';
+let session={user:null,csrf:''}, selectedDate=beijingNow().date, view=readView('timetable',['agenda','day','week'],compactViewport.matches?'agenda':'week');
+let accountRequested=new URLSearchParams(location.search).get('account')==='1';
+const endedDates=new Set();let agendaNextEnd=Infinity;
+compactViewport.addEventListener('change',()=>{view=readView('timetable',['agenda','day','week'],compactViewport.matches?'agenda':'week');renderCalendar();});
 let calendar={events:[],courses:[]}, publicData=null, revision=null, preference='balanced', authMode='login';
 let editing=null, selectedEvent=null, chosenBuilding='', previewTimer, previewSequence=0, validPreview=false;
 let previewController=null,previewKey='',previewCache=new Map(),calendarRenderPending=false;
@@ -62,7 +66,7 @@ function acceptSession(result) {
   studyChoices=result.preferences?.study_choices||{};
   $('proximity').value=preference;
   $('auth').hidden=!!session.user;$('timetable').hidden=!session.user;$('account-button').hidden=!session.user;
-  $('account-button').textContent=session.user?.username||'账号';
+  $('account-button').textContent='账号';$('account-button').title=session.user?.username||'';
   if(!session.user) {$('calendar').replaceChildren();$('study-results').replaceChildren();}
 }
 
@@ -98,13 +102,16 @@ function renderCalendar() {
   calendarRenderPending=false;
   $('calendar-date').value=selectedDate;
   syncPickers();
+  $('agenda-view').setAttribute('aria-pressed',String(view==='agenda'));
   $('day-view').setAttribute('aria-pressed',String(view==='day'));
   $('week-view').setAttribute('aria-pressed',String(view==='week'));
   const first=addDays(selectedDate,-weekday(selectedDate)),now=beijingNow(),today=now.date;
   const dates=Array.from({length:7},(_,i)=>addDays(first,i));
-  $('schedule-content').classList.toggle('day-view',view==='day');
-  $('week-strip').innerHTML=(view==='week'?'<span class="time-corner" aria-hidden="true"></span>':'')+dates.map((d,i)=>`<button type="button" data-date="${d}" aria-label="${shortDate(d)} 星期${days[i]}" aria-pressed="${d===selectedDate}" class="${d===today?'today':''}"><span>${days[i]}</span><b>${Number(d.slice(8))}</b></button>`).join('');
-  const visibleDates=view==='day'?[selectedDate]:dates;
+  $('schedule-content').classList.toggle('day-view',view!=='week');
+  $('schedule-content').classList.toggle('agenda-view',view==='agenda');
+  $('calendar').classList.toggle('agenda',view==='agenda');
+  document.querySelector('.schedule-legend').hidden=view==='agenda';
+  const visibleDates=view==='week'?dates:[selectedDate];
   const visibleEvents=calendar.events.filter(e=>visibleDates.includes(e.date));
   scheduleSlots=new Map();
   for(const d of visibleDates) {
@@ -116,6 +123,19 @@ function renderCalendar() {
       const best=r.selected;
       scheduleSlots.set(key,{date:d,gap:g,result:r,best,start:best?.start??g.start,end:best?.end??g.end});
     }
+  }
+  const dayMessage=d=>![...scheduleSlots.values()].some(slot=>slot.date===d)?'':!publicData?'正在读取教室数据':!hasCompleteClassroomData(publicData.snapshot,d)?'当天暂无教室数据':'';
+  $('week-strip').innerHTML=(view==='week'?'<span class="time-corner" aria-hidden="true"></span>':'')+dates.map((d,i)=>`<button type="button" data-date="${d}" aria-label="${shortDate(d)} 星期${days[i]}" aria-pressed="${d===selectedDate}" class="${d===today?'today':''}"><span>${days[i]}</span><b>${Number(d.slice(8))}</b>${view==='week'&&dayMessage(d)?`<small class="date-data-note">${dayMessage(d)}</small>`:''}</button>`).join('');
+  $('calendar-data-status').textContent=view==='week'?'':dayMessage(selectedDate);
+  $('calendar-data-status').hidden=!$('calendar-data-status').textContent;
+  $('study-tools').hidden=!scheduleSlots.size;
+  $('study-preference').hidden=![...scheduleSlots.values()].some(s=>s.result.full.length&&s.gap.kind!=='all-day');
+  renderedToday=today;
+  if(view==='agenda'){
+    renderedWindow=null;
+    renderAgenda(visibleEvents,now,!!dayMessage(selectedDate));
+    if($('study-dialog').open)renderRecommendations();
+    return;
   }
   const window=scheduleWindow(visibleEvents,[...scheduleSlots.values()],visibleDates.includes(today)?minute(now.time):null),duration=window.end-window.start;
   renderedWindow=window;renderedToday=today;
@@ -129,7 +149,7 @@ function renderCalendar() {
       const p=schedulePosition(start,end,window),description=`${e.start_time}–${e.end_time} ${title(e)} ${place(e)}${e.conflict?' 时间冲突':''}`;
       return `<button type="button" class="schedule-event course-item${e.conflict?' conflict':''}${end-start<65?' compact':''}${end-start<35?' tiny':''}" data-course="${esc(e.id)}" data-original="${e.original_date}" style="top:${p.top}%;height:${p.height}%;left:${lane/columns*100}%;width:${100/columns}%" aria-label="${esc(description)}" title="${esc(description)}"><div class="event-content"><time>${e.start_time}–${e.end_time}</time><div class="event-details"><strong>${esc(title(e))}</strong><small>${esc(place(e))}</small></div>${e.conflict?'<small class="conflict-note">时间冲突</small>':''}</div></button>`;
     }).join('');
-    const studies=[...scheduleSlots.entries()].filter(([,s])=>s.date===d).map(([key,{gap:g,result:r,best,start,end}])=>{
+    const studies=[...scheduleSlots.entries()].filter(([,s])=>s.date===d&&!dayMessage(d)).map(([key,{gap:g,result:r,best,start,end}])=>{
       const p=schedulePosition(start,end,window,0);
       const label=best?`${best.building} ${best.room.room}`:studyUnavailable(g,d,r);
       const description=`${clock(start)}–${clock(end)} 自习：${label}${best?`，${seatLabel(best.room)}`:''}`;
@@ -145,7 +165,25 @@ function renderCalendar() {
   if($('study-dialog').open)renderRecommendations();
 }
 
+function renderAgenda(events,now,missingData){
+  const rows=events.map(e=>({start:minute(e.start_time),end:minute(e.end_time),kind:'course',html:`<button type="button" class="agenda-item agenda-course" data-course="${esc(e.id)}" data-original="${e.original_date}"><span class="agenda-time">${e.start_time}–${e.end_time}</span><span class="agenda-detail"><strong>${esc(title(e))}</strong><span>${esc(place(e))}</span>${e.conflict?'<span class="conflict-note">课程时间冲突</span>':''}</span><span class="agenda-kind">课程</span></button>`}));
+  if(!missingData)for(const [key,{gap:g,result:r,best,start,end,date}] of scheduleSlots){
+    const label=best?`${best.building} ${best.room.room}`:studyUnavailable(g,date,r);
+    rows.push({start,end,kind:'study',html:`<button type="button" class="agenda-item agenda-study${best?'':' unavailable'}" data-study="${esc(key)}" data-study-kind="${g.kind}"><span class="agenda-time">${clock(start)}–${clock(end)}</span><span class="agenda-detail"><strong>${esc(label)}</strong>${best?`<span>${esc(seatLabel(best.room))}</span>`:''}</span><span class="agenda-kind">推荐自习</span></button>`});
+  }
+  rows.sort((a,b)=>a.start-b.start||(a.kind===b.kind?a.end-b.end:a.kind==='course'?-1:1));
+  const isToday=selectedDate===now.date,time=minute(now.time);
+  agendaNextEnd=isToday?Math.min(...rows.filter(r=>r.end>time).map(r=>r.end)):Infinity;
+  const ended=rows.filter(r=>isToday&&r.end<=time),upcoming=rows.filter(r=>!isToday||r.end>time);
+  $('calendar').innerHTML=`<section class="agenda-list" data-day="${selectedDate}" aria-label="${shortDate(selectedDate)}日程">${upcoming.map(r=>r.html).join('')||`<p class="agenda-empty">${ended.length?'今天的安排已结束':events.length||missingData?'暂无课程安排':'这一天暂无安排'}</p>`}${ended.length?`<details class="agenda-ended" data-date="${selectedDate}" ${endedDates.has(selectedDate)?'open':''}><summary>已结束 ${ended.length} 项</summary>${ended.map(r=>r.html).join('')}</details>`:''}</section>`;
+}
+$('calendar').addEventListener('toggle',event=>{
+  if(!event.target.matches('.agenda-ended'))return;
+  if(event.target.open)endedDates.add(event.target.dataset.date);else endedDates.delete(event.target.dataset.date);
+},true);
+
 function updateCurrentTime(){
+  if(view==='agenda'){const now=beijingNow();if(session.user&&!document.hidden&&(renderedToday!==now.date||selectedDate===now.date&&minute(now.time)>=agendaNextEnd))renderCalendar();return;}
   if(!session.user||!renderedWindow||document.hidden)return;
   const now=beijingNow(),time=minute(now.time),column=$('calendar').querySelector(`[data-day="${now.date}"]`);
   if(renderedToday!==now.date||(column&&(time<renderedWindow.start||time>=renderedWindow.end))){
@@ -288,12 +326,12 @@ $('today').onclick=async()=>{
 $('previous-week').onclick=()=>goDate(addDays(selectedDate,-7));
 $('next-week').onclick=()=>goDate(addDays(selectedDate,7));
 $('week-strip').onclick=e=>{const b=e.target.closest('[data-date]');if(b)goDate(b.dataset.date);};
-for(const mode of ['day','week'])$(mode+'-view').onclick=()=>{view=mode;renderCalendar();};
+for(const mode of ['agenda','day','week'])$(mode+'-view').onclick=()=>{view=mode;saveView('timetable',view);renderCalendar();};
 $('refresh-classrooms').onclick=()=>loadPublic(true);
 $('proximity').onchange=async()=>{
-  const next=$('proximity').value;$('proximity').disabled=true;
+  const next=$('proximity').value;$('proximity').disabled=true;$('preference-error').textContent='';
   try {const r=await api('/api/me/preferences',{proximity:next},'PATCH');preference=r.preferences.proximity;studyChoices=r.preferences.study_choices||{};renderCalendar();}
-  catch(e){$('notice').textContent=e.message;$('proximity').value=preference;}
+  catch(e){$('preference-error').textContent=e.message;$('proximity').value=preference;}
   finally{$('proximity').disabled=false;}
 };
 
@@ -330,9 +368,15 @@ $('download-recovery').onclick=()=>{
   const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='虚室-恢复码.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);$('recovery-notice').textContent='已下载';
 };
 for(const b of document.querySelectorAll('.close-dialog'))b.onclick=()=>b.closest('dialog').close();
-$('study-dialog').addEventListener('close',()=>{activeStudyKey=null;studyChoiceError='';});
+$('study-dialog').addEventListener('close',()=>{activeStudyKey=null;studyChoiceError='';$('preference-error').textContent='';});
 $('recovery-dialog').addEventListener('close',()=>$('recovery-code').value='');
 $('account-button').onclick=()=>{$('account-title').textContent=session.user.username;$('account-notice').textContent='';$('account-dialog').showModal();};
+function showRequestedAccount(){
+  if(!accountRequested||!session.user||document.querySelector('dialog[open]'))return;
+  accountRequested=false;$('account-button').click();
+  const url=new URL(location.href);url.searchParams.delete('account');history.replaceState(null,'',url);
+}
+document.addEventListener('close',showRequestedAccount,true);
 $('logout').onclick=async()=>{try{acceptSession(await api('/api/auth/logout',{}));$('notice').textContent='';}catch(e){$('account-notice').textContent=e.message;}};
 for(const [id,action] of [['password-form','password'],['delete-form','delete']])$(id).onsubmit=async e=>{
   e.preventDefault();const form=e.currentTarget,button=form.querySelector('button');button.disabled=true;
@@ -347,6 +391,11 @@ $('weekdays').innerHTML=days.map((d,i)=>`<label><input type="checkbox" value="${
 $('month-weekday').innerHTML='<option value="" disabled>请选择</option>'+days.map((d,i)=>`<option value="${i}">星期${d}</option>`).join('');
 function chooseBuilding(b){
   chosenBuilding=b;
+  $('chosen-place').textContent=b||'选择上课地点';
+  $('course-place-action').hidden=!b;
+  $('course-place-selector').open=false;
+  document.querySelector('.course-place-heading').hidden=!b;
+  $('course-room').disabled=!b;
   for(const x of $('place-choices').children)x.setAttribute('aria-pressed',String(x.dataset.building===b));
   $('custom-location').hidden=b!=='其他地点';$('course-place').required=b==='其他地点';
   const optionalRoom=isSportsLocation(b)||b==='其他地点',room=$('course-room');
@@ -445,6 +494,11 @@ function recurrenceFields(){
   for(const el of $('recurrence-fields').querySelectorAll('input,select'))el.disabled=!!el.closest('[hidden]');
   for(const el of $('weekdays').querySelectorAll('input'))el.disabled=$('weekly-fields').hidden;
   for(const group of document.querySelectorAll('[data-choice-for]'))for(const button of group.children)button.setAttribute('aria-pressed',String(button.dataset.value===$(group.dataset.choiceFor).value));
+  const units={daily:'天',weekly:'周',monthly:'个月',yearly:'年'};
+  const times=freq==='weekly'?Math.max(1,$('weekdays').querySelectorAll('input:checked').length):1;
+  const rule=freq==='none'?'不重复':`每 ${interval} ${units[freq]||'周'} ${times} 次`;
+  const ending=end==='until'?($('until').value?`${$('until').value} 结束`:'指定结束日期'):end==='count'?($('repeat-count').value?`共 ${$('repeat-count').value} 次`:'指定次数'):'不设结束';
+  $('recurrence-description').textContent=rule+(freq==='none'?'':`，${ending}`);
   syncPickers();
 }
 for(const group of document.querySelectorAll('[data-choice-for]'))group.onclick=e=>{
@@ -544,7 +598,8 @@ function openEditor(c=null,scope='all',event=null){
   initiallyStarted=$('start-status').value==='started';
   $('course-place').value=c?.place||'';$('reference-building').value=c?.reference_building||'';$('course-room').value=c?.room||'';
   chooseBuilding(c?(c.building||'其他地点'):'');
-  $('frequency').value=r.freq||'';$('interval').value=r.interval??'';
+  $('frequency').value=r.freq||'weekly';$('interval').value=r.interval??1;
+  $('recurrence-details').open=false;
   for(const cb of $('weekdays').querySelectorAll('input'))cb.checked=(r.weekdays||(c?[weekday(first)]:[])).includes(Number(cb.value));
   $('month-mode').value=r.mode||'';$('month-day').value=r.month_day??'';$('nth').value=r.nth??'';$('month-weekday').value=r.weekday??'';
   $('year-month').value=r.month??(c&&r.freq==='yearly'?Number(first.slice(5,7)):'');$('year-day').value=r.month_day??(c&&r.freq==='yearly'?Number(first.slice(8)):'');
@@ -561,7 +616,7 @@ $('add-course').onclick=()=>openEditor();
 $('course-form').oninput=e=>{
   if(e.target.tagName==='SELECT'||e.target.type==='checkbox'||e.target.type==='date')return;
   if(e.target.id==='course-room'){$('room-error').textContent='';$('course-room').setAttribute('aria-invalid','false');}
-  if(e.target.id==='interval')recurrenceFields();
+  if(['interval','repeat-count'].includes(e.target.id))recurrenceFields();
   schedulePreview();
 };
 $('course-room').onblur=()=>{if($('course-room').required&&!$('course-room').value.trim()){$('room-error').textContent='请填写教室号';$('course-room').setAttribute('aria-invalid','true');}};
@@ -577,7 +632,7 @@ $('course-form').onchange=e=>{
     $('month-day').value=Number(d.slice(8));$('month-weekday').value=weekday(d);$('nth').value=Math.ceil(Number(d.slice(8))/7);
     $('year-month').value=Number(d.slice(5,7));$('year-day').value=Number(d.slice(8));
   }
-  if(['start-status','this-week','first-date','frequency','month-mode','repeat-end','interval'].includes(e.target.id))recurrenceFields();
+  if(e.target.closest('#weekdays')||['start-status','this-week','first-date','frequency','month-mode','repeat-end','interval','until','repeat-count'].includes(e.target.id))recurrenceFields();
   schedulePreview();
 };
 $('course-dialog').addEventListener('close',()=>{if($('course-dialog').open)return;cancelPreview();previewKey='';previewCache.clear();validPreview=false;if(calendarRenderPending)requestAnimationFrame(()=>renderCalendar());});
@@ -637,7 +692,7 @@ async function checkSync(){
     if(r.user && r.user.revision!==revision)await loadCalendar();
     if(r.user){const status=await api('/api/collector/status');if(status.fetched_at!==publicData?.snapshot?.fetched_at)await loadPublic();}
   }catch(e){$('notice').textContent=e.message;}
-  finally{checking=false;}
+  finally{checking=false;showRequestedAccount();}
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){updateCurrentTime();checkSync();}});
 window.addEventListener('pageshow',()=>{updateCurrentTime();checkSync();});

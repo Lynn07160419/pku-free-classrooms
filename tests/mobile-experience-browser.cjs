@@ -1,0 +1,132 @@
+// Mocked acceptance of the mobile-first views; never writes a real account.
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const base=process.env.PKU_SITE_URL||'http://127.0.0.1:8873';
+const out=process.env.PKU_EXPERIENCE_QA_DIR||'.runtime/mobile-experience/qa';
+const fixture=JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_100728/snapshot.json'));
+const originalDates=[...new Set(fixture.queries.map(q=>q.date))].sort();
+for(const query of fixture.queries)query.date='2026-11-'+(10+originalDates.indexOf(query.date));
+fixture.fetched_at='2026-11-10T16:00:00+08:00';
+const publicData={snapshot:fixture,config:JSON.parse(fs.readFileSync('config/opening_hours.json')),sync_mode:'mobile',collector:{mode:'mobile',status:'ready',fetched_at:fixture.fetched_at}};
+const course=(id,start,end,title)=>({id,version:1,date:'2026-11-10',original_date:'2026-11-10',start_date:'2026-11-10',title,start_time:start,end_time:end,place:'三教',building:'三教',room:'302',recurrence:{freq:'weekly',interval:1,weekdays:[1],end:'forever'}});
+async function setup(browser,width){
+  const context=await browser.newContext({viewport:{width,height:844},hasTouch:width<=760,geolocation:{latitude:39.9928,longitude:116.3126},permissions:['geolocation']});
+  await context.addInitScript(()=>{localStorage.setItem('xushi-guide:done','seen');const D=Date;globalThis.Date=class extends D{constructor(...args){super(...(args.length?args:['2026-11-10T16:00:00+08:00']));}static now(){return new D('2026-11-10T16:00:00+08:00').getTime();}};});
+  const state={revision:1,events:[course('morning','08:00','09:50','大学英语'),course('evening','18:40','20:30','社会研究方法与数据分析专题讨论')],preference:'balanced',choices:{},failSave:false,saved:[],missing:false};
+  const profile=()=>({user:{username:'预览',revision:state.revision},csrf:'mock',preferences:{proximity:state.preference,study_choices:state.choices}});
+  await context.route('**/api/**',async route=>{
+    const path=new URL(route.request().url()).pathname,method=route.request().method();let json,status=200;
+    if(path==='/api/auth/session')json=profile();
+    else if(path==='/api/data')json=state.missing?{...publicData,snapshot:{...fixture,queries:[]}}:publicData;
+    else if(path==='/api/collector/status')json=publicData.collector;
+    else if(path==='/api/me/calendar')json={...profile(),events:state.events,courses:state.events};
+    else if(path==='/api/me/courses/preview')json={dates:['2026-11-10']};
+    else if(path==='/api/me/courses'&&method==='POST'){
+      if(state.failSave){status=503;json={error:'保存失败，请重试'};}
+      else {state.saved.push(route.request().postDataJSON());state.revision++;json=profile();}
+    }else if(path==='/api/me/preferences'){
+      const body=route.request().postDataJSON();if(body.proximity)state.preference=body.proximity;
+      if(body.study_choice){const {key,building,room}=body.study_choice;state.choices[key]={building,room};}
+      state.revision++;json=profile();
+    }else throw Error('Unexpected request '+method+' '+path);
+    await route.fulfill({status,json});
+  });
+  const page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));
+  return {context,page,state,errors};
+}
+async function noOverflow(page){assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'The page must not scroll sideways');}
+(async()=>{
+  fs.mkdirSync(out,{recursive:true});const browser=await chromium.launch({channel:'chrome',headless:true}),metrics=[];
+  try {for(const width of [390,320,768,1440]){
+    const {context,page,state,errors}=await setup(browser,width);
+    await page.goto(base+'/');await page.locator('[data-timetable-building]').waitFor();await noOverflow(page);
+    if(width<=760){
+      assert.equal(await page.locator('[data-result-view="list"]').getAttribute('aria-pressed'),'true');
+      assert.equal(await page.locator('.room-result').first().getAttribute('data-status'),'free');
+      const first=await page.locator('.room-result').first().boundingBox();metrics.push({width,first_result_top:first.y});
+      if(width===390)assert(first.y<=300,'First classroom must appear within 300px');
+      assert.equal(await page.locator('.room-result:visible').count(),6);
+      await page.screenshot({path:`${out}/classrooms-${width}.png`,fullPage:true});
+      await page.locator('.room-toggle').click();assert((await page.locator('.room-result:visible').count())>6);
+      await page.locator('.room-toggle').click();
+      await page.locator('#locate').click();await page.locator('#locate-label').filter({hasText:'重新定位'}).waitFor();
+      await page.locator('#building-selector summary').click();assert.equal(await page.locator('#building-choices button:visible').count(),10);
+      assert.equal(await page.locator('#building-choices button small').count(),10);
+      await page.locator('[data-choose="一教"]').click();assert.equal(await page.locator('#building-selector').getAttribute('open'),null);
+      await page.locator('#filter-disclosure summary').click();await page.locator('#only-free').check();
+      assert.match(await page.locator('#filter-label').innerText(),/1/);
+      assert((await page.locator('.room-result').evaluateAll(es=>es.map(e=>e.dataset.status))).every(x=>x==='free'));
+      await page.locator('#only-free').uncheck();await page.locator('#filter-disclosure summary').click();
+    }
+    await page.locator('[data-result-view="timeline"]').click();await page.locator('.room-board').waitFor();
+    await page.reload();assert.equal(await page.locator('[data-result-view="timeline"]').getAttribute('aria-pressed'),'true');
+    if(width===390){
+      await page.setViewportSize({width:1440,height:844});
+      await page.locator('[data-result-view="list"]').click();
+      await page.setViewportSize({width,height:844});
+      await page.locator('.room-board').waitFor();
+      assert.equal(await page.locator('[data-result-view="timeline"]').getAttribute('aria-pressed'),'true','Desktop view choices do not replace the mobile preference');
+    }
+    await page.locator('[data-result-view="list"]').click();
+    await page.locator('#range-mode').click();await page.locator('#start').fill('14:00');await page.locator('#end').fill('15:00');
+    await page.locator('.room-result').first().waitFor();assert.equal(await page.locator('button[type="submit"]').count(),0);
+    await page.locator('[data-result-view="timeline"]').click();
+    assert.equal(await page.locator('#start').inputValue(),'14:00');assert.equal(await page.locator('#end').inputValue(),'15:00');
+    await page.locator('[data-result-view="list"]').click();
+    await page.locator('#start').fill('23:00');await page.locator('#end').fill('23:30');
+    if(width<=760)await page.locator('#filter-disclosure summary').click();
+    await page.locator('#only-free').check();assert.match(await page.locator('#results').innerText(),/没有符合条件的教室/);
+    await page.locator('#only-free').uncheck();if(width<=760)await page.locator('#filter-disclosure summary').click();
+    await page.locator('#now-mode').click();
+    if(width===390){
+      await page.locator('.account-link').click();await page.locator('#account-dialog').waitFor({state:'visible'});
+      assert.equal(await page.locator('#account-title').innerText(),'预览');await page.locator('#account-dialog .close-dialog').click();
+    }
+    await page.goto(base+'/my/');await page.locator('#add-course').waitFor();
+    if(width>760)await page.locator('#agenda-view').click();
+    await page.locator('.agenda-study').first().waitFor();await noOverflow(page);
+    assert.equal(await page.locator('.agenda-ended').getAttribute('open'),null);
+    assert.equal(await page.locator('.agenda-course:visible').count(),1);
+    assert((await page.locator('.agenda-study:visible').first().boundingBox()).height<150);
+    await page.screenshot({path:`${out}/agenda-${width}.png`,fullPage:true});
+    await page.locator('.agenda-ended summary').click();assert.equal(await page.locator('.agenda-course:visible').count(),2);
+    await page.locator('.agenda-ended summary').click();
+    await page.locator('.agenda-study:visible').first().click();await page.locator('#study-dialog').waitFor();
+    await page.locator('#proximity').selectOption('previous');await page.waitForFunction(()=>!document.querySelector('#proximity').disabled);
+    assert.equal(state.preference,'previous');await page.locator('#study-dialog .close-dialog').click();
+    await page.locator('#week-view').click();assert.equal(await page.locator('.day-column').count(),7);await noOverflow(page);
+    await page.locator('#day-view').click();assert.equal(await page.locator('.day-column').count(),1);
+    await page.locator('#agenda-view').click();
+    await page.locator('#add-course').click();
+    assert.equal(await page.locator('#frequency').inputValue(),'weekly');assert.equal(await page.locator('#interval').inputValue(),'1');assert.equal(await page.locator('#repeat-end').inputValue(),'forever');
+    assert.equal(await page.locator('#recurrence-details').getAttribute('open'),null);
+    await page.screenshot({path:`${out}/course-${width}.png`,fullPage:true});
+    await page.locator('[data-choice-for="start-status"] [data-value="started"]').click();
+    await page.locator('#weekdays input[value="1"]').check();await page.locator('[data-period="0"]').click();await page.locator('[data-period="1"]').click();
+    await page.locator('#weekdays input[value="3"]').check();assert.match(await page.locator('#recurrence-description').innerText(),/2 次/);
+    await page.locator('#weekdays input[value="3"]').uncheck();
+    await page.locator('#course-place-selector summary').click();await page.locator('[data-building="邱德拔"]').click();
+    assert.equal(await page.locator('#course-room').getAttribute('required'),null);
+    await page.waitForFunction(()=>!document.querySelector('#save-course').disabled);
+    state.failSave=true;await page.locator('#save-course').click();await page.locator('#course-error').filter({hasText:'保存失败'}).waitFor();
+    state.failSave=false;await page.locator('#save-course').click();await page.locator('#course-dialog').waitFor({state:'hidden'});
+    assert.equal(state.saved.length,1);assert.equal(state.saved[0].recurrence.freq,'weekly');assert.equal(state.saved[0].recurrence.interval,1);assert.equal(state.saved[0].room,'');
+    state.missing=true;await page.locator('#refresh-classrooms').click();await page.locator('#calendar-data-status').filter({hasText:'当天暂无教室数据'}).waitFor();
+    assert.equal(await page.locator('.agenda-study').count(),0);
+    if(width<=760){
+      await page.locator('#add-course').click();
+      await page.setViewportSize({width,height:480});
+      await page.locator('#course-title').fill('软键盘打开时仍可继续填写');
+      const keyboard=await page.locator('#course-dialog').evaluate(el=>{const actions=el.querySelector('.form-actions').getBoundingClientRect(),body=el.querySelector('.course-form-body');return {footerVisible:actions.bottom<=innerHeight+1,oneScroll:body.scrollHeight>body.clientHeight&&el.scrollHeight<=el.clientHeight+1,backgroundLocked:getComputedStyle(document.body).overflow==='hidden'};});
+      assert.deepEqual(keyboard,{footerVisible:true,oneScroll:true,backgroundLocked:true});
+      await page.locator('#course-dialog .close-dialog').first().click();await page.setViewportSize({width,height:844});
+      await page.addStyleTag({content:':root {font-size:200%}'});await noOverflow(page);
+      await page.locator('#add-course').click();await noOverflow(page);
+      await page.screenshot({path:`${out}/course-enlarged-${width}.png`});await page.locator('#course-dialog .close-dialog').first().click();
+    }
+    assert.deepEqual(errors,[]);await context.close();
+  }
+  fs.writeFileSync(out+'/metrics.json',JSON.stringify(metrics,null,2));console.log(JSON.stringify({passed:true,metrics}));
+  }finally{await browser.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});

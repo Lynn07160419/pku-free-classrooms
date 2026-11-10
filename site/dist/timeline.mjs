@@ -36,7 +36,7 @@ export function timelineSegments(room, periods, scale) {
 export function timelineHorizontalLayout(scale,textScale=1,minimumWidth=0) {
   let x=0;
   const labels=scale.ticks.map((time,i)=>{
-    if(i)x+=Math.max(40,(time-scale.ticks[i-1])*.8)*textScale;
+    if(i)x+=Math.max(48,(time-scale.ticks[i-1])*.8)*textScale;
     return {time,x};
   });
   const width=Math.max(x,minimumWidth),stretch=x?width/x:1;

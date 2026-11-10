@@ -53,7 +53,7 @@ test('horizontal intervals keep endpoint labels apart, including enlarged text',
   const layout=timelineHorizontalLayout(scale,size);
   assert.deepEqual(layout.labels.map(l=>l.time),scale.ticks);
   assert.equal(layout.labels[0].x,0);assert.equal(layout.labels.at(-1).x,layout.width);
-  for(let i=1;i<layout.labels.length;i++)assert(layout.labels[i].x-layout.labels[i-1].x>=40*size);
+  for(let i=1;i<layout.labels.length;i++)assert(layout.labels[i].x-layout.labels[i-1].x>=48*size);
   for(const label of layout.labels)assert.equal(timelineOffset(layout,label.time),label.x);
   const before=layout.labels.find(l=>l.time===610),after=layout.labels.find(l=>l.time===660);
   assert.equal(timelineOffset(layout,635),(before.x+after.x)/2);

@@ -1,4 +1,5 @@
 const {returningPage}=require('./returning-visitor.cjs');
+const {selectQueryBuilding:building,openQueryFilters:filters}=require('./experience-controls.cjs');
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -14,15 +15,16 @@ query.rows.push({...query.rows[0],room:'199',...Object.fromEntries(Array.from({l
    await page.route('**/api/data',r=>r.fulfill({json:fixture}));
    await page.goto((process.env.PKU_SITE_URL||'http://127.0.0.1:8791')+'/');await page.waitForSelector('#date option',{state:'attached'});
    await page.locator('#range-mode').click();await page.locator('#date').selectOption('2026-09-28');
-   await page.locator('[data-choose="一教"]').click();await page.locator('#start').fill('13:00');await page.locator('#end').fill('18:00');await page.locator('.primary').click();
+   await building(page,'一教');await page.locator('#start').fill('13:00');await page.locator('#end').fill('18:00');
    assert(await page.locator('.status.free').count()>0);assert.equal(await page.locator('.plan').count(),1);
    assert.match(await page.locator('.plan').innerText(),/换 1 次/);
    assert.doesNotMatch(await page.locator('#plans').innerText(),/没有全程空闲/);
    assert(await page.locator('#transfer-link').isVisible());await page.locator('#transfer-link').click();
    assert(new URL(page.url()).hash==='#plans');
-   await page.locator('#only-free').check();assert(await page.locator('.room').count()>0);assert.equal(await page.locator('.plan').count(),1);
-   await page.locator('[data-choose="理教"]').click();assert(await page.locator('.status.free').count()>0);assert(await page.locator('.plan').count()>0);
-   await page.locator('[data-choose="一教"]').click();await page.locator('[data-floor="1"]').click();
+   await filters(page);await page.locator('#only-free').check();assert(await page.locator('.room').count()>0);assert.equal(await page.locator('.plan').count(),1);
+   await page.locator('#transfer').selectOption('10');assert.match(await page.locator('#filter-label').innerText(),/2/);await page.locator('#transfer').selectOption('5');
+   await building(page,'理教');assert(await page.locator('.status.free').count()>0);assert(await page.locator('.plan').count()>0);
+   await building(page,'一教');await filters(page);await page.locator('[data-floor="1"]').click();
    for(const room of await page.locator('.plan-step small').allTextContents())assert.match(room,/一教 1\d\d/);
    await page.locator('#now-mode').click();assert.equal(await page.locator('.plan').count(),0);assert(await page.locator('#transfer-link').isHidden());
    assert.deepEqual(errors,[]);await page.close();

@@ -48,7 +48,7 @@ async function scenario(browser, viewport, test) {
     await scenario(browser, {width:320,height:568}, async (page, guide, skip, replay) => {
       await visit(page, '/my/');
       await guide.getByRole('heading', {name:'登录后打开个人课表'}).waitFor();
-      await page.addStyleTag({content:'html {font-size:200%}'});
+      await page.addStyleTag({content:':root {font-size:200%}'});
       await page.waitForFunction(() => {
         const rect = document.querySelector('.guide-skip').getBoundingClientRect();
         return rect.width > 0 && rect.top >= 0 && rect.bottom <= innerHeight;

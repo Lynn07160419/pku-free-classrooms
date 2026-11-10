@@ -53,7 +53,7 @@ const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_10
  assert.equal((await order(page))[0],'国关');await assertDistanceOrder(page,locations['国关']);
  await page.evaluate(()=>Object.defineProperty(navigator,'geolocation',{value:{getCurrentPosition(success){success({coords:{latitude:39.9881902,longitude:116.3074195,accuracy:10}});}},configurable:true}));
  await page.locator('#locate').click();await assertDistanceOrder(page,locations['二教']);
- await page.locator('#range-mode').click();await page.locator('#start').fill('23:00');await page.locator('#end').fill('23:30');await page.locator('.primary').click();assert.match(await page.locator('#location-status').innerText(),/没有可直接使用/);
+ await page.locator('#range-mode').click();await page.locator('#start').fill('23:00');await page.locator('#end').fill('23:30');assert.match(await page.locator('#location-status').innerText(),/没有可直接使用/);
  assert.deepEqual(errors,[]);
  await page.setViewportSize({width:390,height:844});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await page.locator('#now-mode').click();await page.locator('#clear-location').click();await page.screenshot({path:'/tmp/pku-buildings-mobile.png'});

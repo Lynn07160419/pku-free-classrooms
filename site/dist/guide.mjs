@@ -1,16 +1,16 @@
 const classroomSteps = [
-  ['.query-controls', '选好自习时间', '「现在去自习」查某个时刻，「安排一段时间」查能连续使用的教室。选好日期和时间，点「查找教室」。'],
+  ['.query-controls', '选好自习时间', '「现在去自习」查某个时刻，「安排一段时间」查能连续使用的教室。日期、时间或教学楼改变后，结果会自动更新。'],
   ['.building-picker', '选教学楼或按距离排序', '点教学楼名称切换结果，也可以点「离我最近」，允许定位后，教学楼会按距离从近到远排列。'],
-  ['.ruler-scroll, .room-filters', '读懂教室时间表', '绿色可用，红色不可用。可按楼层筛选、勾选「只看可用」，或在表格下方展开其余教室。手机可左右滑动查看时间。'],
+  ['.results-toolbar', '查看可用教室', '列表优先显示可用教室和可用时段。可按楼层或可用情况筛选，也可切换到完整时间表，绿色可用、红色不可用。'],
   ['.site-nav a[href="/my/"]', '打开我的课表', '登录后可以记录课程，查看课间推荐的空闲教室。'],
 ];
 const timetableSteps = [
   ['#add-course', '添加课程', '填写上课时间和地点，可添加单次课程，也可设置按周等规则重复。点击课表里的课程可查看或修改。'],
-  ['.calendar-navigation', '切换日期和视图', '用日期和两侧按钮查看其他日子。点「今天」回到当天，再用「日」「周」切换查看范围。'],
-  ['.schedule-legend', '在课间安排自习', '蓝色是课程，绿色是推荐自习。点绿色时段查看或更换教室，也可以自定义筛选。'],
+  ['.calendar-navigation', '切换日期和视图', '用日期和两侧按钮查看其他日子。点「今天」回到当天，用「日程」「日表」「周表」选择展示方式。'],
+  ['.agenda-study, .study-item, .view-controls', '在课间安排自习', '日程中的「推荐自习」和时间表中的绿色时段都可以点开，查看或更换教室，也可以调整偏好和筛选条件。'],
 ];
 const signInSteps = [
-  ['.auth-tabs', '登录后打开个人课表', '第一次使用可以注册账号。登录后可以添加课程、切换日周视图，并在课间选择推荐教室。'],
+  ['.auth-tabs', '登录后打开个人课表', '第一次使用可以注册账号。登录后可以添加课程、切换日程和时间表，并在课间选择推荐教室。'],
 ];
 
 const completionKey = 'xushi-guide:done';
@@ -20,7 +20,8 @@ export function installGuide(page) {
   const entry = document.createElement('div');
   entry.className = 'guide-entry';
   entry.innerHTML = '<button type="button" aria-haspopup="dialog">新手教程</button>';
-  main.prepend(entry);
+  const header=document.querySelector('body > header');
+  header.insertBefore(entry,header.querySelector('.header-right, #account-button'));
   const start = entry.querySelector('button');
 
   const dialog = document.createElement('dialog');

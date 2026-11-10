@@ -1,3 +1,4 @@
+const {clickPlace,showRecurrence}=require('./experience-controls.cjs');
 // Slow preview responses must not block unrelated edits or overwrite a new draft.
 // All personal APIs are mocked; this also checks deployed static assets safely.
 const {returningContext}=require('./returning-visitor.cjs');
@@ -10,11 +11,12 @@ async function blank(page){
  assert.equal(await page.locator('.course-form-body').evaluate(el=>el.scrollTop),0);
  assert.equal(await page.locator('#course-form [aria-pressed=true]').count(),0);
  assert.equal(await page.locator('#weekdays input:checked').count(),0);
- assert(await page.locator('#course-form input,#course-form select').evaluateAll(fields=>fields.filter(e=>e.type!=='checkbox'&&e.id!=='repeat-end').every(e=>e.value==='')));
+ assert(await page.locator('#course-form input,#course-form select').evaluateAll(fields=>fields.filter(e=>e.type!=='checkbox'&&!['repeat-end','frequency','interval'].includes(e.id)).every(e=>e.value==='')));
  assert.equal(await page.locator('#repeat-end').inputValue(),'forever');
  assert.equal(await page.locator('#repeat-end').getAttribute('required'),null);
- assert(await page.locator('#interval').isVisible());
- assert(await page.locator('#repeat-end-label').isVisible());
+ assert.equal(await page.locator('#frequency').inputValue(),'weekly');assert.equal(await page.locator('#interval').inputValue(),'1');
+ assert(!(await page.locator('#interval').isVisible()));
+ assert(!(await page.locator('#repeat-end-label').isVisible()));
  assert(await page.locator('#save-course').isDisabled());
 }
 async function ready(page){await page.waitForFunction(()=>!document.querySelector('#save-course').disabled);}
@@ -57,9 +59,9 @@ async function ready(page){await page.waitForFunction(()=>!document.querySelecto
   await page.locator('#weekdays input[value="3"]').check();
   await click('[data-period="2"]');assert.deepEqual(await page.locator('#period-choices .period-edge').allTextContents(),['开始']);
   await click('[data-period="3"]');assert.deepEqual(await page.locator('#period-choices .period-edge').allTextContents(),['开始','结束']);
-  await click('[data-building="一教"]');await page.locator('#course-room').fill('203');
-  await page.locator('#frequency').selectOption('weekly');assert.equal(await page.locator('#interval').inputValue(),'');assert.equal(await page.locator('#repeat-end').inputValue(),'forever');
-  await page.locator('#interval').fill('1');await ready(page);assert.equal(previewRequests.length,1);
+  await clickPlace(page,'[data-building="一教"]');await page.locator('#course-room').fill('203');
+  await showRecurrence(page);await page.locator('#frequency').selectOption('weekly');assert.equal(await page.locator('#interval').inputValue(),'1');assert.equal(await page.locator('#repeat-end').inputValue(),'forever');
+  await showRecurrence(page);await page.locator('#interval').fill('1');await ready(page);assert.equal(previewRequests.length,1);
   assert.equal(previewRequests[0].recurrence.end,'forever');
   assert.equal(await page.locator('#course-validation').innerText(),'');
   // Neither saving readiness nor dates change when editing these fields.

@@ -44,7 +44,8 @@ async function contained(page){assert(await page.evaluate(()=>document.documentE
   assert.equal(await page.locator('.day-column').count(),7);
   assert.equal(await page.locator('.course-item').count(),14);
   assert.equal(await page.locator('.study-item:not(.unavailable)').count(),9);
-  assert.equal(await page.locator('.study-item.unavailable').count(),12);
+  assert.equal(await page.locator('.study-item.unavailable').count(),0);
+  assert.equal(await page.locator('.date-data-note').count(),4);
   assert((await page.locator('.study-item:not(.unavailable) .study-capacity').allTextContents()).every(label=>/^\d+ 座$/.test(label)));
   assert((await page.locator('.study-item.unavailable .study-capacity').allTextContents()).every(label=>label==='自习'));
   assert.equal(await page.locator('[data-study-kind="lunch"]').count(),0);
@@ -69,11 +70,12 @@ async function contained(page){assert(await page.evaluate(()=>document.documentE
   assert.notEqual(await course.evaluate(e=>getComputedStyle(e).backgroundColor),await study.evaluate(e=>getComputedStyle(e).backgroundColor));
   const header=await page.locator('[data-date="2026-11-05"]').boundingBox();assert(Math.abs(header.x-bounds.x)<2);assert(Math.abs(header.width-bounds.width)<2);
   await course.click();assert.equal(await page.locator('#event-title').innerText(),'社会研究方法');await page.locator('#event-dialog .close-dialog').click();
-  await study.click();assert.match(await page.locator('#study-results').innerText(),/全程空闲/);assert.doesNotMatch(await page.locator('#study-results').innerText(),/换教室/);
-  fs.mkdirSync(output,{recursive:true});await page.screenshot({path:output+'/alternatives.png'});await page.locator('#study-dialog .close-dialog').click();
+  await study.click();assert.match(await page.locator('#study-results').innerText(),/全程空闲/);assert.doesNotMatch(await page.locator('#study-results').innerText(),/换教室方案/);
+  fs.mkdirSync(output,{recursive:true});await page.screenshot({path:output+'/alternatives.png'});
   await page.locator('#proximity').selectOption('previous');await page.waitForFunction(()=>!document.querySelector('#proximity').disabled);assert.match(await study.innerText(),/一教 101/);
   await page.locator('#proximity').selectOption('next');await page.waitForFunction(()=>!document.querySelector('#proximity').disabled);assert.match(await study.innerText(),/二教 101/);
   await page.locator('#proximity').selectOption('balanced');await page.waitForFunction(()=>!document.querySelector('#proximity').disabled);
+  await page.locator('#study-dialog .close-dialog').click();
   // A saved afternoon choice is reused across noon only if the entire break stays free.
   state.choices={'2026-11-05|between|780|910':{building:'国关',room:'101'},'2026-11-05|lunch|720|780':{building:'二教',room:'102'}};
   await refresh(page,state);await study.filter({hasText:'国关 101'}).waitFor();
@@ -81,7 +83,8 @@ async function contained(page){assert(await page.evaluate(()=>document.documentE
   await page.reload();await study.filter({hasText:'国关 101'}).waitFor();
   state.choices={};await refresh(page,state);await study.filter({hasText:'二教 101'}).waitFor();
   await page.screenshot({path:output+'/desktop-week.png',fullPage:true});await mobile.page.screenshot({path:output+'/mobile-day.png',fullPage:true});
-  await page.locator('[data-day="2026-11-02"] [data-study-kind="before"]').click();assert.match(await page.locator('#study-results').innerText(),/暂无完整教室数据/);await page.locator('#study-dialog .close-dialog').click();
+  assert.equal(await page.locator('[data-date="2026-11-02"] .date-data-note').innerText(),'当天暂无教室数据');
+  assert.equal(await page.locator('[data-day="2026-11-02"] .study-item').count(),0);
   // A data refresh must update both the schedule and an already open alternatives dialog.
   await study.click();state.public=publicFixture(true);state.public.snapshot.fetched_at='2026-11-05T12:01:00+08:00';await page.evaluate(()=>window.dispatchEvent(new Event('pageshow')));
   await page.waitForFunction(()=>document.querySelector('#study-results').textContent.includes('暂无连续空闲教室'));
@@ -120,7 +123,7 @@ async function contained(page){assert(await page.evaluate(()=>document.documentE
   assert.match(await evening.getAttribute('aria-label'),/–18:40/);
   await evening.click();
   await originalRoom.click();await page.locator('#study-dialog').waitFor({state:'hidden'});
-  assert.match(await evening.innerText(),/一教 103/);assert.match(await evening.getAttribute('aria-label'),/18:00/);
+  assert.match(await evening.getAttribute('aria-label'),/一教 103/);assert.match(await evening.getAttribute('aria-label'),/18:00/);
   // Overlapping courses keep separate lanes; their adjacent study gap is not recommended.
   state.events=initialEvents.map(e=>({...e,conflict:e.date==='2026-11-05'&&e.id.endsWith('a')}));
   state.events.push({...event('2026-11-05','overlap','11:00','12:10','一教','重叠课程'),conflict:true});await refresh(page,state);

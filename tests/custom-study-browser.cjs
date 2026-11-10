@@ -40,20 +40,21 @@ async function refresh(page){await page.evaluate(()=>window.dispatchEvent(new Ev
    });
    const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
    await page.goto(base+'/my/');await page.locator('[data-day="2026-11-05"] [data-study-kind="between"]:not(.unavailable)').waitFor();
-   assert(await page.locator('.preference-label').isVisible());assert.equal(await page.locator('.preference-label').innerText(),'偏好设置');
+   assert(await page.locator('.preference-label').isHidden());
    const toolbar=await page.locator('.calendar-toolbar').boundingBox();
-   const boxes=await Promise.all(['.calendar-toolbar h1','.date-controls','.view-controls','.schedule-legend','#study-preference','#add-course'].map(s=>page.locator(s).boundingBox()));
-   if(width>=1000){assert(toolbar.height<=44);const centers=boxes.map(b=>b.y+b.height/2);assert(Math.max(...centers)-Math.min(...centers)<3);}
+   const boxes=await Promise.all(['.calendar-toolbar h1','.date-controls','.view-controls','#add-course'].map(s=>page.locator(s).boundingBox()));
+   if(width>=1440){const centers=boxes.map(b=>b.y+b.height/2);assert(Math.max(...centers)-Math.min(...centers)<3);}
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++){
     const a=boxes[i],b=boxes[j];assert(Math.min(a.x+a.width,b.x+b.width)-Math.max(a.x,b.x)<=1||Math.min(a.y+a.height,b.y+b.height)-Math.max(a.y,b.y)<=1,'Toolbar controls overlap');
    }
-   layouts.push({width,height:toolbar.height,desktop_single_row:width>=1000});
+   layouts.push({width,height:toolbar.height,desktop_single_row:width>=1440});
+   await page.screenshot({path:`${output}/toolbar-${width}.png`});
+   await study(page).click();assert.equal(await page.locator('.preference-label').innerText(),'偏好设置');
    await page.getByRole('button',{name:'偏好设置：兼顾前后两堂课',exact:true}).click();
    await page.getByRole('option',{name:'靠近上一堂课',exact:true}).click();
    await page.waitForFunction(()=>document.querySelector('#proximity').value==='previous'&&!document.querySelector('#proximity').disabled);
-   await page.screenshot({path:`${output}/toolbar-${width}.png`});
-   await study(page).click();assert.equal(await page.locator('.study-option').count(),3);
+   assert.equal(await page.locator('.study-option').count(),3);
    const original=await page.locator('.study-option strong').allTextContents();assert(!original.some(x=>x.startsWith('文史 ')));
    await custom(page).click();assert.equal(await page.locator('.study-option').count(),0);
    assert.equal(await page.locator('#study-buildings button').count(),10);

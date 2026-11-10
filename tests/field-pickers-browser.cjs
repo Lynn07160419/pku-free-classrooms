@@ -1,3 +1,4 @@
+const {clickPlace,showRecurrence}=require('./experience-controls.cjs');
 // Test page-owned controls and the optional recurrence end, defaulting to forever.
 // All account/calendar APIs are fixtures; safe against deployed static files too.
 const {returningContext}=require('./returning-visitor.cjs');
@@ -5,7 +6,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
 const base=process.env.PKU_PICKER_URL||'http://127.0.0.1:8794';
 const out=process.env.PKU_PICKER_OUT||'.runtime/field-pickers-qa';
 const trigger=(page,id)=>page.locator('#'+id).locator('..').locator('.web-trigger');
-async function pick(page,id,value){await trigger(page,id).click();await page.locator('.field-picker [data-value="'+value+'"]').click();}
+async function pick(page,id,value){if(['frequency','repeat-end'].includes(id))await showRecurrence(page);await trigger(page,id).click();await page.locator('.field-picker [data-value="'+value+'"]').click();}
 (async()=>{
  const browser=await chromium.launch({channel:'chrome',headless:true});fs.mkdirSync(out,{recursive:true});
  try{for(const width of [1440,1024,768,393,320])for(const scale of [1,2]){
@@ -35,8 +36,8 @@ async function pick(page,id,value){await trigger(page,id).click();await page.loc
   await page.locator('[data-choice-for="start-status"] [data-value="started"]').click();
   await page.locator('#weekdays input[value="3"]').check();
   await page.locator('[data-period="2"]').click();await page.locator('[data-period="3"]').click();
-  await page.locator('[data-building="地学"]').click();await page.locator('#course-room').fill('206');
-  await pick(page,'frequency','weekly');await page.locator('#interval').fill('1');
+  await clickPlace(page,'[data-building="地学"]');await page.locator('#course-room').fill('206');
+  await pick(page,'frequency','weekly');await showRecurrence(page);await page.locator('#interval').fill('1');
   await page.waitForFunction(()=>!document.querySelector('#save-course').disabled);
   assert.equal(await page.locator('#repeat-end').inputValue(),'forever');
   assert.equal(await page.locator('#repeat-end').getAttribute('required'),null);
@@ -59,15 +60,15 @@ async function pick(page,id,value){await trigger(page,id).click();await page.loc
   assert.equal(await page.locator('#course-start').inputValue(),'10:10');
   await trigger(page,'course-end').click();await page.getByRole('textbox',{name:'时间，时冒号分'}).fill('1201');await page.locator('.picker-apply').click();
   assert.equal(await page.locator('#course-end').inputValue(),'12:01');
-  await page.locator('[data-building="地学"]').click();await page.locator('#course-room').fill('206');
-  await pick(page,'frequency','weekly');await page.locator('#interval').fill('1');await pick(page,'repeat-end','until');
+  await clickPlace(page,'[data-building="地学"]');await page.locator('#course-room').fill('206');
+  await pick(page,'frequency','weekly');await showRecurrence(page);await page.locator('#interval').fill('1');await pick(page,'repeat-end','until');
   assert(await page.locator('#save-course').isDisabled());
   await trigger(page,'until').click();await page.screenshot({path:`${out}/calendar-${width}-${scale}.png`});
   await page.locator('.picker-days [data-date="2026-11-30"]').click();
   assert.equal(await page.locator('#until').inputValue(),'2026-11-30');
   await page.waitForFunction(()=>!document.querySelector('#save-course').disabled);
   await pick(page,'repeat-end','count');assert(await page.locator('#save-course').isDisabled());
-  await page.locator('#repeat-count').fill('3');await page.waitForFunction(()=>!document.querySelector('#save-course').disabled);
+  await showRecurrence(page);await page.locator('#repeat-count').fill('3');await page.waitForFunction(()=>!document.querySelector('#save-course').disabled);
   // Escape closes only the picker and returns focus, preserving the course draft.
   await trigger(page,'frequency').click();await page.keyboard.press('Escape');assert(await page.locator('#course-dialog').evaluate(d=>d.open));
   assert(await trigger(page,'frequency').evaluate(b=>b===document.activeElement));

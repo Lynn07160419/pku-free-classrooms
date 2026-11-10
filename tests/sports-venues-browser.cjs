@@ -1,3 +1,4 @@
+const {clickPlace,showRecurrence}=require('./experience-controls.cjs');
 // All APIs are mocked, including writes. Safe for deployed static-asset checks.
 const {returningContext}=require('./returning-visitor.cjs');
 const {chromium}=require('playwright');
@@ -36,8 +37,8 @@ const freeze=()=>{const D=Date;globalThis.Date=class extends D{constructor(...ar
     courses=[];revision++;await page.goto(base+'/my/');await page.locator('#add-course').click();
     await page.locator('[data-choice-for="start-status"] [data-value="started"]').click();await page.locator('#weekdays input[value="3"]').check();
     await page.locator('[data-period="2"]').click();await page.locator('[data-period="3"]').click();
-    await page.locator('#frequency').selectOption('weekly');await page.locator('#interval').fill('1');assert.equal(await page.locator('#repeat-end').inputValue(),'forever');
-    await page.locator('[data-building="'+venue+'"]').click();
+    await showRecurrence(page);await page.locator('#frequency').selectOption('weekly');await showRecurrence(page);await page.locator('#interval').fill('1');assert.equal(await page.locator('#repeat-end').inputValue(),'forever');
+    await clickPlace(page,'[data-building="'+venue+'"]');
     if(venue==='其他地点'){
      assert(await page.locator('#custom-location').isVisible());assert(await page.locator('#save-course').isDisabled());
      await page.locator('#course-place').fill('图书馆');
@@ -47,8 +48,8 @@ const freeze=()=>{const D=Date;globalThis.Date=class extends D{constructor(...ar
     assert(!venues.some(v=>publicData.snapshot.queries.some(q=>q.building===v)));
     await page.waitForFunction(()=>!document.querySelector('#save-course').disabled);
     // Switching back to a teaching building restores its room requirement.
-    await page.locator('[data-building="一教"]').click();assert(await page.locator('#save-course').isDisabled());
-    await page.locator('[data-building="'+venue+'"]').click();await page.waitForFunction(()=>!document.querySelector('#save-course').disabled);
+    await clickPlace(page,'[data-building="一教"]');assert(await page.locator('#save-course').isDisabled());
+    await clickPlace(page,'[data-building="'+venue+'"]');await page.waitForFunction(()=>!document.querySelector('#save-course').disabled);
     await page.locator('#course-room').focus();await page.locator('#course-title').focus();assert.equal(await page.locator('#room-error').innerText(),'');
     assert(await page.locator('#course-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth));
     if(venue==='邱德拔'){await page.locator('#place-choices').scrollIntoViewIfNeeded();await page.screenshot({path:`${output}/venues-${width}.png`});}

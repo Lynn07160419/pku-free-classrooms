@@ -1,0 +1,222 @@
+/* Shared visual rules; the compact layout prioritizes readable results. */
+:root { --control-height: 44px; --text: #202a36; --muted: #586574; --surface-subtle: #f5f6f7; }
+body { line-height: 1.5; }
+body:has(dialog[open]) { overflow: hidden; }
+h1 { font-size: 1.375rem; }
+h2 { font-size: 1.125rem; }
+.primary { min-height: 44px; height: auto; padding-block: 10px; font-size: 1rem; }
+.text-button, .small, small, footer { font-size: .875rem; }
+.text-button { min-height: 44px; }
+header .guide-entry { margin: 0 0 0 auto; flex-shrink: 0; }
+header .guide-entry button { min-height: 44px; border-color: transparent; background: var(--surface-subtle); font-weight: 500; }
+header .header-right { margin-left: 0; }
+header .site-nav { margin-right: 0; }
+#account-button::after { content: none; }
+.account-link { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 8px; color: var(--muted); font-size: .875rem; text-decoration: none; }
+.account-link:hover { color: var(--red); }
+footer { align-items: center; }
+.site-nav a { font-size: 1rem; }
+summary { list-style: none; }
+summary::-webkit-details-marker { display: none; }
+.disclosure-action { color: var(--red); font-size: .875rem; font-weight: 500; flex-shrink: 0; }
+
+/* Classroom controls and the shared list/table switch. */
+.query-controls { grid-template-columns: auto minmax(0,1fr); }
+.query-panel .mode-tabs button, .query-panel .fields .web-trigger { font-size: 1rem; min-height: 44px; }
+.fields > label, .time-field { font-size: .875rem; }
+.time-heading .text-button { min-height: 20px; font-size: .875rem; }
+.building-selector { flex: 1; min-width: 0; }
+.building-selector > summary, .filter-disclosure > summary { min-height: 44px; align-items: center; gap: 12px; color: var(--text); }
+.building-selector > summary { display: none; padding: 8px 12px; border-radius: 6px; background: var(--surface-subtle); justify-content: space-between; }
+.building-choices { overflow-x: visible; flex-wrap: wrap; }
+.building-choice { min-height: 44px; font-size: 1rem; padding: 8px 12px; }
+.building-choices .building-choice { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.building-choice small { display: block; font-size: .875rem; font-weight: 400; }
+.results-toolbar { gap: 8px 16px; font-size: .875rem; margin: 16px 0 8px; }
+.result-views { display: flex; flex-shrink: 0; background: var(--surface-subtle); border-radius: 6px; }
+.result-views button { min-height: 44px; border: 0; padding: 8px 12px; border-radius: 6px; background: transparent; color: var(--muted); font: inherit; }
+.result-views button[aria-pressed=true] { color: var(--red); background: var(--selected); font-weight: 600; }
+#building-count { font-size: .875rem; margin-left: auto; }
+.filter-disclosure > summary { display: none; padding: 8px 10px; border-radius: 6px; background: var(--surface-subtle); }
+.filter-options { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.room-filters { flex-basis: auto; }
+.floor-choices { flex-wrap: wrap; }
+.floor-choices .building-choice, .only-free { min-height: 44px; font-size: .875rem; }
+.only-free input { width: 18px; height: 18px; }
+#building-hours, #timeline-legend, #transfer-link { font-size: .875rem; }
+#timeline-legend { margin-left: 0; }
+.room-result { padding: 16px 0; border-bottom: 1px solid var(--line); }
+.room-result:first-child { border-top: 1px solid var(--line); }
+.room-result-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; }
+.room-result-heading > strong { font-size: 1.125rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.room-result-capacity { color: var(--muted); font-size: .875rem; }
+.room-result-status { margin-left: auto; color: var(--muted); font-size: .875rem; }
+.room-result-status.free { color: var(--green); font-weight: 600; }
+.room-result p { margin: 4px 0 0; color: var(--muted); font-size: 1rem; }
+.room-result[data-status=free] p { color: var(--green); }
+#results { --room-row-height: 3.25rem; --room-label-width: 5.25rem; }
+.room-name { font-size: 1rem; }
+.room-meta .capacity, .ruler-label, .ruler-corner { font-size: .875rem; }
+.query-time-label { position: absolute; top: 3px; transform: translateX(-50%); color: var(--red); background: #f8fafc; padding-inline: 3px; font-size: .875rem; line-height: 1.3; white-space: nowrap; }
+.room-toggle { font-size: 1rem; }
+.field-error { font-size: .875rem; color: #ae2632; white-space: normal; }
+.field-error:empty { display: none; }
+
+/* Timetable navigation and content share a consistent text hierarchy. */
+.calendar-toolbar { gap: 12px 20px; }
+.calendar-toolbar h1 { font-size: 1.375rem; }
+.calendar-toolbar .quiet, .calendar-toolbar .web-trigger, .calendar-toolbar #today, .calendar-toolbar .primary { font-size: 1rem; }
+.calendar-toolbar .view-controls .quiet { padding-inline: 12px; }
+.calendar-toolbar .calendar-options { flex: 0 1 auto; }
+.calendar-toolbar > .primary { margin-left: auto; }
+.schedule-legend, .week-strip button span, .time-axis, .schedule-event time,
+.schedule-event small, .study-item .study-capacity { font-size: .875rem; }
+.schedule-event { font-size: .875rem; }
+.week-strip button { min-height: 64px; }
+.date-data-note { font-size: .875rem; font-weight: 400; white-space: normal; }
+.calendar-data-status { color: var(--muted); font-size: .875rem; margin: 12px 0; }
+.schedule-content.agenda-view { min-width: 0; }
+.calendar.agenda { display: block; height: auto; margin-top: 0; border: 0; }
+.agenda-item { display: grid; width: 100%; grid-template-columns: 8rem minmax(0,1fr) auto; gap: 8px 20px; align-items: start; text-align: left; padding: 20px 0; border: 0; border-bottom: 1px solid var(--line); background: white; color: var(--text); font: inherit; }
+.agenda-item:hover { background: #fafbfc; }
+.agenda-time { font-size: .875rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.agenda-detail { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.agenda-detail strong { font-size: 1rem; font-weight: 600; }
+.agenda-detail > span { color: var(--muted); font-size: .875rem; }
+.agenda-kind { font-size: .875rem; color: #254e7c; white-space: nowrap; }
+.agenda-study .agenda-kind, .agenda-study:not(.unavailable) .agenda-detail strong { color: var(--green); }
+.agenda-study.unavailable .agenda-kind { color: var(--muted); }
+.agenda-ended > summary { display: flex; align-items: center; min-height: 52px; color: var(--muted); font-size: .875rem; }
+.agenda-ended > summary::after { content: '展开'; margin-left: auto; color: var(--red); }
+.agenda-ended[open] > summary::after { content: '收起'; }
+.agenda-empty { padding: 24px 0; color: var(--muted); }
+#study-preference { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 16px; font-size: .875rem; }
+#study-preference .web-trigger { font-size: 1rem; background: var(--surface-subtle); }
+#study-preference .web-trigger::after { content: none; }
+.study-option { padding: 16px 0; font-size: 1rem; }
+.study-option strong { font-size: 1rem; }
+.study-option small, .study-option-state, .gap-anchors, .study-shared-detail, .study-filter-label { font-size: .875rem; }
+.study-option[aria-pressed=true], .study-option[aria-pressed=true]:hover { color: #21684f; background: #edf7f1; border-bottom-color: var(--line); }
+.study-option[aria-pressed=true] { padding-inline: 12px; }
+
+/* Editors reveal optional detail without introducing another workflow step. */
+#course-form .course-section h3 { font-size: 1.125rem; }
+#course-form label, #course-form legend, .field-label { font-size: .875rem; }
+#course-form input:not([type=checkbox]), #course-form select, #course-form .web-trigger,
+.stack input:not([type=checkbox]), .stack textarea { font-size: 1rem; }
+#course-form small, .period-caption, .inline-action, .field-help { font-size: .875rem; }
+#course-form #start-status-label { margin-bottom: 16px; }
+#start-status-label .direct-choices { max-width: 16rem; }
+.direct-choices button { background: var(--surface-subtle); font-size: 1rem; }
+.course-place-selector > summary, #recurrence-details > summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; font-size: 1rem; }
+.course-place-selector > summary { padding: 8px 12px; border-radius: 6px; background: var(--surface-subtle); }
+.place-choices { margin-top: 12px; }
+.place-choices button { font-size: 1rem; min-height: 44px; }
+.course-place-heading { justify-content: flex-start; margin: 12px 0 0; }
+#course-form .room-inline { width: 100%; white-space: normal; }
+.room-input { width: 12rem; flex: 1; }
+.period-choices button { min-height: 60px; }
+.period-choices button b { font-size: 1rem; }
+.period-choices button small, .period-choices button .period-edge { font-size: .875rem; }
+#recurrence-details[open] .recurrence-summary { margin-top: 12px; }
+.course-name-label { max-width: 100%; }
+.field-picker, .web-trigger, .field-picker .picker-time-entry input { font-size: 1rem; }
+.picker-time-label, .picker-week, .picker-error { font-size: .875rem; }
+.field-picker button { min-height: 44px; }
+.guide-progress { font-size: .875rem; }
+#guide-description { font-size: 1rem; }
+
+@media (max-width: 760px) {
+  header { min-height: 56px; padding: 0 16px; gap: 12px; flex-wrap: nowrap; }
+  header .brand { margin-right: auto; }
+  header .guide-entry { margin-left: 0; flex-shrink: 1; min-width: 0; }
+  header .guide-entry button { padding-inline: 10px; }
+  header .text-button { font-size: .875rem; white-space: normal; }
+  header .header-right { min-width: 0; }
+  #account-button { max-width: 4.5rem; min-width: 0; }
+  #account-button::after { content: none; }
+  .site-nav { position: fixed; z-index: 30; inset: auto 0 0; height: auto; min-height: 60px; padding: 0 16px env(safe-area-inset-bottom); display: grid; grid-template-columns: 1fr 1fr; gap: 0; border-top: 1px solid var(--line); background: white; }
+  .site-nav a { justify-content: center; min-height: 60px; padding: 12px; border: 0; font-size: 1rem; }
+  .site-nav a[aria-current=page] { border: 0; background: linear-gradient(var(--red),var(--red)) center top / 32px 2px no-repeat; }
+  main { padding: 12px 16px calc(5rem + 24px + env(safe-area-inset-bottom)); }
+  .query-panel { container-type: inline-size; container-name: query; }
+  .query-controls { display: block; }
+  .query-panel .mode-tabs { margin-bottom: 4px; flex-wrap: nowrap; gap: 4px; }
+  .query-panel .mode-tabs button { flex: 1; padding: 8px; }
+  .fields { gap: 8px 12px; }
+  .fields > label, .time-field { gap: 4px; }
+  .time-heading { min-height: 21px; }
+  .building-picker { gap: 8px; margin-top: 8px; }
+  .building-selector > summary { display: flex; }
+  .building-selector[open] { flex-basis: 100%; }
+  .building-choices { width: 100%; display: grid; grid-template-columns: repeat(auto-fit,minmax(64px,1fr)); gap: 4px; padding: 8px 0; }
+  .building-choice { padding: 8px 6px; }
+  .location-controls { gap: 4px; }
+  #locate { padding: 8px 12px; font-size: 1rem; }
+  #transfer-options { flex-basis: 100%; margin-left: 0; }
+  .results-toolbar { flex-wrap: wrap; gap: 4px 8px; margin: 4px 0 0; }
+  .result-views { font-size: .875rem; order: 0; }
+  .result-views button { padding-inline: 10px; }
+  #building-count { order: 1; }
+  .filter-disclosure { order: 2; position: relative; }
+  .filter-disclosure > summary { display: flex; }
+  .filter-options { position: absolute; z-index: 20; right: 0; top: calc(100% + 4px); width: min(22rem,calc(100vw - 32px)); padding: 16px; background: white; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px #172d4315; }
+  .room-filters { width: 100%; flex-wrap: wrap; gap: 8px; }
+  #floor-picker { flex-basis: 100%; }
+  #timeline-legend { order: 3; flex-basis: 100%; justify-content: flex-end; min-height: 28px; }
+  #transfer-link { order: 4; }
+  .room-result { padding: 14px 0; }
+  .room-result-heading { gap: 10px; }
+  .room-result p { font-size: 1rem; }
+  .calendar-toolbar { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 12px 8px; margin-bottom: 12px; }
+  .calendar-toolbar h1 { font-size: 1.375rem; white-space: normal; overflow-wrap: anywhere; }
+  .calendar-toolbar > .primary { grid-column: 2; grid-row: 1; padding-inline: 14px; margin: 0; }
+  .calendar-navigation { grid-column: 1/-1; display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+  .calendar-toolbar .date-controls { justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+  .calendar-toolbar .date-stepper { flex: 1; justify-content: space-between; }
+  .calendar-toolbar .date-stepper .quiet { width: 44px; flex-shrink: 0; padding: 4px; }
+  .calendar-toolbar .date-jump .web-trigger { padding-inline: 4px; }
+  .calendar-toolbar .view-controls { display: grid; grid-template-columns: repeat(3,1fr); }
+  .calendar-toolbar .view-controls .quiet { font-size: .875rem; }
+  .calendar-options { display: none; }
+  .schedule-content { --axis-width: 3.25rem; }
+  .day-view .schedule-event:not(.compact) time { font-size: .875rem; }
+  .agenda-item { grid-template-columns: minmax(0,1fr) auto; gap: 5px 12px; padding: 16px 0; }
+  .agenda-time { grid-column: 1; }
+  .agenda-detail { grid-column: 1/-1; grid-row: 2; }
+  .agenda-kind { grid-column: 2; grid-row: 1; }
+  .agenda-detail strong { font-size: 1.125rem; }
+  .agenda-detail > span { font-size: 1rem; }
+  .week-strip button { min-height: 60px; }
+  .course-section { display: block; }
+  #course-dialog { inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; border-radius: 0; }
+  #course-dialog .dialog-heading { padding: max(8px,env(safe-area-inset-top)) 16px 8px; }
+  #course-dialog .form-actions { padding: 12px 16px max(12px,env(safe-area-inset-bottom)); }
+  #course-form { flex: 1; }
+  .course-form-body { padding: 16px; gap: 24px; }
+  #course-form .course-section h3 { margin-bottom: 12px; }
+  #course-form .recurrence-summary { display: grid; grid-template-columns: minmax(0,1fr); }
+  #course-form #repeat-end-label { width: 100%; }
+  .auth-section { margin-top: 24px; }
+}
+
+@container query (max-width: 17rem) {
+  .fields { grid-template-columns: minmax(0,1fr); }
+  .query-panel .mode-tabs { flex-wrap: wrap; }
+  .query-panel .mode-tabs button { white-space: normal; }
+  .building-picker { align-items: stretch; }
+  .building-selector { flex-basis: 100%; }
+}
+
+@media (max-width: 360px) {
+  header { gap: 8px; }
+  header .brand.brand-link { gap: 5px; }
+  header .guide-entry button { padding-inline: 8px; }
+  .query-panel .mode-tabs button { font-size: .875rem; }
+  .calendar-toolbar .date-jump .web-trigger { font-size: .875rem; gap: 6px; }
+  .calendar-toolbar #today { font-size: .875rem; padding-inline: 8px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  button, summary, a { transition: background-color 120ms ease, color 120ms ease; }
+}

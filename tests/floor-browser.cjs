@@ -31,13 +31,13 @@ const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_10
  await page.locator('[data-choose="国关"]').click();assert.equal(await page.locator('#floor-choices button').count(),4);
  // Selected floor is also the scope for interval queries and switch plans.
  await page.locator('[data-choose="一教"]').click();await page.locator('[data-floor="1"]').click();await page.locator('#date').selectOption('2026-09-28');
- await page.locator('#range-mode').click();await page.locator('#start').fill('13:00');await page.locator('#end').fill('18:00');await page.locator('.primary').click();
+ await page.locator('#range-mode').click();await page.locator('#start').fill('13:00');await page.locator('#end').fill('18:00');
  assert((await page.locator('.room-name').allTextContents()).every(x=>x.startsWith('1')));
  for(const label of await page.locator('.plan-step small').allTextContents())assert.match(label,/一教 1\d\d/);
- await page.locator('[data-floor="3"]').click();await page.locator('#start').fill('08:00');await page.locator('.primary').click();assert.equal(await page.locator('.plan').count(),1);for(const label of await page.locator('.plan-step small').allTextContents())assert.match(label,/一教 3\d\d/);
+ await page.locator('[data-floor="3"]').click();await page.locator('#start').fill('08:00');assert.equal(await page.locator('.plan').count(),1);for(const label of await page.locator('.plan-step small').allTextContents())assert.match(label,/一教 3\d\d/);
  await page.screenshot({path:'/tmp/pku-floor-desktop.png'});
  await page.setViewportSize({width:390,height:844});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:'/tmp/pku-floor-mobile.png'});
- await page.addStyleTag({content:'html {font-size:200%}'});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await page.addStyleTag({content:':root {font-size:200%}'});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  assert.deepEqual(errors,[]);
  console.log('Floor UI passed: nested chips, counts/rooms, keyboard, date and refresh persistence, cross-building reset, C-prefixed rooms, single-building reset, filtered plans, mobile/200% text.');
  }finally{await browser.close();}

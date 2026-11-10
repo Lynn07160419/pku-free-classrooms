@@ -1,3 +1,4 @@
+const {clickPlace,showRecurrence}=require('./experience-controls.cjs');
 // Exercise course entry against the isolated fixture server, never production accounts.
 const {returningContext}=require('./returning-visitor.cjs');
 const {chromium}=require('playwright');
@@ -16,20 +17,21 @@ async function save(page){await page.waitForFunction(()=>!document.querySelector
 async function weekday(page,values){for(let i=0;i<7;i++)await page.locator(`#weekdays input[value="${i}"]`).setChecked(values.includes(i));}
 async function blankForm(page){
  assert.equal(await page.locator('#course-form [aria-pressed=true]').count(),0);assert.equal(await page.locator('#weekdays input:checked').count(),0);
- assert(await page.locator('#course-form input,#course-form select').evaluateAll(fields=>fields.filter(e=>e.type!=='checkbox'&&e.id!=='repeat-end').every(e=>e.value==='')));
+ assert(await page.locator('#course-form input,#course-form select').evaluateAll(fields=>fields.filter(e=>e.type!=='checkbox'&&!['repeat-end','frequency','interval'].includes(e.id)).every(e=>e.value==='')));
  assert.equal(await page.locator('#repeat-end').inputValue(),'forever');
  assert.equal(await page.locator('#repeat-end').getAttribute('required'),null);
- assert(await page.locator('#interval').isVisible());
- assert(await page.locator('#repeat-end-label').isVisible());
+ assert.equal(await page.locator('#frequency').inputValue(),'weekly');assert.equal(await page.locator('#interval').inputValue(),'1');
+ assert(!(await page.locator('#interval').isVisible()));
+ assert(!(await page.locator('#repeat-end-label').isVisible()));
  assert(await page.locator('#save-course').isDisabled());
 }
 async function chooseOptions(page){
  await flag(page,'start-status','started');
  const day=(new Date((await page.locator('#calendar-date').inputValue())+'T12:00:00+08:00').getUTCDay()+6)%7;
- await weekday(page,[day]);await pickPeriods(page,2,3);await page.locator('[data-building="一教"]').click();
- await page.locator('#frequency').selectOption('weekly');await page.locator('#interval').fill('1');await page.locator('#repeat-end').selectOption('forever');
+ await weekday(page,[day]);await pickPeriods(page,2,3);await clickPlace(page,'[data-building="一教"]');
+ await showRecurrence(page);await page.locator('#frequency').selectOption('weekly');await showRecurrence(page);await page.locator('#interval').fill('1');await showRecurrence(page);await page.locator('#repeat-end').selectOption('forever');
 }
-async function openNew(page,title){await page.locator('#add-course').click();await blankForm(page);await page.locator('#course-title').fill(title);await page.locator('#course-room').fill('203');await chooseOptions(page);}
+async function openNew(page,title){await page.locator('#add-course').click();await blankForm(page);await page.locator('#course-title').fill(title);await chooseOptions(page);await page.locator('#course-room').fill('203');}
 async function flag(page,id,value){await page.locator(`[data-choice-for="${id}"] [data-value="${value}"]`).click();}
 async function pickPeriods(page,start,end,touch=false){
  const pick=async i=>{const button=page.locator(`#period-choices [data-period="${i}"]`);if(touch)await button.tap();else await button.click();};
@@ -80,7 +82,7 @@ async function courses(page){return (await request(page,'/api/me/courses')).cour
   await page.locator('#course-title').fill('自定义时间已修改');await ready(page);await save(page);
   timed=(await courses(page)).find(c=>c.title==='自定义时间已修改');assert.equal(timed.start_time,'08:35');assert.equal(timed.end_time,'10:05');
   await openNew(page,'隔周课');assert.equal(await page.locator('#start-status').inputValue(),'started');assert(await page.locator('#first-date').isHidden());assert(await page.locator('#first-date').isDisabled());
-  await page.locator('#interval').fill('2');await flag(page,'this-week','no');await weekday(page,[0]);
+  await showRecurrence(page);await page.locator('#interval').fill('2');await flag(page,'this-week','no');await weekday(page,[0]);
   assert(await page.locator('#next-class-week').isHidden());await ready(page);await save(page);
   let saved=(await courses(page)).find(c=>c.title==='隔周课');assert.equal(saved.start_date,'2026-11-09');assert.equal(saved.started,true);
   // A course that already started may have its first recorded occurrence next week.
@@ -90,7 +92,7 @@ async function courses(page){return (await request(page,'/api/me/courses')).cour
   await phone.locator('#course-title').fill('隔周课已修改');await ready(phone);await save(phone);
   saved=(await courses(page)).find(c=>c.title==='隔周课已修改');assert.equal(saved.start_date,'2026-11-09');
   await page.evaluate(()=>window.dispatchEvent(new Event('pageshow')));
-  await openNew(page,'三周课');await page.locator('#interval').fill('3');await flag(page,'this-week','no');await page.locator('#next-class-week').selectOption('2');await weekday(page,[2]);await ready(page);
+  await openNew(page,'三周课');await showRecurrence(page);await page.locator('#interval').fill('3');await flag(page,'this-week','no');await page.locator('#next-class-week').selectOption('2');await weekday(page,[2]);await ready(page);
   await save(page);
   saved=(await courses(page)).find(c=>c.title==='三周课');assert.equal(saved.start_date,'2026-11-18');
   const triple=await request(page,'/api/me/calendar?start=2026-11-01&end=2026-12-31');assert.deepEqual(triple.events.filter(c=>c.id===saved.id).map(c=>c.date),['2026-11-18','2026-12-09','2026-12-30']);
@@ -101,12 +103,12 @@ async function courses(page){return (await request(page,'/api/me/courses')).cour
   saved=(await courses(page)).find(c=>c.title==='未开始的课');assert.equal(saved.start_date,'2026-11-20');assert.equal(saved.started,false);
   await goDate(page,'2026-11-20');await edit(page,'未开始的课');assert.equal(await page.locator('#start-status').inputValue(),'scheduled');assert(await page.locator('#first-date').isVisible());await page.locator('#course-dialog .close-dialog').first().click();
   // Weekly multi-day courses use this week's weekdays even on another displayed week.
-  await openNew(page,'本周多日课');await weekday(page,[0,3]);await page.locator('#interval').fill('2');await flag(page,'this-week','yes');await ready(page);await save(page);
+  await openNew(page,'本周多日课');await weekday(page,[0,3]);await showRecurrence(page);await page.locator('#interval').fill('2');await flag(page,'this-week','yes');await ready(page);await save(page);
   const multi=await request(page,'/api/me/calendar?start=2026-11-01&end=2026-11-30');assert.deepEqual(multi.events.filter(c=>c.title==='本周多日课').map(c=>c.date),['2026-11-02','2026-11-05','2026-11-16','2026-11-19','2026-11-30']);
-  await openNew(page,'月底课');await page.locator('#frequency').selectOption('monthly');await page.locator('#month-mode').selectOption('last_day');await ready(page);await save(page);
-  await openNew(page,'闰年课');await page.locator('#frequency').selectOption('yearly');await page.locator('#year-month').fill('2');await page.locator('#year-day').fill('29');await ready(page);await save(page);
+  await openNew(page,'月底课');await showRecurrence(page);await page.locator('#frequency').selectOption('monthly');await showRecurrence(page);await page.locator('#month-mode').selectOption('last_day');await ready(page);await save(page);
+  await openNew(page,'闰年课');await showRecurrence(page);await page.locator('#frequency').selectOption('yearly');await showRecurrence(page);await page.locator('#year-month').fill('2');await showRecurrence(page);await page.locator('#year-day').fill('29');await ready(page);await save(page);
   // Once-only classes use the explicitly entered date, without hidden weekly settings.
-  await openNew(page,'单次课程');await page.locator('#frequency').selectOption('none');assert(await page.locator('#weekly-fields').isHidden());assert(await page.locator('#interval').isDisabled());await page.locator('#first-date').fill('2026-12-03');await ready(page);await save(page);
+  await openNew(page,'单次课程');await showRecurrence(page);await page.locator('#frequency').selectOption('none');assert(await page.locator('#weekly-fields').isHidden());assert(await page.locator('#interval').isDisabled());await page.locator('#first-date').fill('2026-12-03');await ready(page);await save(page);
   const single=(await courses(page)).find(c=>c.title==='单次课程');assert.equal(single.start_date,'2026-12-03');assert.equal(single.recurrence.freq,'none');
   // Existing historical series and its cancellation survive a title-only edit.
   const legacy={title:'原有课程',start_date:'2026-10-01',start_time:'08:00',end_time:'08:50',building:'一教',room:'203',recurrence:{freq:'weekly',interval:2,weekdays:[3],end:'forever'}};
@@ -127,11 +129,11 @@ async function courses(page){return (await request(page,'/api/me/courses')).cour
   // Capture the actual form states at both widths.
   for(const [p,width] of [[page,1440],[phone,393],[phone,320]]){
    await p.setViewportSize({width,height:width>760?1050:852});
-   await openNew(p,'');await p.locator('#interval').fill('2');await flag(p,'this-week','yes');await ready(p);
+   await openNew(p,'');await showRecurrence(p);await p.locator('#interval').fill('2');await flag(p,'this-week','yes');await ready(p);
    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    await p.screenshot({path:`.runtime/course-start-qa/started-${width}.png`,fullPage:true});
    await flag(p,'start-status','scheduled');await p.screenshot({path:`.runtime/course-start-qa/scheduled-${width}.png`,fullPage:true});
-   await flag(p,'start-status','started');await p.locator('[data-building="其他地点"]').click();await p.locator('#course-place').fill('理科五号楼');await p.locator('#reference-building').selectOption('理教');await p.locator('#frequency').selectOption('monthly');await p.locator('#month-mode').selectOption('last_weekday');await p.locator('#month-weekday').selectOption('3');await ready(p);
+   await flag(p,'start-status','started');await clickPlace(p,'[data-building="其他地点"]');await p.locator('#course-place').fill('理科五号楼');await p.locator('#reference-building').selectOption('理教');await showRecurrence(p);await p.locator('#frequency').selectOption('monthly');await showRecurrence(p);await p.locator('#month-mode').selectOption('last_weekday');await showRecurrence(p);await p.locator('#month-weekday').selectOption('3');await ready(p);
    await p.locator('#course-dialog').evaluate(e=>e.scrollTop=e.scrollHeight);await p.screenshot({path:`.runtime/course-start-qa/monthly-location-${width}.png`,fullPage:true});
    assert(await p.locator('#course-dialog').evaluate(e=>e.scrollWidth<=e.clientWidth));
    await p.locator('#course-dialog .close-dialog').first().click();

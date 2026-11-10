@@ -1,3 +1,4 @@
+const {clickPlace,showRecurrence}=require('./experience-controls.cjs');
 const {returningContext}=require('./returning-visitor.cjs');
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
@@ -9,10 +10,10 @@ async function login(page){await page.goto(base+'/my/');await page.locator('#use
 async function save(page){await page.waitForFunction(()=>!document.querySelector('#save-course').disabled);await page.locator('#save-course').click();try {await page.waitForFunction(()=>!document.querySelector('#course-dialog').open,{},{timeout:5000});}catch(e){console.log(await page.evaluate(()=>({error:document.querySelector('#course-error').textContent,validation:document.querySelector('#course-validation').textContent,invalid:[...document.querySelectorAll('#course-form :invalid')].map(e=>e.id)})));throw e;}}
 async function chooseSchedule(page){
  await page.locator('[data-choice-for="start-status"] [data-value="started"]').click();await page.locator('#weekdays input[value="3"]').check();
- await page.locator('#frequency').selectOption('weekly');await page.locator('#interval').fill('1');await page.locator('#repeat-end').selectOption('forever');
+ await showRecurrence(page);await page.locator('#frequency').selectOption('weekly');await showRecurrence(page);await page.locator('#interval').fill('1');await showRecurrence(page);await page.locator('#repeat-end').selectOption('forever');
 }
 async function add(page,begin,end,title=''){
- await page.locator('#add-course').click();await chooseSchedule(page);await page.locator('[data-building="一教"]').click();await page.locator('#course-title').fill(title);await page.locator('#course-room').fill('203');await page.locator('#toggle-custom-time').click();await page.locator('#course-start').fill(begin);await page.locator('#course-end').fill(end);await save(page);
+ await page.locator('#add-course').click();await chooseSchedule(page);await clickPlace(page,'[data-building="一教"]');await page.locator('#course-title').fill(title);await page.locator('#course-room').fill('203');await page.locator('#toggle-custom-time').click();await page.locator('#course-start').fill(begin);await page.locator('#course-end').fill(end);await save(page);
 }
 async function edit(page,label){await page.locator('.course-item').filter({hasText:label}).first().click();await page.locator('#edit-scope').selectOption('all');await page.locator('#edit-course').click();}
 (async()=>{
@@ -29,7 +30,7 @@ async function edit(page,label){await page.locator('.course-item').filter({hasTe
   assert.equal(await desktop.locator('.day-column').count(),7);
   await add(desktop,'10:10','12:00','社会学');await add(desktop,'15:10','17:00');
   await desktop.locator('[data-study-kind="between"]:not(.unavailable)').first().click();
-  assert.match(await desktop.locator('#study-results').innerText(),/12:03–15:02/);assert.doesNotMatch(await desktop.locator('#study-results').innerText(),/换教室/);
+  assert.match(await desktop.locator('#study-results').innerText(),/12:03–15:02/);assert.doesNotMatch(await desktop.locator('#study-results').innerText(),/换教室方案/);
   await desktop.locator('#study-dialog .close-dialog').click();
   const morning=desktop.locator('[data-study-kind="before"]:not(.unavailable)').first();
   await morning.click();
@@ -63,7 +64,7 @@ async function edit(page,label){await page.locator('.course-item').filter({hasTe
   await desktop.locator('#reload-course').click();await desktop.waitForFunction(()=>document.querySelector('#course-title').value==='另一台设备的新版本');
   await desktop.locator('#course-dialog .close-dialog').first().click();
   // A failed save preserves the entire form; custom places can use a known building reference.
-  await mobile.locator('#add-course').click();await chooseSchedule(mobile);await mobile.locator('[data-building="其他地点"]').click();
+  await mobile.locator('#add-course').click();await chooseSchedule(mobile);await clickPlace(mobile,'[data-building="其他地点"]');
   await mobile.locator('#course-room').fill('研讨室');
   await mobile.locator('#course-place').fill('图书馆研讨');await mobile.locator('#reference-building').selectOption('文史');await mobile.locator('#course-title').fill('地点测试');
   await mobile.locator('#toggle-custom-time').click();await mobile.locator('#course-start').fill('18:40');await mobile.locator('#course-end').fill('19:30');
@@ -74,14 +75,13 @@ async function edit(page,label){await page.locator('.course-item').filter({hasTe
   assert(await mobile.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await mobile.unroute('**/api/me/courses');await save(mobile);
   await desktop.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await desktop.locator('.course-item').filter({hasText:'地点测试'}).waitFor();
-  await mobile.locator('#proximity').selectOption('next');await mobile.waitForFunction(()=>!document.querySelector('#proximity').disabled);
-  await desktop.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await desktop.waitForFunction(()=>document.querySelector('#proximity').value==='next');
+  await mobile.locator('[data-study-kind="between"]:not(.unavailable)').first().click();await mobile.locator('#proximity').selectOption('next');await mobile.waitForFunction(()=>!document.querySelector('#proximity').disabled);
+  await desktop.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await desktop.waitForFunction(()=>document.querySelector('#proximity').value==='next');await mobile.locator('#study-dialog .close-dialog').click();
   assert.match(await morning.innerText(),/一教 103/);
   // Future dates keep the timetable, while recommendations explicitly lack room data.
   await mobile.locator('#calendar-date').fill('2026-11-12');await mobile.locator('#calendar-date').dispatchEvent('change');
-  await mobile.locator('.study-item.unavailable').first().click();
-  assert.match(await mobile.locator('#study-results').innerText(),/暂无完整教室数据/);
-  await mobile.locator('#study-dialog .close-dialog').click();
+  await mobile.locator('#calendar-data-status').filter({hasText:'当天暂无教室数据'}).waitFor();
+  assert.equal(await mobile.locator('.study-item.unavailable').count(),0);
   await mobile.locator('#today').click();await mobile.locator('.study-item:not(.unavailable)').first().waitFor();
   for(const page of [desktop,mobile])assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   fs.mkdirSync('.runtime/personal-qa',{recursive:true});
@@ -89,7 +89,7 @@ async function edit(page,label){await page.locator('.course-item').filter({hasTe
   // Venue courses use real temporary storage and sync without a room or reference.
   for(const venue of ['邱德拔','五四体育场','第一体育馆','第二体育馆']) {
    await mobile.locator('#add-course').click();await chooseSchedule(mobile);
-   await mobile.locator('[data-building="'+venue+'"]').click();
+   await clickPlace(mobile,'[data-building="'+venue+'"]');
    assert(await mobile.locator('#custom-location').isHidden());assert.equal(await mobile.locator('#course-room').getAttribute('required'),null);
    await mobile.locator('#course-title').fill('场馆测试-'+venue);
    await mobile.locator('#toggle-custom-time').click();await mobile.locator('#course-start').fill('20:40');await mobile.locator('#course-end').fill('21:30');await save(mobile);
