@@ -45,7 +45,7 @@ async function edit(page,label){await page.locator('.course-item').filter({hasTe
   assert.equal(await desktop.locator('.study-option[aria-pressed="true"]').getAttribute('data-study-room'),'一教-102');assert.match(await morning.innerText(),/一教 102/);
   await desktop.unroute('**/api/me/preferences');await desktop.locator('#study-dialog .close-dialog').click();
   assert.equal(await desktop.locator('.course-item').filter({hasText:'未命名课程'}).count(),1);
-  await login(mobile);assert.equal(await mobile.locator('.day-column').count(),1);await mobile.locator('.course-item').filter({hasText:'社会学'}).waitFor();
+  await login(mobile);assert.equal(await mobile.locator('.day-column').count(),7);await mobile.locator('.course-item').filter({hasText:'社会学'}).waitFor();
   assert.match(await mobile.locator('[data-study-kind="before"]').innerText(),/一教 102/);
   await mobile.locator('[data-study-kind="before"]').click();await mobile.locator('.study-option[data-study-room="一教-103"]').click();await mobile.locator('#study-dialog').waitFor({state:'hidden'});
   await desktop.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await morning.filter({hasText:'一教 103'}).waitFor();
@@ -80,7 +80,7 @@ async function edit(page,label){await page.locator('.course-item').filter({hasTe
   assert.match(await morning.innerText(),/一教 103/);
   // Future dates keep the timetable, while recommendations explicitly lack room data.
   await mobile.locator('#calendar-date').fill('2026-11-12');await mobile.locator('#calendar-date').dispatchEvent('change');
-  await mobile.locator('#calendar-data-status').filter({hasText:'当天暂无教室数据'}).waitFor();
+  await mobile.locator('[data-date="2026-11-12"] .date-data-note').filter({hasText:'当天暂无教室数据'}).waitFor();
   assert.equal(await mobile.locator('.study-item.unavailable').count(),0);
   await mobile.locator('#today').click();await mobile.locator('.study-item:not(.unavailable)').first().waitFor();
   for(const page of [desktop,mobile])assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
@@ -103,6 +103,6 @@ async function edit(page,label){await page.locator('.course-item').filter({hasTe
   await mobile.locator('#account-button').click();await mobile.locator('#account-dialog summary').click();
   await mobile.locator('#delete-form input[type="password"]').fill(password);await mobile.locator('#delete-form input[type="checkbox"]').check();await mobile.locator('#delete-form button').click();await mobile.locator('#auth').waitFor({state:'visible'});
   await desktop.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await desktop.locator('#auth').waitFor({state:'visible'});
-  assert.deepEqual(errors,[]);console.log('Personal browser checks passed: desktop/week, mobile/day, recovery download, saved account sync, unsaved edits, conflict reload, failed save, custom location reference, four sports venues with optional rooms, recommendations, delete/revoke.');
+  assert.deepEqual(errors,[]);console.log('Personal browser checks passed: desktop/week, mobile/week, recovery download, saved account sync, unsaved edits, conflict reload, failed save, custom location reference, four sports venues with optional rooms, recommendations, delete/revoke.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

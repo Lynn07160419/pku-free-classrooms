@@ -96,7 +96,7 @@ async function noOverflow(page){assert(await page.evaluate(()=>document.document
     await page.locator('#proximity').selectOption('previous');await page.waitForFunction(()=>!document.querySelector('#proximity').disabled);
     assert.equal(state.preference,'previous');await page.locator('#study-dialog .close-dialog').click();
     await page.locator('#week-view').click();assert.equal(await page.locator('.day-column').count(),7);await noOverflow(page);
-    await page.locator('#day-view').click();assert.equal(await page.locator('.day-column').count(),1);
+    assert.equal(await page.locator('#day-view').count(),0);
     await page.locator('#agenda-view').click();
     await page.locator('#add-course').click();
     assert.equal(await page.locator('#frequency').inputValue(),'weekly');assert.equal(await page.locator('#interval').inputValue(),'1');assert.equal(await page.locator('#repeat-end').inputValue(),'forever');

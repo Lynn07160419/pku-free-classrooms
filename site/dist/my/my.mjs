@@ -15,10 +15,14 @@ const shortDate=d=>`${Number(d.slice(5,7))}月${Number(d.slice(8,10))}日`;
 const place=c=>[c.place,c.room].filter(Boolean).join(' ');
 const title=c=>c.title||'未命名课程';
 const seatLabel=room=>roomCapacity(room)===null?'座位数未知':roomCapacity(room)+' 座';
-let session={user:null,csrf:''}, selectedDate=beijingNow().date, view=readView('timetable',['agenda','day','week'],compactViewport.matches?'agenda':'week');
+function preferredTimetableView(){
+  const saved=readView('timetable',['agenda','day','week'],compactViewport.matches?'agenda':'week');
+  return saved==='day'?'agenda':saved;
+}
+let session={user:null,csrf:''}, selectedDate=beijingNow().date, view=preferredTimetableView();
 let accountRequested=new URLSearchParams(location.search).get('account')==='1';
 const endedDates=new Set();let agendaNextEnd=Infinity;
-compactViewport.addEventListener('change',()=>{view=readView('timetable',['agenda','day','week'],compactViewport.matches?'agenda':'week');renderCalendar();});
+compactViewport.addEventListener('change',()=>{view=preferredTimetableView();renderCalendar();});
 let calendar={events:[],courses:[]}, publicData=null, revision=null, preference='balanced', authMode='login';
 let editing=null, selectedEvent=null, chosenBuilding='', previewTimer, previewSequence=0, validPreview=false;
 let previewController=null,previewKey='',previewCache=new Map(),calendarRenderPending=false;
@@ -58,6 +62,7 @@ function acceptSession(result) {
   if(old===name&&result.user&&result.user.revision<session.user.revision)return;
   if(old!==name) {
     calendar={events:[],courses:[]};revision=null;editing=null;selectedEvent=null;scheduleSlots.clear();activeStudyKey=null;
+    calendarSequence++;renderedWindow=null;$('calendar').replaceChildren();
     for(const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
     $('course-form').reset();$('account-dialog').querySelectorAll('form').forEach(f=>f.reset());
   }
@@ -65,10 +70,20 @@ function acceptSession(result) {
   preference=result.preferences?.proximity||'balanced';
   studyChoices=result.preferences?.study_choices||{};
   $('proximity').value=preference;
-  $('auth').hidden=!!session.user;$('timetable').hidden=!session.user;$('account-button').hidden=!session.user;
+  $('auth').hidden=!!session.user;$('timetable').hidden=!session.user||revision===null;$('account-button').hidden=!session.user;
+  $('calendar-loading').hidden=!session.user||revision!==null;
+  if(session.user&&revision===null)calendarLoading();
   $('account-button').textContent='账号';$('account-button').title=session.user?.username||'';
   if(!session.user) {$('calendar').replaceChildren();$('study-results').replaceChildren();}
 }
+
+function calendarLoading(error){
+  $('calendar-loading').hidden=false;
+  $('calendar-loading').setAttribute('aria-busy',String(!error));
+  $('calendar-loading-message').textContent=error?error.message:'正在读取课表…';
+  $('calendar-retry').hidden=!error;
+}
+$('calendar-retry').onclick=()=>{calendarLoading();void checkSync();};
 
 async function loadCalendar() {
   if(!session.user) return;
@@ -81,6 +96,7 @@ async function loadCalendar() {
   calendar=result;revision=result.user.revision;preference=result.preferences.proximity;
   studyChoices=result.preferences.study_choices||{};
   $('proximity').value=preference;renderCalendar();
+  $('calendar-loading').hidden=true;$('timetable').hidden=false;
 }
 
 async function loadPublic(manual=false) {
@@ -98,12 +114,12 @@ async function loadPublic(manual=false) {
 }
 
 function renderCalendar() {
+  if(!session.user||revision===null)return;
   if($('course-dialog').open){calendarRenderPending=true;return;}
   calendarRenderPending=false;
   $('calendar-date').value=selectedDate;
   syncPickers();
   $('agenda-view').setAttribute('aria-pressed',String(view==='agenda'));
-  $('day-view').setAttribute('aria-pressed',String(view==='day'));
   $('week-view').setAttribute('aria-pressed',String(view==='week'));
   const first=addDays(selectedDate,-weekday(selectedDate)),now=beijingNow(),today=now.date;
   const dates=Array.from({length:7},(_,i)=>addDays(first,i));
@@ -142,7 +158,6 @@ function renderCalendar() {
   const ticks=Array.from({length:duration/60+1},(_,i)=>window.start+i*60);
   $('calendar').style.setProperty('--schedule-height',duration*scheduleMinuteHeight/16+'rem');
   $('calendar').style.setProperty('--schedule-hour-height',60*scheduleMinuteHeight/16+'rem');
-  $('calendar').classList.toggle('day-view',view==='day');
   const columns=visibleDates.map(d=>{
     const events=visibleEvents.filter(e=>e.date===d);
     const courses=scheduleLanes(events).map(({event:e,start,end,lane,columns})=>{
@@ -326,7 +341,7 @@ $('today').onclick=async()=>{
 $('previous-week').onclick=()=>goDate(addDays(selectedDate,-7));
 $('next-week').onclick=()=>goDate(addDays(selectedDate,7));
 $('week-strip').onclick=e=>{const b=e.target.closest('[data-date]');if(b)goDate(b.dataset.date);};
-for(const mode of ['agenda','day','week'])$(mode+'-view').onclick=()=>{view=mode;saveView('timetable',view);renderCalendar();};
+for(const mode of ['agenda','week'])$(mode+'-view').onclick=()=>{view=mode;saveView('timetable',view);renderCalendar();};
 $('refresh-classrooms').onclick=()=>loadPublic(true);
 $('proximity').onchange=async()=>{
   const next=$('proximity').value;$('proximity').disabled=true;$('preference-error').textContent='';
@@ -354,7 +369,7 @@ $('auth-form').onsubmit=async e=>{
     acceptSession(result);$('auth-form').reset();$('notice').textContent='';
     if(result.recovery_code)showRecovery(result.recovery_code);
     await loadCalendar();await loadPublic();
-  } catch(error){(session.user?$('notice'):$('auth-error')).textContent=error.message;}
+  } catch(error){if(session.user&&revision===null)calendarLoading(error);else (session.user?$('notice'):$('auth-error')).textContent=error.message;}
   finally{$('auth-submit').disabled=false;}
 };
 
@@ -691,7 +706,7 @@ async function checkSync(){
     const r=await api('/api/auth/session');acceptSession(r);
     if(r.user && r.user.revision!==revision)await loadCalendar();
     if(r.user){const status=await api('/api/collector/status');if(status.fetched_at!==publicData?.snapshot?.fetched_at)await loadPublic();}
-  }catch(e){$('notice').textContent=e.message;}
+  }catch(e){if(revision===null&&$('auth').hidden)calendarLoading(e);else $('notice').textContent=e.message;}
   finally{checking=false;showRequestedAccount();}
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){updateCurrentTime();checkSync();}});

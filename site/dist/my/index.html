@@ -5,6 +5,7 @@
 
 <main>
   <p id="notice" class="error" role="status" aria-live="polite"></p>
+  <div id="calendar-loading" class="calendar-loading" role="status" aria-busy="true"><span id="calendar-loading-message">正在读取课表…</span><button id="calendar-retry" type="button" class="text-button" hidden>重试</button></div>
   <section id="auth" class="auth-section" hidden>
     <h1>我的课表</h1>
     <div class="mode-tabs auth-tabs" role="group" aria-label="账号操作"><button type="button" data-auth="login" class="active">登录</button><button type="button" data-auth="register">注册</button><button type="button" data-auth="recover">找回密码</button></div>
@@ -21,7 +22,7 @@
       <h1>我的课表</h1>
       <div class="calendar-navigation">
         <div class="date-controls"><div class="date-stepper" role="group" aria-label="日期导航"><button type="button" class="quiet" id="previous-week" aria-label="上一周">‹</button><label class="date-jump"><span class="sr-only">跳转日期</span><input id="calendar-date" type="date" min="2000-01-01" max="2100-12-31" required></label><button type="button" class="quiet" id="next-week" aria-label="下一周">›</button></div><button type="button" class="quiet" id="today">今天</button></div>
-        <div class="view-controls" role="group" aria-label="课表视图"><button type="button" class="quiet" id="agenda-view">日程</button><button type="button" class="quiet" id="day-view">日表</button><button type="button" class="quiet" id="week-view">周表</button></div>
+        <div class="view-controls" role="group" aria-label="课表视图"><button type="button" class="quiet" id="agenda-view">日程</button><button type="button" class="quiet" id="week-view">周表</button></div>
       </div>
       <div class="calendar-options">
         <div class="schedule-legend" aria-label="日程颜色"><span class="course-key">课程</span><span class="study-key">推荐自习</span></div>

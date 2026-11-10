@@ -82,7 +82,7 @@ async function contained(page){assert(await page.evaluate(()=>document.documentE
   await study.click();assert.equal(await page.locator('.study-option[aria-pressed="true"] strong').innerText(),'国关 101');await page.locator('#study-dialog .close-dialog').click();
   await page.reload();await study.filter({hasText:'国关 101'}).waitFor();
   state.choices={};await refresh(page,state);await study.filter({hasText:'二教 101'}).waitFor();
-  await page.screenshot({path:output+'/desktop-week.png',fullPage:true});await mobile.page.screenshot({path:output+'/mobile-day.png',fullPage:true});
+  await page.screenshot({path:output+'/desktop-week.png',fullPage:true});await mobile.page.screenshot({path:output+'/mobile-week.png',fullPage:true});
   assert.equal(await page.locator('[data-date="2026-11-02"] .date-data-note').innerText(),'当天暂无教室数据');
   assert.equal(await page.locator('[data-day="2026-11-02"] .study-item').count(),0);
   // A data refresh must update both the schedule and an already open alternatives dialog.
@@ -154,8 +154,9 @@ async function contained(page){assert(await page.evaluate(()=>document.documentE
   await page.locator('[data-course="late"]').waitFor();
   const frame=await page.locator('#calendar').boundingBox();for(const id of ['early','late']){const box=await page.locator(`[data-course="${id}"]`).boundingBox();assert(box.y>=frame.y&&box.y+box.height<=frame.y+frame.height+1);}
   for(const width of [393,320]){
-   await mobile.page.setViewportSize({width,height:852});await contained(mobile.page);assert.equal(await mobile.page.locator('.day-column').count(),1);
-   assert.equal(await mobile.page.locator('.study-item').count(),3);
+   await mobile.page.setViewportSize({width,height:852});await mobile.page.locator('#agenda-view').click();await contained(mobile.page);assert.equal(await mobile.page.locator('.agenda-list').count(),1);
+   if(await mobile.page.locator('.agenda-ended').getAttribute('open')===null)await mobile.page.locator('.agenda-ended summary').click();
+   assert.equal(await mobile.page.locator('.agenda-study').count(),3);
    if(width===393){await mobile.page.locator('[data-study-kind="before"]').click();const option=mobile.page.locator('.study-option').nth(1),name=await option.locator('strong').innerText();await mobile.page.screenshot({path:output+'/select-room-mobile.png'});await option.click();await mobile.page.locator('#study-dialog').waitFor({state:'hidden'});assert((await mobile.page.locator('[data-study-kind="before"]').innerText()).includes(name));}
    await mobile.page.locator('[data-study-kind="after"]').click();assert.equal(await mobile.page.locator('#study-heading').innerText(),'11月5日 自习');await contained(mobile.page);await mobile.page.locator('#study-dialog .close-dialog').click();
    await mobile.page.locator('#week-view').click();assert.equal(await mobile.page.locator('.day-column').count(),7);await contained(mobile.page);
@@ -164,10 +165,10 @@ async function contained(page){assert(await page.evaluate(()=>document.documentE
    const hb=await mobile.page.locator('[data-date="2026-11-05"]').boundingBox(),cb=await mobile.page.locator('[data-day="2026-11-05"]').boundingBox();assert(Math.abs(hb.x-cb.x)<2);
    const axis=await mobile.page.locator('.time-axis').boundingBox(),scroll=await mobile.page.locator('#schedule-scroll').boundingBox();assert(Math.abs(axis.x-scroll.x)<2,'Time axis remains visible while swiping the week');
    if(width===320)await mobile.page.screenshot({path:output+'/mobile-week-320.png',fullPage:true});
-   await mobile.page.locator('#day-view').click();await contained(mobile.page);
+   await mobile.page.locator('#agenda-view').click();await contained(mobile.page);
   }
   assert.deepEqual(errors,[]);
-  const result={url:base+'/my/',checked_at:new Date().toISOString(),mocked_apis:true,real_accounts_accessed:false,week_and_day:true,time_geometry:true,before_and_after_classes:true,continuous_across_noon:true,unified_study_labels:true,legacy_choice_revalidated:true,notes_removed:true,refresh_retry:true,all_day_without_courses:true,continuous_rooms_only:true,select_room:true,saved_choice_after_reload:true,invalid_choice_replaced:true,solid_choice_cards:true,opening_closing_bounds:true,short_breaks_excluded:true,original_and_next_classrooms:true,evening_break:true,one_sided_travel:true,colors:true,preference_sort:true,refresh_updates_open_dialog:true,missing_data:true,overlap_lanes:true,phone_320_and_393:true};
+  const result={url:base+'/my/',checked_at:new Date().toISOString(),mocked_apis:true,real_accounts_accessed:false,week_and_agenda:true,time_geometry:true,before_and_after_classes:true,continuous_across_noon:true,unified_study_labels:true,legacy_choice_revalidated:true,notes_removed:true,refresh_retry:true,all_day_without_courses:true,continuous_rooms_only:true,select_room:true,saved_choice_after_reload:true,invalid_choice_replaced:true,solid_choice_cards:true,opening_closing_bounds:true,short_breaks_excluded:true,original_and_next_classrooms:true,evening_break:true,one_sided_travel:true,colors:true,preference_sort:true,refresh_updates_open_dialog:true,missing_data:true,overlap_lanes:true,phone_320_and_393:true};
   fs.writeFileSync(output+'/result.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result));
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

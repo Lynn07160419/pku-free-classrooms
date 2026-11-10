@@ -29,7 +29,7 @@ async function save(page){await page.waitForFunction(()=>!document.querySelector
   await desktop.locator('#study-dialog .close-dialog').click();
   await mobile.goto(base+'/my/');await mobile.locator('#username').fill(username);await mobile.locator('#auth-password').fill(password);await mobile.locator('#auth-submit').click();
   await mobile.waitForFunction(()=>document.querySelectorAll('.course-item').length===2);
-  assert.equal(await mobile.locator('.day-column').count(),1);
+  assert.equal(await mobile.locator('.day-column').count(),7);
   await mobile.locator('.course-item').filter({hasText:'上午'}).click();await mobile.locator('#edit-scope').selectOption('all');await mobile.locator('#edit-course').click();
   await mobile.locator('#course-title').fill('上线验证 · 手机已同步');await save(mobile);
   await desktop.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await desktop.locator('.course-item').filter({hasText:'手机已同步'}).waitFor();

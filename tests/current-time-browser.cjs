@@ -38,7 +38,7 @@ const events=[['10:10','12:00','社会政策'],['12:45','14:50','一个很长的
   await page.locator('[data-course="c0"]').click();assert.equal(await page.locator('#event-title').innerText(),'社会政策');await page.locator('#event-dialog .close-dialog').click();
   // The noon recommendation is exactly 37 minutes: its room/capacity must be
   // fully visible without enlarging the colored interval or shifting its start.
-  for(const mode of ['day','week']){
+  for(const mode of ['week']){
    await page.locator('#'+mode+'-view').click();
    for(const scale of [1,2]){
     await page.evaluate(scale=>document.documentElement.style.fontSize=16*scale+'px',scale);
@@ -55,7 +55,7 @@ const events=[['10:10','12:00','社会政策'],['12:45','14:50','一个很长的
     const tiny=page.locator('[data-day="2026-11-05"] [data-study-kind="between"][aria-label^="14:53"]');
     assert.match(await tiny.getAttribute('title'),/14:53–15:03.*文史 101/);
     assert(await tiny.locator('.event-content').isHidden());
-    if(mode==='day'&&scale===1){await tiny.click();await page.locator('#study-dialog').waitFor({state:'visible'});assert.match(await page.locator('#study-results').innerText(),/14:53–15:03/);await page.locator('#study-dialog .close-dialog').click();}
+    if(mode==='week'&&scale===1){await tiny.click();await page.locator('#study-dialog').waitFor({state:'visible'});assert.match(await page.locator('#study-results').innerText(),/14:53–15:03/);await page.locator('#study-dialog .close-dialog').click();}
     for(const card of await page.locator('.schedule-event').all()){
      const overflow=await card.evaluate(el=>{
       const r=el.getBoundingClientRect();return [...el.querySelectorAll('strong,small,time')].filter(e=>e.getClientRects().length).filter(e=>{const b=e.getBoundingClientRect();return b.right>r.right+1||b.x<r.x-1||b.bottom>r.bottom+1||b.y<r.y-1;}).map(e=>e.textContent);
@@ -67,9 +67,8 @@ const events=[['10:10','12:00','社会政策'],['12:45','14:50','一个很长的
    await page.evaluate(()=>document.documentElement.style.fontSize='');
   }
   await page.screenshot({path:`${output}/now-${width}.png`});
-  await page.locator('#day-view').click();await page.locator('[data-date="2026-11-04"]').click();await page.waitForFunction(()=>document.querySelector('#calendar-date').value==='2026-11-04');assert.equal(await marker.count(),0);
-  await page.locator('#today').click();await marker.waitFor();
-  await page.locator('#week-view').click();await page.locator('#today').click();
+  await page.locator('#agenda-view').click();await page.locator('[data-date="2026-11-04"]').click();await page.waitForFunction(()=>document.querySelector('#calendar-date').value==='2026-11-04');assert.equal(await marker.count(),0);
+  await page.locator('#week-view').click();await page.locator('#today').click();await marker.waitFor();
   await page.waitForFunction(()=>{const r=document.querySelector('.current-time').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth;});
   // Editing remains intact across an overnight clock rollover.
   await page.locator('#add-course').click();await page.locator('#course-title').fill('保留草稿');

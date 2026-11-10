@@ -62,7 +62,14 @@ summary::-webkit-details-marker { display: none; }
 .field-error { font-size: .875rem; color: #ae2632; white-space: normal; }
 .field-error:empty { display: none; }
 
+@media (min-width: 761px) {
+  .room-summary-list { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,18rem),1fr)); column-gap: 32px; border-top: 1px solid var(--line); }
+  .room-result { min-width: 0; padding-block: 14px; }
+  .room-result:first-child { border-top: 0; }
+}
+
 /* Timetable navigation and content share a consistent text hierarchy. */
+.calendar-loading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 24px 0; color: var(--muted); }
 .calendar-toolbar { gap: 12px 20px; }
 .calendar-toolbar h1 { font-size: 1.375rem; }
 .calendar-toolbar .quiet, .calendar-toolbar .web-trigger, .calendar-toolbar #today, .calendar-toolbar .primary { font-size: 1rem; }
@@ -72,6 +79,8 @@ summary::-webkit-details-marker { display: none; }
 .schedule-legend, .week-strip button span, .time-axis, .schedule-event time,
 .schedule-event small, .study-item .study-capacity { font-size: .875rem; }
 .schedule-event { font-size: .875rem; }
+.schedule-event .event-content { align-items: center; justify-content: center; text-align: center; }
+.schedule-event .event-details { justify-content: center; flex: 0 1 auto; }
 .week-strip button { min-height: 64px; }
 .date-data-note { font-size: .875rem; font-weight: 400; white-space: normal; }
 .calendar-data-status { color: var(--muted); font-size: .875rem; margin: 12px 0; }
@@ -176,7 +185,7 @@ summary::-webkit-details-marker { display: none; }
   .calendar-toolbar .date-stepper { flex: 1; justify-content: space-between; }
   .calendar-toolbar .date-stepper .quiet { width: 44px; flex-shrink: 0; padding: 4px; }
   .calendar-toolbar .date-jump .web-trigger { padding-inline: 4px; }
-  .calendar-toolbar .view-controls { display: grid; grid-template-columns: repeat(3,1fr); }
+  .calendar-toolbar .view-controls { display: grid; grid-template-columns: repeat(2,1fr); }
   .calendar-toolbar .view-controls .quiet { font-size: .875rem; }
   .calendar-options { display: none; }
   .schedule-content { --axis-width: 3.25rem; }

@@ -6,7 +6,7 @@ const classroomSteps = [
 ];
 const timetableSteps = [
   ['#add-course', '添加课程', '填写上课时间和地点，可添加单次课程，也可设置按周等规则重复。点击课表里的课程可查看或修改。'],
-  ['.calendar-navigation', '切换日期和视图', '用日期和两侧按钮查看其他日子。点「今天」回到当天，用「日程」「日表」「周表」选择展示方式。'],
+  ['.calendar-navigation', '切换日期和视图', '用日期和两侧按钮查看其他日子。点「今天」回到当天，用「日程」「周表」选择展示方式。'],
   ['.agenda-study, .study-item, .view-controls', '在课间安排自习', '日程中的「推荐自习」和时间表中的绿色时段都可以点开，查看或更换教室，也可以调整偏好和筛选条件。'],
 ];
 const signInSteps = [

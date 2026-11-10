@@ -7,7 +7,7 @@ async function markReturning(visitor) {
       // First-visit/default list and agenda behavior is tested separately.
       for(const device of ['mobile','desktop']){
         localStorage.setItem('xushi:view:classrooms:'+device,'timeline');
-        localStorage.setItem('xushi:view:timetable:'+device,device==='mobile'?'day':'week');
+        localStorage.setItem('xushi:view:timetable:'+device,'week');
       }
     }
   });
