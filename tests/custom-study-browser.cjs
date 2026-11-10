@@ -1,4 +1,5 @@
 // Personal APIs, including writes, are mocked. Safe against deployed static files.
+const {returningContext}=require('./returning-visitor.cjs');
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const base=process.env.PKU_CUSTOM_STUDY_URL||'http://127.0.0.1:8794';
@@ -20,7 +21,7 @@ async function refresh(page){await page.evaluate(()=>window.dispatchEvent(new Ev
    const row=room=>({room,cap:({'101':20,'102':40,'103':60,'201':40,'202':80,'203':120,'204':200})[room]||40,...Object.fromEntries(periods.map(p=>['c'+p.period,room==='301'&&[5,6].includes(p.period)?'占用':'']))});
    const data={snapshot:{fetched_at:'2026-11-05T12:00:00+08:00',periods,queries:dates.flatMap(date=>buildings.map(building=>({date,building,rows:['101','102','103','201','202','203','204','301'].map(row)})))},config:{buildings:Object.fromEntries(buildings.map(b=>[b,{open:'07:00',close:'22:30'}]))}};
    const profile=()=>({user:{username:'custom_study_demo',revision:state.revision},csrf:'mock',preferences:{proximity:state.proximity,study_choices:state.choices}});
-   const context=await browser.newContext({viewport:{width,height:1000}});await context.addInitScript(freeze);
+   const context=await returningContext(browser, {viewport:{width,height:1000}});await context.addInitScript(freeze);
    await context.route('**/api/**',async route=>{
     const req=route.request(),path=new URL(req.url()).pathname;let json;
     if(path==='/api/auth/session')json=profile();

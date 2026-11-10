@@ -1,5 +1,6 @@
 // Read-only deployment acceptance, against the real nginx and current server data.
 // NODE_PATH=<playwright installation> node tests/deployed-browser.cjs
+const {returningPage}=require('./returning-visitor.cjs');
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const base=process.env.PKU_SITE_URL||'https://39.96.206.228';
@@ -7,7 +8,7 @@ const base=process.env.PKU_SITE_URL||'https://39.96.206.228';
  const browser=await chromium.launch({headless:true,channel:'chrome'});
  try{
   for(const viewport of [{width:1440,height:1050},{width:393,height:852}]){
-   const page=await browser.newPage({viewport,isMobile:viewport.width<500});
+   const page=await returningPage(browser, {viewport,isMobile:viewport.width<500});
    const errors=[],modules=[],requests=[];
    page.on('request',r=>requests.push({path:new URL(r.url()).pathname,method:r.method()}));
    page.on('pageerror',e=>errors.push(e.message));

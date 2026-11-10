@@ -1,5 +1,6 @@
 // Test page-owned controls and the optional recurrence end, defaulting to forever.
 // All account/calendar APIs are fixtures; safe against deployed static files too.
+const {returningContext}=require('./returning-visitor.cjs');
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
 const base=process.env.PKU_PICKER_URL||'http://127.0.0.1:8794';
 const out=process.env.PKU_PICKER_OUT||'.runtime/field-pickers-qa';
@@ -8,7 +9,7 @@ async function pick(page,id,value){await trigger(page,id).click();await page.loc
 (async()=>{
  const browser=await chromium.launch({channel:'chrome',headless:true});fs.mkdirSync(out,{recursive:true});
  try{for(const width of [1440,1024,768,393,320])for(const scale of [1,2]){
-  const context=await browser.newContext({viewport:{width,height:900},ignoreHTTPSErrors:true,hasTouch:width<760});
+  const context=await returningContext(browser, {viewport:{width,height:900},ignoreHTTPSErrors:true,hasTouch:width<760});
   const page=await context.newPage(),errors=[],saved=[];page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{const D=Date;globalThis.Date=class extends D{constructor(...a){super(...(a.length?a:['2026-11-06T12:00:00+08:00']));}static now(){return new D('2026-11-06T12:00:00+08:00').getTime();}};HTMLInputElement.prototype.showPicker=function(){throw Error('Native picker must not open');};HTMLSelectElement.prototype.showPicker=function(){throw Error('Native picker must not open');};});
   await page.route('**/api/**',route=>{

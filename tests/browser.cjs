@@ -1,10 +1,11 @@
 // Run with NODE_PATH pointing to a Playwright installation; uses installed Chrome.
+const {returningPage}=require('./returning-visitor.cjs');
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 (async()=>{
  const browser=await chromium.launch({headless:true,channel:'chrome'});
- const page=await browser.newPage({viewport:{width:1440,height:1050}});
+ const page=await returningPage(browser, {viewport:{width:1440,height:1050}});
  await page.addInitScript(()=>{const RealDate=Date;globalThis.Date=class extends RealDate {constructor(...args){super(...(args.length?args:['2026-09-28T10:15:00+08:00']));}static now(){return new RealDate('2026-09-28T10:15:00+08:00').getTime();}};});
  const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_100728/snapshot.json')),config:JSON.parse(fs.readFileSync('config/opening_hours.json')),research:JSON.parse(fs.readFileSync('config/research.json'))};
  await page.route('**/api/data',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(fixture)}));
@@ -42,6 +43,6 @@ const fs=require('node:fs');
  console.log('Browser checks passed: current/next availability, range, switching, filters, dates, invalid input, refresh failure, desktop/mobile layout, 200% root text.');
  console.log('Native WebMCP available:',await page.evaluate(()=>Boolean(document.modelContext?.registerTool)));
  assert.deepEqual(errors,[]);
- const failed=await browser.newPage();await failed.route('**/api/data',route=>route.fulfill({status:503,body:'Unavailable'}));await failed.goto((process.env.PKU_SITE_URL||'http://127.0.0.1:8791')+'/');await failed.waitForSelector('#retry');assert.match(await failed.locator('#results').innerText(),/重试/);
+ const failed=await returningPage(browser);await failed.route('**/api/data',route=>route.fulfill({status:503,body:'Unavailable'}));await failed.goto((process.env.PKU_SITE_URL||'http://127.0.0.1:8791')+'/');await failed.waitForSelector('#retry');assert.match(await failed.locator('#results').innerText(),/重试/);
  await browser.close();
 })().catch(e=>{console.error(e);process.exit(1)});

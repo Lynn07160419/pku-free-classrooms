@@ -1,4 +1,5 @@
 // Clock-driven UI checks with mocked APIs; no real accounts or writes.
+const {returningContext}=require('./returning-visitor.cjs');
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
 const base=process.env.PKU_CLOCK_URL||'http://127.0.0.1:8794',output=process.env.PKU_CLOCK_OUT||'.runtime/vertical-classrooms/clock-qa';
 const snapshot=JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_100728/snapshot.json'));
@@ -9,7 +10,7 @@ const events=[['10:10','12:00','社会政策'],['12:45','14:50','一个很长的
 (async()=>{
  const browser=await chromium.launch({channel:'chrome',headless:true}),errors=[],results=[];fs.mkdirSync(output,{recursive:true});
  try{for(const width of [1440,1024,768,393,320]){
-  const context=await browser.newContext({viewport:{width,height:900},timezoneId:'America/Los_Angeles',reducedMotion:'reduce'});
+  const context=await returningContext(browser, {viewport:{width,height:900},timezoneId:'America/Los_Angeles',reducedMotion:'reduce'});
   let calendarReads=0;
   await context.route('**/api/**',async route=>{
    const path=new URL(route.request().url()).pathname,profile={user:{username:'clock_demo',revision:1},csrf:'mock',preferences:{proximity:'balanced',study_choices:{}}};let json;

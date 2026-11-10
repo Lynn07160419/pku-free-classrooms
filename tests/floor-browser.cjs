@@ -1,3 +1,4 @@
+const {returningPage}=require('./returning-visitor.cjs');
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -5,7 +6,7 @@ const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_10
 (async()=>{
  const browser=await chromium.launch({headless:true,channel:'chrome'});
  try{
- const page=await browser.newPage({viewport:{width:1440,height:1050}});
+ const page=await returningPage(browser, {viewport:{width:1440,height:1050}});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(()=>{const R=Date;globalThis.Date=class extends R{constructor(...args){super(...(args.length?args:['2026-09-28T10:15:00+08:00']));}static now(){return new R('2026-09-28T10:15:00+08:00').getTime();}};});
  await page.route('**/api/data',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(fixture)}));

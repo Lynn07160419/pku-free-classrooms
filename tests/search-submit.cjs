@@ -1,3 +1,4 @@
+const {returningPage}=require('./returning-visitor.cjs');
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -6,7 +7,7 @@ const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_10
  const browser=await chromium.launch({headless:true,channel:'chrome'});
  try {
  for(const viewport of [{width:1440,height:780},{width:390,height:844}]){
-  const page=await browser.newPage({viewport});const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const page=await returningPage(browser, {viewport});const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{const R=Date;globalThis.Date=class extends R{constructor(...args){super(...(args.length?args:['2026-09-28T11:40:00+08:00']));}static now(){return new R('2026-09-28T11:40:00+08:00').getTime();}};});
   await page.route('**/api/data',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(fixture)}));
   const response=await page.goto((process.env.PKU_SITE_URL||'http://127.0.0.1:8794')+'/');assert.equal(response.headers()['cache-control'],'no-store');
@@ -39,7 +40,7 @@ const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_10
   assert.deepEqual(errors,[]);await page.close();
  }
  // No active search control while data is unavailable.
- const page=await browser.newPage();await page.route('**/api/data',r=>r.fulfill({status:503,body:'unavailable'}));await page.goto((process.env.PKU_SITE_URL||'http://127.0.0.1:8794')+'/');await page.waitForSelector('#retry');assert(await page.locator('.primary').isDisabled());
+ const page=await returningPage(browser);await page.route('**/api/data',r=>r.fulfill({status:503,body:'unavailable'}));await page.goto((process.env.PKU_SITE_URL||'http://127.0.0.1:8794')+'/');await page.waitForSelector('#retry');assert(await page.locator('.primary').isDisabled());
  console.log('Search submission passed on desktop/mobile: screenshot interval, result scroll/focus, repeated query, invalid input, Enter, default rule, unavailable data, no-store headers.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1)});

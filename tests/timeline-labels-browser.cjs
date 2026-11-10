@@ -1,4 +1,5 @@
 // Public APIs are mocked; exercises the deployed UI without personal accounts.
+const {returningContext}=require('./returning-visitor.cjs');
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
 const base=process.env.PKU_SITE_URL||'http://127.0.0.1:8794';
 const output=process.env.PKU_LABEL_QA_DIR||'.runtime/sparse-ticks/labels-qa';
@@ -6,7 +7,7 @@ const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_10
 fixture.collector={mode:'mobile',status:'ready',fetched_at:fixture.snapshot.fetched_at};
 const primary=[480,610,780,910,1120],errors=[];
 async function setup(browser,width,touch=false){
- const context=await browser.newContext({viewport:{width,height:760},hasTouch:touch,isMobile:touch});
+ const context=await returningContext(browser, {viewport:{width,height:760},hasTouch:touch,isMobile:touch});
  await context.addInitScript(()=>{const D=Date;globalThis.Date=class extends D{constructor(...args){super(...(args.length?args:['2026-09-28T10:15:00+08:00']));}static now(){return new D('2026-09-28T10:15:00+08:00').getTime();}};});
  await context.route('**/api/data',r=>r.fulfill({json:fixture}));await context.route('**/api/collector/status',r=>r.fulfill({json:fixture.collector}));
  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(base+'/');await page.locator('.room-board').waitFor();

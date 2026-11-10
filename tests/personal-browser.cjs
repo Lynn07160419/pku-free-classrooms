@@ -1,3 +1,4 @@
+const {returningContext}=require('./returning-visitor.cjs');
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -17,7 +18,7 @@ async function edit(page,label){await page.locator('.course-item').filter({hasTe
 (async()=>{
  const browser=await chromium.launch({channel:'chrome',headless:true});const errors=[];
  try{
-  const a=await browser.newContext({viewport:{width:1440,height:1050}}),b=await browser.newContext({viewport:{width:393,height:852}});
+  const a=await returningContext(browser, {viewport:{width:1440,height:1050}}),b=await returningContext(browser, {viewport:{width:393,height:852}});
   await a.addInitScript(freeze);await b.addInitScript(freeze);
   const desktop=await a.newPage(),mobile=await b.newPage();for(const page of [desktop,mobile])page.on('pageerror',e=>errors.push(e.message));
   await desktop.goto(base+'/');await desktop.locator('nav a[href="/my/"]').click();await desktop.locator('#auth').waitFor({state:'visible'});

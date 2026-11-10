@@ -1,5 +1,6 @@
 // Deterministic UI acceptance. All personal/data APIs are mocked; no real account is accessed.
 // PKU_SCHEDULE_TEST_URL may target the deployed static assets for the same UI checks.
+const {returningContext}=require('./returning-visitor.cjs');
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -16,7 +17,7 @@ function publicFixture(transferOnly=false){
  return {snapshot:{fetched_at:'2026-11-05T12:00:00+08:00',periods,queries:dates.slice(3,6).flatMap(date=>buildings.map(building=>({date,building,rows:[...(!transferOnly?[row('101')]:[]),row('102',{c6:'占用'}),row('103',{c5:'占用'})]})))},config:{buildings:Object.fromEntries(buildings.map(b=>[b,{open:'07:00',close:'22:30'}]))}};
 }
 async function setup(browser,width){
- const context=await browser.newContext({viewport:{width,height:1000}});await context.addInitScript(freeze);
+ const context=await returningContext(browser, {viewport:{width,height:1000}});await context.addInitScript(freeze);
  const state={events:structuredClone(initialEvents),public:publicFixture(),preference:'balanced',choices:{},revision:1};
  const user=()=>({username:'日程演示',revision:state.revision});
  const preferences=()=>({proximity:state.preference,study_choices:state.choices});

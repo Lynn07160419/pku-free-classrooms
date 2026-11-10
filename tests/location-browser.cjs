@@ -1,3 +1,4 @@
+const {returningPage}=require('./returning-visitor.cjs');
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -14,7 +15,7 @@ const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_10
  const browser=await chromium.launch({headless:true,channel:'chrome'});
  try{
  async function setup(behavior,viewport={width:1440,height:1050}){
-  const page=await browser.newPage({viewport});const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const page=await returningPage(browser, {viewport});const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(behavior=>{
    const RealDate=Date;globalThis.Date=class extends RealDate{constructor(...args){super(...(args.length?args:['2026-09-28T10:15:00+08:00']));}static now(){return new RealDate('2026-09-28T10:15:00+08:00').getTime();}};
    window.geoCalls=0;Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition(success,error){window.geoCalls++;if(behavior.error)error({code:behavior.error});else success({coords:behavior.coords});}}});

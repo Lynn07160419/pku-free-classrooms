@@ -1,0 +1,90 @@
+const assert = require('node:assert/strict');
+const {chromium} = require('playwright');
+const base = process.env.PKU_SITE_URL || 'http://127.0.0.1:8873';
+
+async function visit(page, path) {
+  await page.goto(base + path);
+  await page.getByRole('button', {name:'新手教程', exact:true, includeHidden:true}).waitFor({state:'attached'});
+  if (path === '/my/') await page.waitForSelector('#auth:not([hidden]), #timetable:not([hidden])');
+}
+
+async function scenario(browser, viewport, test) {
+  const context = await browser.newContext({viewport});
+  try {
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    const guide = page.locator('.guide-dialog');
+    const skip = guide.getByRole('button', {name:'跳过'});
+    const replay = page.getByRole('button', {name:'新手教程', exact:true});
+    await test(page, guide, skip, replay);
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+}
+
+(async () => {
+  const browser = await chromium.launch({channel:'chrome', headless:true});
+  try {
+    await scenario(browser, {width:1440,height:900}, async (page, guide, skip, replay) => {
+      await visit(page, '/');
+      await guide.getByRole('heading', {name:'选好自习时间'}).waitFor();
+      for (let i=0; i<3; i++) {
+        await skip.waitFor();
+        await guide.getByRole('button', {name:'下一步'}).click();
+      }
+      await skip.waitFor();
+      await guide.getByRole('button', {name:'完成'}).click();
+      await guide.waitFor({state:'hidden'});
+      await visit(page, '/my/');
+      assert.equal(await guide.isVisible(), false);
+      await replay.click();
+      await guide.getByRole('heading', {name:'登录后打开个人课表'}).waitFor();
+      await page.keyboard.press('Escape');
+      await guide.waitFor({state:'hidden'});
+    });
+
+    await scenario(browser, {width:320,height:568}, async (page, guide, skip, replay) => {
+      await visit(page, '/my/');
+      await guide.getByRole('heading', {name:'登录后打开个人课表'}).waitFor();
+      await page.addStyleTag({content:'html {font-size:200%}'});
+      await page.waitForFunction(() => {
+        const rect = document.querySelector('.guide-skip').getBoundingClientRect();
+        return rect.width > 0 && rect.top >= 0 && rect.bottom <= innerHeight;
+      });
+      await skip.click();
+      await guide.waitFor({state:'hidden'});
+      await visit(page, '/my/');
+      assert.equal(await guide.isVisible(), false);
+      await visit(page, '/');
+      assert.equal(await guide.isVisible(), false);
+      await replay.click();
+      await guide.getByRole('heading', {name:'选好自习时间'}).waitFor();
+      await skip.click();
+    });
+
+    await scenario(browser, {width:393,height:852}, async (page, guide, skip) => {
+      const profile = {user:{username:'guide-fixture',revision:1}, csrf:'fixture', preferences:{proximity:'balanced',study_choices:{}}};
+      await page.route('**/api/auth/session', route => route.fulfill({json:profile}));
+      await page.route('**/api/me/calendar?*', route => route.fulfill({json:{...profile,courses:[],events:[]}}));
+      await visit(page, '/my/');
+      await guide.getByRole('heading', {name:'添加课程'}).waitFor();
+      await skip.click();
+      await guide.waitFor({state:'hidden'});
+      await visit(page, '/my/');
+      assert.equal(await guide.isVisible(), false);
+    });
+
+    await scenario(browser, {width:393,height:852}, async (page, guide, _skip, replay) => {
+      await page.addInitScript(() => localStorage.setItem('xushi-guide:timetable','seen'));
+      await visit(page, '/');
+      assert.equal(await guide.isVisible(), false);
+      await replay.click();
+      await guide.waitFor();
+    });
+    console.log('First visit, finish/skip, cross-page persistence, replay, and legacy records passed.');
+  } finally {
+    await browser.close();
+  }
+})().catch(error => { console.error(error); process.exitCode=1; });

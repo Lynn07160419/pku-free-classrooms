@@ -262,14 +262,15 @@ footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px 16p
 }
 .guide-card {
   position: absolute; width: min(23rem, calc(100% - 24px)); border-radius: 10px;
+  display: flex; flex-direction: column; max-height: calc(100dvh - 24px);
   background: var(--surface); box-shadow: 0 12px 32px #15243650;
 }
-.guide-content { position: relative; padding: 16px; max-height: min(55dvh, calc(100dvh - 24px)); overflow: auto; }
+.guide-content { position: relative; min-height: 0; padding: 16px 16px 0; max-height: 50dvh; overflow: auto; }
 .guide-progress { margin: 0 0 6px; color: var(--muted); font-size: .8125rem; }
 #guide-title { margin: 0; font-size: 1.125rem; line-height: 1.4; }
 #guide-title:focus { outline: none; }
 #guide-description { margin: 8px 0 14px; font-size: .9375rem; line-height: 1.65; }
-.guide-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.guide-actions { position: relative; flex: none; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; padding: 0 16px 16px; }
 .guide-actions button { min-height: 44px; }
 .guide-next {
   border: 0; border-radius: var(--control-radius); padding: 6px 14px;

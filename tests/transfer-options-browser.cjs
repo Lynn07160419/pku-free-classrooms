@@ -1,3 +1,4 @@
+const {returningPage}=require('./returning-visitor.cjs');
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -9,7 +10,7 @@ query.rows.push({...query.rows[0],room:'199',...Object.fromEntries(Array.from({l
  const browser=await chromium.launch({headless:true,channel:'chrome'});
  try{
   for(const viewport of [{width:1440,height:1050},{width:393,height:852}]){
-   const page=await browser.newPage({viewport});const errors=[];page.on('pageerror',e=>errors.push(e.message));
+   const page=await returningPage(browser, {viewport});const errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.route('**/api/data',r=>r.fulfill({json:fixture}));
    await page.goto((process.env.PKU_SITE_URL||'http://127.0.0.1:8791')+'/');await page.waitForSelector('#date option',{state:'attached'});
    await page.locator('#range-mode').click();await page.locator('#date').selectOption('2026-09-28');

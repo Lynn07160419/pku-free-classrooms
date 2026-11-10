@@ -13,6 +13,8 @@ const signInSteps = [
   ['.auth-tabs', '登录后打开个人课表', '第一次使用可以注册账号。登录后可以添加课程、切换日周视图，并在课间选择推荐教室。'],
 ];
 
+const completionKey = 'xushi-guide:done';
+
 export function installGuide(page) {
   const main = document.querySelector('main');
   const entry = document.createElement('div');
@@ -33,11 +35,11 @@ export function installGuide(page) {
         <p class="guide-progress" id="guide-progress"></p>
         <h2 id="guide-title" tabindex="-1" aria-describedby="guide-progress guide-description"></h2>
         <p id="guide-description"></p>
-        <div class="guide-actions">
-          <button type="button" class="text-button guide-skip">跳过</button>
-          <button type="button" class="guide-back">上一步</button>
-          <button type="button" class="guide-next">下一步</button>
-        </div>
+      </div>
+      <div class="guide-actions">
+        <button type="button" class="text-button guide-skip">跳过</button>
+        <button type="button" class="guide-back">上一步</button>
+        <button type="button" class="guide-next">下一步</button>
       </div>
     </div>`;
   document.body.append(dialog);
@@ -49,8 +51,8 @@ export function installGuide(page) {
   const skip = dialog.querySelector('.guide-skip');
   const back = dialog.querySelector('.guide-back');
   const next = dialog.querySelector('.guide-next');
-  const seen = new Set();
-  let stage, steps, index, frame;
+  let completed = false;
+  let steps, index, frame;
 
   function currentStage() {
     if (page === 'classrooms') return 'classrooms';
@@ -58,12 +60,15 @@ export function installGuide(page) {
   }
 
   function updateEntry() {
-    const current = currentStage();
-    let visited = seen.has(current);
-    try { visited ||= localStorage.getItem('xushi-guide:' + current) === 'seen'; } catch {}
-    start.textContent = visited ? '新手教程' : '开始新手教程';
     entry.hidden = page !== 'classrooms' && document.getElementById('auth').hidden
       && document.getElementById('timetable').hidden;
+    if (entry.hidden || dialog.open || completed) return;
+    try {
+      completed = localStorage.getItem(completionKey) === 'seen'
+        || ['classrooms', 'sign-in', 'timetable'].some(stage =>
+          localStorage.getItem('xushi-guide:' + stage) === 'seen');
+    } catch {}
+    if (!completed) openGuide();
   }
 
   function findTarget() {
@@ -130,7 +135,6 @@ export function installGuide(page) {
     description.textContent = detail;
     progress.textContent = '第 ' + (index + 1) + ' 步，共 ' + steps.length + ' 步';
     back.hidden = index === 0;
-    skip.hidden = steps.length === 1;
     next.textContent = index === steps.length - 1 ? '完成' : '下一步';
     dialog.querySelector('.guide-content').scrollTop = 0;
     findTarget()?.scrollIntoView({block:'center', inline:'nearest', behavior:'instant'});
@@ -138,27 +142,40 @@ export function installGuide(page) {
     title.focus({preventScroll:true});
   }
 
-  start.addEventListener('click', () => {
-    stage = currentStage();
+  function openGuide() {
+    const stage = currentStage();
     steps = stage === 'classrooms' ? classroomSteps : stage === 'timetable' ? timetableSteps : signInSteps;
     index = 0;
     dialog.showModal();
     showStep();
-  });
+  }
+  function rememberCompletion() {
+    completed = true;
+    try { localStorage.setItem(completionKey, 'seen'); } catch {}
+  }
+  function dismissGuide() {
+    rememberCompletion();
+    dialog.close();
+  }
+  start.addEventListener('click', openGuide);
   back.addEventListener('click', () => { index--; showStep(); });
   next.addEventListener('click', () => {
-    if (index === steps.length - 1) dialog.close();
+    if (index === steps.length - 1) dismissGuide();
     else { index++; showStep(); }
   });
-  skip.addEventListener('click', () => dialog.close());
+  skip.addEventListener('click', dismissGuide);
+  dialog.addEventListener('cancel', event => {
+    event.preventDefault();
+    dismissGuide();
+  });
   dialog.addEventListener('close', () => {
-    seen.add(stage);
-    try { localStorage.setItem('xushi-guide:' + stage, 'seen'); } catch {}
+    if (!completed) rememberCompletion();
     updateEntry();
     start.focus();
   });
   window.addEventListener('scroll', requestPosition, {passive:true});
   window.addEventListener('resize', requestPosition, {passive:true});
+  new ResizeObserver(requestPosition).observe(card);
   new MutationObserver(requestPosition).observe(main, {childList:true, subtree:true});
   if (page !== 'classrooms') {
     const observer = new MutationObserver(updateEntry);

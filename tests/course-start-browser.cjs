@@ -1,4 +1,5 @@
 // Exercise course entry against the isolated fixture server, never production accounts.
+const {returningContext}=require('./returning-visitor.cjs');
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -42,7 +43,7 @@ async function edit(page,title,scope='all'){await page.locator('.course-item').f
 async function courses(page){return (await request(page,'/api/me/courses')).courses;}
 (async()=>{
  const browser=await chromium.launch({channel:'chrome',headless:true}),errors=[];
- const desktop=await browser.newContext({viewport:{width:1440,height:1050}}),mobile=await browser.newContext({viewport:{width:393,height:852},hasTouch:true,isMobile:true});
+ const desktop=await returningContext(browser, {viewport:{width:1440,height:1050}}),mobile=await returningContext(browser, {viewport:{width:393,height:852},hasTouch:true,isMobile:true});
  await desktop.addInitScript(freeze);await mobile.addInitScript(freeze);
  const page=await desktop.newPage(),phone=await mobile.newPage();for(const p of [page,phone])p.on('pageerror',e=>errors.push(e.message));
  try{

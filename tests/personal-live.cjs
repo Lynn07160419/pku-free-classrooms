@@ -1,4 +1,5 @@
 // HTTPS acceptance: only creates/edits/deletes its own randomly named synthetic account.
+const {returningContext}=require('./returning-visitor.cjs');
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const crypto=require('node:crypto');
@@ -8,7 +9,7 @@ const username='qa_'+crypto.randomBytes(6).toString('hex'),password=crypto.rando
 async function save(page){await page.waitForFunction(()=>!document.querySelector('#save-course').disabled);await page.locator('#save-course').click();await page.waitForFunction(()=>!document.querySelector('#course-dialog').open);}
 (async()=>{
  const browser=await chromium.launch({channel:'chrome',headless:true});
- const desktopContext=await browser.newContext({viewport:{width:1440,height:1050}}),mobileContext=await browser.newContext({viewport:{width:393,height:852},isMobile:true});
+ const desktopContext=await returningContext(browser, {viewport:{width:1440,height:1050}}),mobileContext=await returningContext(browser, {viewport:{width:393,height:852},isMobile:true});
  const desktop=await desktopContext.newPage(),mobile=await mobileContext.newPage(),errors=[];
  for(const page of [desktop,mobile])page.on('pageerror',e=>errors.push(e.message));
  let created=false,deleted=false;

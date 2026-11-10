@@ -1,4 +1,5 @@
 // All APIs are mocked, including writes. Safe for deployed static-asset checks.
+const {returningContext}=require('./returning-visitor.cjs');
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const base=process.env.PKU_SPORTS_TEST_URL||'http://127.0.0.1:8794';
@@ -14,7 +15,7 @@ const freeze=()=>{const D=Date;globalThis.Date=class extends D{constructor(...ar
  const browser=await chromium.launch({channel:'chrome',headless:true}),errors=[];fs.mkdirSync(output,{recursive:true});
  try {
   for(const width of [1440,393,320]) {
-   const context=await browser.newContext({viewport:{width,height:1000}});await context.addInitScript(freeze);
+   const context=await returningContext(browser, {viewport:{width,height:1000}});await context.addInitScript(freeze);
    let courses=[],revision=1;
    const profile=()=>({user:{username:'sports_demo',revision},csrf:'mock',preferences:{proximity:'balanced',study_choices:{}}});
    await context.route('**/api/**',async route=>{

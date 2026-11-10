@@ -1,3 +1,4 @@
+const {returningContext}=require('./returning-visitor.cjs');
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -10,7 +11,7 @@ partial.snapshot.queries=partial.snapshot.queries.filter(q=>q.date!=='2026-09-30
  const browser=await chromium.launch({headless:true,channel:'chrome'});
  try{
   for(const viewport of [{width:1440,height:1050},{width:393,height:852}]){
-   const context=await browser.newContext({viewport});
+   const context=await returningContext(browser, {viewport});
    await context.addInitScript(()=>{const RealDate=Date;globalThis.Date=class extends RealDate{constructor(...a){super(...(a.length?a:['2026-09-28T13:00:00+08:00']));}static now(){return new RealDate('2026-09-28T13:00:00+08:00').getTime();}};});
    let current=partial;
    await context.route('**/api/data',r=>r.fulfill({json:current}));

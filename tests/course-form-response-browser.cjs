@@ -1,5 +1,6 @@
 // Slow preview responses must not block unrelated edits or overwrite a new draft.
 // All personal APIs are mocked; this also checks deployed static assets safely.
+const {returningContext}=require('./returning-visitor.cjs');
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const base=process.env.PKU_FORM_URL||'http://127.0.0.1:8794';
@@ -21,7 +22,7 @@ async function ready(page){await page.waitForFunction(()=>!document.querySelecto
  const browser=await chromium.launch({channel:'chrome',headless:true}),errors=[],measurements=[];
  fs.mkdirSync(out,{recursive:true});
  try{for(const width of [1440,393,320]){
-  const context=await browser.newContext({viewport:{width,height:width>760?1050:852},hasTouch:width<760});
+  const context=await returningContext(browser, {viewport:{width,height:width>760?1050:852},hasTouch:width<760});
   let revision=1,previewRequests=[],failedRequests=0;
   const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
   page.on('requestfailed',r=>{if(r.url().endsWith('/api/me/courses/preview'))failedRequests++;});
