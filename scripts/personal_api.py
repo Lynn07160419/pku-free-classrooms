@@ -7,6 +7,7 @@ import re
 import secrets
 import sqlite3
 import time
+import unicodedata
 import ipaddress
 from contextlib import contextmanager
 from http.cookies import SimpleCookie, CookieError
@@ -23,6 +24,15 @@ DEFAULT_PREFERENCES = {'proximity': 'balanced'}
 PASSWORDS = PasswordHasher(time_cost=2, memory_cost=19456, parallelism=1)
 MAX_BODY = 32768
 SESSION_DAYS = 30
+RESET_SECONDS = 10 * 60
+RECOVERY_QUESTIONS = {
+    'father_name': '父亲名字',
+    'mother_name': '母亲名字',
+    'birthplace': '出生地',
+    'hometown': '家乡',
+    'primary_school': '小学名称',
+    'first_pet': '第一只宠物的名字',
+}
 
 
 def digest(value):
@@ -34,9 +44,34 @@ class APIError(Exception):
         self.status, self.message = status, message
 
 
-def recovery():
-    raw = secrets.token_hex(32).upper()
-    return '-'.join(raw[i:i+8] for i in range(0, len(raw), 8)), digest(raw)
+def recovery_text(value, minimum, maximum, label):
+    if not isinstance(value, str):
+        raise Invalid(f'请填写{label}')
+    value = value.strip()
+    if not minimum <= len(value) <= maximum:
+        raise Invalid(f'{label}须为 {minimum} 至 {maximum} 个字符')
+    if any(unicodedata.category(char) in ('Cc', 'Cs', 'Zl', 'Zp') for char in value):
+        raise Invalid(f'{label}须为单行文本')
+    return value
+
+
+def security_question(body):
+    choice = body.get('question_id')
+    if choice == 'custom':
+        question = recovery_text(body.get('custom_question'), 4, 80, '自定义问题')
+    elif isinstance(choice, str) and choice in RECOVERY_QUESTIONS:
+        question = RECOVERY_QUESTIONS[choice]
+    else:
+        raise Invalid('请选择密保问题')
+    answer = recovery_text(body.get('answer'), 2, 128, '密保答案')
+    return question, answer
+
+
+def verify_secret(encoded, supplied):
+    try:
+        return PASSWORDS.verify(encoded, supplied)
+    except (VerificationError, InvalidHashError):
+        return False
 
 
 def password(value):
@@ -77,6 +112,7 @@ class PersonalAPI:
         with self.db() as db:
             db.executescript('''
               PRAGMA journal_mode=WAL;
+              BEGIN IMMEDIATE;
               CREATE TABLE IF NOT EXISTS users (
                 id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, password TEXT NOT NULL,
                 recovery TEXT NOT NULL, preferences TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1,
@@ -95,8 +131,21 @@ class PersonalAPI:
                 PRIMARY KEY(course_id, original_date));
               CREATE TABLE IF NOT EXISTS rate_limits (bucket TEXT NOT NULL, stamp REAL NOT NULL);
               CREATE INDEX IF NOT EXISTS rate_bucket ON rate_limits(bucket, stamp);
-              PRAGMA user_version=1;
+              CREATE TABLE IF NOT EXISTS security_questions (
+                user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                question TEXT NOT NULL,
+                answer_hash TEXT NOT NULL);
+              CREATE TABLE IF NOT EXISTS password_resets (
+                token_hash TEXT PRIMARY KEY,
+                session_hash TEXT NOT NULL UNIQUE REFERENCES sessions(token) ON DELETE CASCADE,
+                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                expires REAL NOT NULL);
+              CREATE INDEX IF NOT EXISTS reset_owner ON password_resets(user_id);
             ''')
+            if db.execute('PRAGMA user_version').fetchone()[0] < 2:
+                # Keep the column for older schemas while invalidating the retired codes.
+                db.execute("UPDATE users SET recovery='' WHERE recovery<>''")
+                db.execute('PRAGMA user_version=2')
         os.chmod(self.database, 0o600)
         self.dummy_password = PASSWORDS.hash(secrets.token_hex(20))
 
@@ -156,8 +205,14 @@ class PersonalAPI:
                 db.execute('INSERT INTO rate_limits VALUES (?,?)', (bucket, self.now()))
 
     def profile(self, db, user_id, token):
-        user = db.execute('SELECT username,revision,preferences FROM users WHERE id=?', (user_id,)).fetchone() if user_id else None
-        return {'user': {'username': user['username'], 'revision': user['revision']} if user else None,
+        user = db.execute('''
+            SELECT username, revision, preferences,
+                   EXISTS (SELECT 1 FROM security_questions WHERE user_id=users.id) AS has_recovery_question
+            FROM users WHERE id=?
+        ''', (user_id,)).fetchone() if user_id else None
+        account = {'username': user['username'], 'revision': user['revision'],
+                   'has_recovery_question': bool(user['has_recovery_question'])} if user else None
+        return {'user': account,
                 'preferences': json.loads(user['preferences']) if user else DEFAULT_PREFERENCES,
                 'csrf': digest('csrf:' + token)}
 
@@ -180,7 +235,7 @@ class PersonalAPI:
             result, status = {'error': exc.message}, exc.status
             if status == 429:
                 headers.append(('Retry-After', '900'))
-        except (Invalid, json.JSONDecodeError, UnicodeDecodeError) as exc:
+        except (Invalid, json.JSONDecodeError, UnicodeError) as exc:
             result, status = {'error': str(exc) if isinstance(exc, Invalid) else '请求格式无效'}, 400
         except sqlite3.Error:
             result, status = {'error': '暂时无法保存，请稍后重试'}, 503
@@ -370,11 +425,13 @@ class PersonalAPI:
         return {'ok': True, 'id': key}
 
     def auth(self, action, body, session, token, headers, env):
-        allowed = ('register', 'login', 'recover', 'logout', 'password', 'delete')
+        ip = self.client_ip(env)
+        if action in ('recovery-question', 'verify-recovery', 'recover'):
+            return self.recover_password(action, body, token, headers, ip)
+        allowed = ('register', 'login', 'logout', 'password', 'delete', 'security-question')
         if action not in allowed:
             raise APIError(404, '接口不存在')
-        ip = self.client_ip(env)
-        if action in ('register', 'login', 'recover'):
+        if action in ('register', 'login'):
             name = username(body.get('username'))
             self.limit([(f'auth-ip:{ip}', 40, 900), (f'{action}:{name}', 8, 900)] +
                        ([(f'register-ip:{ip}', 10, 86400)] if action == 'register' else []))
@@ -387,59 +444,106 @@ class PersonalAPI:
             current = db.execute('SELECT * FROM sessions WHERE token=? AND expires>?', (digest(token), self.now())).fetchone()
             if not current:
                 raise APIError(401, '登录已过期，请刷新页面')
-            result = {}
             if action == 'register':
                 if db.execute('SELECT 1 FROM users WHERE username=?', (name,)).fetchone():
                     raise APIError(409, '该用户名已被使用')
-                code, code_hash = recovery()
+                supplied = password(body.get('password'))
+                question, answer = security_question(body)
                 uid = secrets.token_hex(16)
-                db.execute('INSERT INTO users VALUES (?,?,?,?,?,1,?)',
-                           (uid, name, PASSWORDS.hash(password(body.get('password'))), code_hash,
-                            json.dumps(DEFAULT_PREFERENCES), self.now()))
-                result['recovery_code'] = code
-            elif action in ('login', 'recover'):
+                db.execute("""
+                    INSERT INTO users (id, username, password, recovery, preferences, created)
+                    VALUES (?, ?, ?, '', ?, ?)
+                """, (uid, name, PASSWORDS.hash(supplied), json.dumps(DEFAULT_PREFERENCES), self.now()))
+                self.save_security_question(db, uid, question, answer)
+            elif action == 'login':
                 user = db.execute('SELECT * FROM users WHERE username=?', (name,)).fetchone()
-                if action == 'login':
-                    supplied = password(body.get('password'))
-                    try:
-                        PASSWORDS.verify(user['password'] if user else self.dummy_password, supplied)
-                        valid = user is not None
-                    except (VerificationError, InvalidHashError):
-                        valid = False
-                    if not valid:
-                        raise APIError(401, '用户名或密码不正确')
-                    if PASSWORDS.check_needs_rehash(user['password']):
-                        db.execute('UPDATE users SET password=? WHERE id=?', (PASSWORDS.hash(supplied), user['id']))
-                else:
-                    supplied = body.get('recovery_code', '')
-                    if not isinstance(supplied, str) or len(supplied) > 100:
-                        raise Invalid('恢复码格式无效')
-                    normalized = re.sub(r'[\s-]', '', supplied).upper()
-                    if not user or not hmac.compare_digest(user['recovery'], digest(normalized)):
-                        raise APIError(401, '用户名或恢复码不正确')
-                    code, code_hash = recovery()
-                    db.execute('UPDATE users SET password=?,recovery=? WHERE id=?',
-                               (PASSWORDS.hash(password(body.get('password'))), code_hash, user['id']))
-                    db.execute('DELETE FROM sessions WHERE user_id=?', (user['id'],))
-                    result['recovery_code'] = code
+                supplied = password(body.get('password'))
+                if not verify_secret(user['password'] if user else self.dummy_password, supplied) or not user:
+                    raise APIError(401, '用户名或密码不正确')
                 uid = user['id']
+                if PASSWORDS.check_needs_rehash(user['password']):
+                    db.execute('UPDATE users SET password=? WHERE id=?', (PASSWORDS.hash(supplied), uid))
             else:
                 uid = current['user_id']
                 if not uid:
                     raise APIError(401, '请先登录')
-                if action in ('password', 'delete'):
-                    user = db.execute('SELECT * FROM users WHERE id=?', (uid,)).fetchone()
-                    try:
-                        PASSWORDS.verify(user['password'], password(body.get('password')))
-                    except (VerificationError, InvalidHashError):
+                if action == 'logout':
+                    uid = None
+                else:
+                    user = db.execute('SELECT password FROM users WHERE id=?', (uid,)).fetchone()
+                    if not verify_secret(user['password'], password(body.get('password'))):
                         raise APIError(401, '当前密码不正确')
+                    if action == 'security-question':
+                        self.save_security_question(db, uid, *security_question(body))
+                        return self.profile(db, uid, token)
                     if action == 'password':
-                        db.execute('UPDATE users SET password=? WHERE id=?', (PASSWORDS.hash(password(body.get('new_password'))), uid))
-                        db.execute('DELETE FROM sessions WHERE user_id=?', (uid,))
+                        self.replace_password(db, uid, password(body.get('new_password')))
                     else:
                         db.execute('DELETE FROM users WHERE id=?', (uid,))
                         uid = None
-                if action == 'logout':
-                    uid = None
             new_token = self.new_session(db, headers, uid, token)
-            return {**result, **self.profile(db, uid, new_token)}
+            return self.profile(db, uid, new_token)
+
+    @staticmethod
+    def save_security_question(db, user_id, question, answer):
+        db.execute('''
+            INSERT INTO security_questions (user_id, question, answer_hash) VALUES (?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET question=excluded.question, answer_hash=excluded.answer_hash
+        ''', (user_id, question, PASSWORDS.hash(answer)))
+        db.execute('DELETE FROM password_resets WHERE user_id=?', (user_id,))
+
+    @staticmethod
+    def replace_password(db, user_id, new_password):
+        db.execute('UPDATE users SET password=? WHERE id=?', (PASSWORDS.hash(new_password), user_id))
+        db.execute('DELETE FROM password_resets WHERE user_id=?', (user_id,))
+        db.execute('DELETE FROM sessions WHERE user_id=?', (user_id,))
+
+    def recover_password(self, action, body, token, headers, ip):
+        if action in ('recovery-question', 'verify-recovery'):
+            name = username(body.get('username'))
+        if action == 'verify-recovery':
+            self.limit([(f'recovery-answer:{name}', 5, 900), (f'recovery-answer-ip:{ip}', 20, 900)])
+        else:
+            self.limit([(f'{action}-ip:{ip}', 40, 900)])
+
+        session_hash = digest(token)
+        with self.db() as db:
+            if action != 'recovery-question':
+                db.execute('BEGIN IMMEDIATE')
+            now = self.now()
+            current = db.execute('SELECT user_id, expires FROM sessions WHERE token=? AND expires>?',
+                                 (session_hash, now)).fetchone()
+            if not current:
+                raise APIError(401, '会话已过期，请重新开始')
+            if current['user_id']:
+                raise APIError(409, '请退出登录后再找回密码')
+
+            if action == 'recover':
+                reset_token = body.get('reset_token')
+                if not isinstance(reset_token, str) or not re.fullmatch(r'[a-f0-9]{64}', reset_token):
+                    raise APIError(410, '请重新验证密保答案')
+                grant = db.execute('''
+                    SELECT user_id FROM password_resets WHERE token_hash=? AND session_hash=? AND expires>?
+                ''', (digest(reset_token), session_hash, now)).fetchone()
+                if not grant:
+                    raise APIError(410, '验证已过期，请重新回答密保问题')
+                self.replace_password(db, grant['user_id'], password(body.get('new_password')))
+                new_token = self.new_session(db, headers, old_token=token)
+                return self.profile(db, None, new_token)
+
+            question = db.execute('''
+                SELECT q.user_id, q.question, q.answer_hash
+                FROM security_questions AS q JOIN users ON users.id=q.user_id WHERE users.username=?
+            ''', (name,)).fetchone()
+            if action == 'recovery-question':
+                return {'question': question['question'] if question else None}
+
+            answer = recovery_text(body.get('answer'), 2, 128, '密保答案')
+            if not verify_secret(question['answer_hash'] if question else self.dummy_password, answer) or not question:
+                raise APIError(401, '用户名或密保答案不正确')
+            reset_token = secrets.token_hex(32)
+            db.execute('DELETE FROM password_resets WHERE expires<=? OR session_hash=?', (now, session_hash))
+            db.execute('''
+                INSERT INTO password_resets (token_hash, session_hash, user_id, expires) VALUES (?, ?, ?, ?)
+            ''', (digest(reset_token), session_hash, question['user_id'], min(now + RESET_SECONDS, current['expires'])))
+            return {'reset_token': reset_token}

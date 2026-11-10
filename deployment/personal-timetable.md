@@ -14,14 +14,20 @@
 
 ## 账号与接口
 
-用户名不区分大小写，3–32 位英文字母、数字、下划线或短横线；密码 10–128 字符。密码采用 Argon2id（19 MiB、2 轮、并行度 1）。会话和恢复码分别使用 256 位随机数，数据库仅保存其 SHA-256 摘要；密码与恢复码不写日志。注册后恢复码只返回一次；恢复密码会更换恢复码并撤销已有会话。改密码也撤销其他设备的会话。
+用户名不区分大小写，使用 3–32 位英文字母、数字、下划线或短横线。密码 10–128 字符。注册时选一道预置题或自定义题目并填写答案。已有账号在「账号」内凭当前密码补设或修改密保。重设密码后须用新密码登录，旧会话全部撤销。
 
-生产 Cookie 为 `__Host-pku_session`，Secure、HttpOnly、SameSite=Lax、Path=/，默认有效 30 天。仅显式本地预览使用非 Secure 的开发 Cookie。每个写请求检查 Host、Origin、Fetch Metadata 和与会话绑定的 CSRF 请求头；登录、注册、恢复码和账号修改都有持久化限流。服务仅监听回环地址，生产 IP 限流读取 Nginx 重写的 X-Real-IP。个人 API 不开放跨域读取或跨域凭证。
+密码和密保答案以 Argon2id（19 MiB、2 轮、并行度 1）加盐哈希保存。答对后发放 256 位随机重设凭据，服务端保存摘要并绑定当前匿名会话，10 分钟内可使用一次。改密码、修改密保或删除账号会撤销该账号未使用的重设凭据。答题按用户名每 15 分钟限 5 次，按 IP 限 20 次，普通登录单独计数。
+
+生产 Cookie 为 `__Host-pku_session`，Secure、HttpOnly、SameSite=Lax、Path=/，默认有效 30 天。仅显式本地预览使用非 Secure 的开发 Cookie。写请求检查 Host、Origin、Fetch Metadata 和与会话绑定的 CSRF 请求头。服务仅监听回环地址，生产 IP 限流读取 Nginx 重写的 X-Real-IP。
 
 | 接口 | 用途 |
 | --- | --- |
 | GET `/api/auth/session` | 取得登录状态和 CSRF；未登录时创建一小时匿名会话 |
-| POST `/api/auth/register`、`login`、`recover` | 注册、登录、恢复密码；成功时轮换会话 |
+| POST `/api/auth/register`、`login` | 注册、登录并轮换会话。注册必填 `question_id` 和 `answer`，自定义时另填 `custom_question` |
+| POST `/api/auth/recovery-question` | 按 `username` 返回题目。账号不存在或未设置密保时返回空题目 |
+| POST `/api/auth/verify-recovery` | 凭 `username` 和 `answer` 换取一次性 `reset_token` |
+| POST `/api/auth/recover` | 传入 `reset_token` 和 `new_password`，成功后返回匿名会话 |
+| POST `/api/auth/security-question` | 凭当前 `password` 保存题目和答案 |
 | POST `/api/auth/logout`、`password`、`delete` | 退出、改密码、删除账号；后两者需当前密码 |
 | GET/POST `/api/me/courses` | 读取自己的课程系列／新增课程 |
 | PATCH/DELETE `/api/me/courses/{id}` | 修改／取消；必填 version、scope；局部操作还需 original_date |
@@ -57,6 +63,8 @@ sudo systemctl list-timers pku-personal-backup.timer
 
 恢复时先停止 `pku-classrooms.service`，将当前数据库连同 `-wal` / `-shm` 文件移入单独备份目录，再用已验证的备份替换数据库，设置属主和权限后启动该服务。恢复前执行 `PRAGMA integrity_check`，恢复后验证个人接口和公共 `/api/data`。不要在服务运行时直接复制单独的主数据库文件，也不要重启服务器采集和显示服务。恢复可能带回旧会话；必要时离线清空 `sessions` 表强制重新登录。
 
+发布密保版本前，用 SQLite 在线备份并检查完整性。个人 API 首次打开库时在事务内迁移到版本 2，新增密保和重设表并清空旧恢复码摘要，保留已有用户及课程。同步更新个人页面与 API，仅重启 `pku-classrooms.service`。上线后验证登录、课表读取和公共 `/api/data`，另核对采集和显示服务仍在运行。回退时优先保留当前数据库，避免丢失上线后写入的数据。
+
 ## 本地验证
 
 ```sh
@@ -65,6 +73,7 @@ node --test tests/*.test.mjs tests/*.test.cjs
 .venv/bin/python tests/personal_fixture_server.py --port 8794
 # 另一终端；使用 Playwright 和已安装的 Chrome
 node tests/personal-browser.cjs
+node tests/security-recovery-browser.cjs
 ```
 
 浏览器测试服务器使用临时数据库、合成教室数据，不运行采集。关闭后自动删除测试库。公开查询回归可将 `PKU_SITE_URL` 指向此服务器，运行 `tests/refresh-browser.cjs`（各分支使用网络 fixture）。部署后的只读检查为 `tests/deployed-browser.cjs`。

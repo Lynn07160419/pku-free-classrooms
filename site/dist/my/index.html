@@ -10,11 +10,22 @@
     <h1>我的课表</h1>
     <div class="mode-tabs auth-tabs" role="group" aria-label="账号操作"><button type="button" data-auth="login" class="active">登录</button><button type="button" data-auth="register">注册</button><button type="button" data-auth="recover">找回密码</button></div>
     <form id="auth-form" class="stack">
-      <label>用户名<input id="username" name="username" autocomplete="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_-]+" placeholder="3–32 位字母、数字、_ 或 -"></label>
-      <label id="auth-password-label"><span id="auth-password-title">密码</span><input id="auth-password" name="password" type="password" autocomplete="current-password" minlength="10" maxlength="128" required placeholder="至少 10 个字符"></label>
-      <label id="recovery-input-label" hidden>恢复码<input id="recovery-input" autocomplete="off" spellcheck="false" maxlength="100"></label>
-      <p id="auth-hint" class="muted" hidden></p>
-      <p id="auth-error" class="error" role="alert"></p><button class="primary" id="auth-submit">登录</button>
+      <fieldset id="auth-fields" class="stack">
+        <label>用户名<input id="username" name="username" autocomplete="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_\-]+" autocapitalize="none" spellcheck="false" placeholder="3–32 位字母、数字、_ 或 -"></label>
+        <label><span id="auth-password-title">密码</span><input id="auth-password" name="password" type="password" autocomplete="current-password" minlength="10" maxlength="128" required placeholder="至少 10 个字符"></label>
+        <fieldset id="register-recovery-fields" class="stack" hidden disabled></fieldset>
+        <fieldset id="recovery-challenge" class="stack" hidden disabled>
+          <p id="recovery-question"></p>
+          <label>密保答案<input id="recovery-answer" name="answer" type="password" autocomplete="off" required aria-describedby="recovery-question"></label>
+        </fieldset>
+        <label hidden>确认新密码<input id="auth-confirm-password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required disabled></label>
+      </fieldset>
+      <p id="auth-error" class="error" role="alert"></p>
+      <p id="auth-status" class="muted" role="status"></p>
+      <div class="auth-actions">
+        <button class="primary" id="auth-submit">登录</button>
+        <button type="button" class="quiet" id="auth-back" hidden>返回用户名</button>
+      </div>
     </form>
   </section>
   <section id="timetable" hidden>
@@ -101,16 +112,39 @@
   <p id="event-error" class="error" role="alert"></p><div class="form-actions"><button type="button" id="cancel-occurrence" class="quiet danger">取消课程</button><button type="button" id="edit-course" class="primary">修改课程</button></div>
 </dialog>
 
-<dialog id="recovery-dialog" aria-labelledby="recovery-title">
-  <div class="dialog-heading"><h2 id="recovery-title">保存你的恢复码</h2></div><p class="muted">忘记密码时，凭用户名和此码重设密码。恢复码只在此时展示，使用后会更换。</p><textarea id="recovery-code" readonly rows="3" aria-label="恢复码"></textarea><p id="recovery-notice" class="muted small" role="status"></p>
-  <div class="form-actions"><button type="button" class="quiet" id="copy-recovery">复制</button><button type="button" class="quiet" id="download-recovery">下载</button><button type="button" class="primary close-dialog">已保存</button></div>
-</dialog>
+<template id="recovery-fields-template">
+  <label>密保问题
+    <select name="question_id" required>
+      <option value="" disabled selected>请选择密保问题</option>
+      <option value="father_name">父亲名字</option>
+      <option value="mother_name">母亲名字</option>
+      <option value="birthplace">出生地</option>
+      <option value="hometown">家乡</option>
+      <option value="primary_school">小学名称</option>
+      <option value="first_pet">第一只宠物的名字</option>
+      <option value="custom">自定义问题</option>
+    </select>
+  </label>
+  <label class="custom-recovery-question" hidden>自定义问题<input name="custom_question" autocomplete="off" placeholder="4–80 个字符" required disabled></label>
+  <label>密保答案<input name="answer" type="password" autocomplete="off" placeholder="2–128 个字符" required></label>
+  <p class="muted recovery-help">知道用户名的人可以看到题目，题目里请勿填写个人信息。答案可以自定，请使用只有你知道的内容。</p>
+</template>
 
 <dialog id="account-dialog" aria-labelledby="account-title">
   <div class="dialog-heading"><h2 id="account-title">账号</h2><button type="button" class="quiet close-dialog" aria-label="关闭账号设置">×</button></div>
   <form id="password-form" class="stack"><h3>修改密码</h3><label>当前密码<input name="password" type="password" autocomplete="current-password" required minlength="10" maxlength="128"></label><label>新密码<input name="new_password" type="password" autocomplete="new-password" required minlength="10" maxlength="128"></label><button class="primary">保存新密码</button></form>
+  <details id="security-settings">
+    <summary id="security-settings-title">设置密保</summary>
+    <form id="security-form" class="stack">
+      <label>当前密码<input name="password" type="password" autocomplete="current-password" required minlength="10" maxlength="128"></label>
+      <fieldset id="account-recovery-fields" class="stack"></fieldset>
+      <p id="security-error" class="error" role="alert"></p>
+      <p id="security-status" class="muted" role="status"></p>
+      <button type="submit" class="primary">保存密保</button>
+    </form>
+  </details>
   <p id="account-notice" class="error" role="status"></p><button type="button" id="logout" class="quiet">退出登录</button>
-  <details><summary>删除账号</summary><form id="delete-form" class="stack"><p>账号和全部个人课程将永久删除。</p><label>确认当前密码<input name="password" type="password" autocomplete="current-password" required minlength="10" maxlength="128"></label><label class="check-line"><input type="checkbox" required>确认删除账号及全部课程</label><button class="quiet danger">删除账号</button></form></details>
+  <details id="delete-account"><summary>删除账号</summary><form id="delete-form" class="stack"><p>账号和全部个人课程将永久删除。</p><label>确认当前密码<input name="password" type="password" autocomplete="current-password" required minlength="10" maxlength="128"></label><label class="check-line"><input type="checkbox" required>确认删除账号及全部课程</label><button class="quiet danger">删除账号</button></form></details>
 </dialog>
 <script type="module" src="/my/my.mjs"></script>
 </body></html>

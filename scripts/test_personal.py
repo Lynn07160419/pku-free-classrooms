@@ -4,7 +4,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from personal_api import PersonalAPI
+from personal_api import PersonalAPI, digest
 from personal_calendar import validate_course, dates_between, preview, expand, mark_conflicts, Invalid, BUILDINGS, SPORTS_VENUES
 from backup_personal import backup
 
@@ -86,7 +86,11 @@ class Client:
         if 'csrf' in result:self.csrf=result['csrf']
         self.headers=info[0][1]
         return info[0][0],result
-    def register(self,name):return self.call('/api/auth/register',{'username':name,'password':'test-password-123'})
+    def register(self, name, **fields):
+        return self.call('/api/auth/register', {
+            'username': name, 'password': 'test-password-123',
+            'question_id': 'hometown', 'answer': '京城', **fields,
+        })
 
 
 class PersonalTests(unittest.TestCase):
@@ -164,23 +168,155 @@ class PersonalTests(unittest.TestCase):
         self.assertEqual([e['date'] for e in events],['2026-11-11','2026-12-02'])
 
     def test_auth_recovery_revocation_password_delete(self):
-        status,result=self.a.register('student1');self.assertEqual(status,200)
-        recovery=result['recovery_code']
-        self.assertIn('Secure',self.a.headers['Set-Cookie']);self.assertIn('HttpOnly',self.a.headers['Set-Cookie'])
-        self.assertEqual(self.b.call('/api/auth/login',{'username':'student1','password':'test-password-123'})[0],200)
-        self.a.call('/api/me/courses',course())
-        code,reset=self.a.call('/api/auth/recover',{'username':'student1','password':'new-password-123','recovery_code':recovery})
-        self.assertEqual(code,200);self.assertNotEqual(reset['recovery_code'],recovery)
-        self.assertEqual(self.b.call('/api/me/courses')[0],401)
-        self.assertEqual(self.a.call('/api/auth/recover',{'username':'student1','password':'new-password-123','recovery_code':recovery})[0],401)
-        self.assertEqual(self.a.call('/api/auth/password',{'password':'new-password-123','new_password':'third-password-123'})[0],200)
-        self.assertEqual(self.a.call('/api/auth/logout',{})[0],200)
-        self.assertEqual(self.a.call('/api/me/courses')[0],401)
-        self.a.call('/api/auth/login',{'username':'student1','password':'third-password-123'})
-        self.assertEqual(self.a.call('/api/auth/delete',{'password':'third-password-123'})[0],200)
+        status, result = self.a.register('student1')
+        self.assertEqual(status, 200)
+        self.assertTrue(result['user']['has_recovery_question'])
+        self.assertNotIn('recovery_code', result)
+        self.assertIn('Secure', self.a.headers['Set-Cookie'])
+        self.assertIn('HttpOnly', self.a.headers['Set-Cookie'])
+        self.assertEqual(self.b.call('/api/auth/login', {'username': 'student1', 'password': 'test-password-123'})[0], 200)
+        self.a.call('/api/me/courses', course(title='原有课程'))
+
+        recovery = Client(self.api)
+        self.assertEqual(recovery.call('/api/auth/recovery-question', {'username': 'STUDENT1'}),
+                         (200, {'question': '家乡'}))
+        status, grant = recovery.call('/api/auth/verify-recovery', {'username': 'student1', 'answer': ' 京城 '})
+        self.assertEqual(status, 200)
+        self.assertEqual(recovery.call('/api/me/courses')[0], 401)
+        reset = {**grant, 'new_password': 'new-password-123'}
+        self.assertEqual(Client(self.api).call('/api/auth/recover', reset)[0], 410)
+        self.assertEqual(recovery.call('/api/auth/recover', reset, HTTP_X_CSRF_TOKEN='wrong')[0], 403)
+        self.assertEqual(recovery.call('/api/auth/recover', {**reset, 'new_password': 'short'})[0], 400)
         with self.api.db() as db:
-            self.assertEqual(db.execute('SELECT count(*) FROM courses').fetchone()[0],0)
-            self.assertEqual(db.execute('SELECT count(*) FROM users').fetchone()[0],0)
+            stored = db.execute('SELECT token_hash FROM password_resets').fetchone()[0]
+            self.assertEqual(stored, digest(grant['reset_token']))
+
+        status, result = recovery.call('/api/auth/recover', reset)
+        self.assertEqual(status, 200)
+        self.assertIsNone(result['user'])
+        self.assertEqual(recovery.call('/api/auth/recover', reset)[0], 410)
+        self.assertEqual(self.a.call('/api/me/courses')[0], 401)
+        self.assertEqual(self.b.call('/api/me/courses')[0], 401)
+        self.a.call('/api/auth/session')
+        self.assertEqual(self.a.call('/api/auth/login', {'username': 'student1', 'password': 'test-password-123'})[0], 401)
+        self.assertEqual(self.a.call('/api/auth/login', {'username': 'student1', 'password': 'new-password-123'})[0], 200)
+        self.assertEqual(self.a.call('/api/me/courses')[1]['courses'][0]['title'], '原有课程')
+
+        _, pending = recovery.call('/api/auth/verify-recovery', {'username': 'student1', 'answer': '京城'})
+        self.assertEqual(self.a.call('/api/auth/password', {
+            'password': 'new-password-123', 'new_password': 'third-password-123',
+        })[0], 200)
+        self.assertEqual(recovery.call('/api/auth/recover', {**pending, 'new_password': 'blocked-password'})[0], 410)
+        self.assertEqual(self.a.call('/api/auth/logout', {})[0], 200)
+        self.assertEqual(self.a.call('/api/me/courses')[0], 401)
+        self.a.call('/api/auth/login', {'username': 'student1', 'password': 'third-password-123'})
+        self.assertEqual(self.a.call('/api/auth/delete', {'password': 'third-password-123'})[0], 200)
+        with self.api.db() as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM courses').fetchone()[0], 0)
+            self.assertEqual(db.execute('SELECT count(*) FROM users').fetchone()[0], 0)
+            self.assertEqual(db.execute('SELECT count(*) FROM security_questions').fetchone()[0], 0)
+
+    def test_security_question_presets_and_custom_answer(self):
+        presets = {
+            'father_name': '父亲名字', 'mother_name': '母亲名字', 'birthplace': '出生地',
+            'hometown': '家乡', 'primary_school': '小学名称', 'first_pet': '第一只宠物的名字',
+        }
+        for index, (key, question) in enumerate(presets.items()):
+            with self.subTest(key=key):
+                name = f'preset{index}'
+                self.assertEqual(self.a.register(name, question_id=key)[0], 200)
+                self.assertEqual(self.b.call('/api/auth/recovery-question', {'username': name}),
+                                 (200, {'question': question}))
+
+        self.assertEqual(self.a.register('custom', question_id='custom', custom_question='  书签上写了什么？  ',
+                                         answer='  青禾 Ab  ')[0], 200)
+        self.assertEqual(self.b.call('/api/auth/recovery-question', {'username': 'custom'}),
+                         (200, {'question': '书签上写了什么？'}))
+        for answer in ['青禾 ab', '青禾Ab']:
+            self.assertEqual(self.b.call('/api/auth/verify-recovery', {'username': 'custom', 'answer': answer})[0], 401)
+        self.assertEqual(self.b.call('/api/auth/verify-recovery', {'username': 'custom', 'answer': ' 青禾 Ab '})[0], 200)
+        with self.api.db() as db:
+            encoded = db.execute('SELECT answer_hash FROM security_questions JOIN users ON users.id=user_id '
+                                 'WHERE username=?', ('custom',)).fetchone()[0]
+            self.assertTrue(encoded.startswith('$argon2id$'))
+            self.assertNotIn('青禾', encoded)
+
+        form = {'password': 'test-password-123', 'question_id': 'custom', 'custom_question': '四字题目', 'answer': '答案'}
+        for fields in [{'question_id': []}, {'question_id': 'unknown'}, {'custom_question': '三字题'},
+                       {'custom_question': '题' * 81}, {'answer': ' 字 '}, {'answer': '答' * 129},
+                       {'answer': '甲\n乙'}, {'answer': '\ud800x'}]:
+            with self.subTest(fields=fields):
+                self.assertEqual(self.a.call('/api/auth/security-question', {**form, **fields})[0], 400)
+        self.assertEqual(self.a.call('/api/auth/security-question',
+                                     {**form, 'custom_question': '题' * 80, 'answer': '答' * 128})[0], 200)
+        self.assertEqual(self.b.call('/api/auth/recovery-question', {'username': 'custom'})[1]['question'], '题' * 80)
+        self.assertEqual(self.b.call('/api/auth/verify-recovery', {'username': 'custom', 'answer': '答' * 128})[0], 200)
+
+    def test_existing_account_migration_disables_old_code(self):
+        self.a.register('legacy')
+        self.a.call('/api/me/courses', course(title='迁移前课程'))
+        old_code = '01234567-89ABCDEF-' * 3 + '01234567-89ABCDEF'
+        with self.api.db() as db:
+            db.executescript('''
+                DROP TABLE password_resets;
+                DROP TABLE security_questions;
+                PRAGMA user_version=1;
+            ''')
+            db.execute('UPDATE users SET recovery=?', (digest(old_code.replace('-', '')),))
+
+        self.api = PersonalAPI(self.api.database, 'https://test.local', now=lambda: self.clock)
+        self.a.api = self.b.api = self.api
+        self.assertFalse(self.a.call('/api/auth/session')[1]['user']['has_recovery_question'])
+        self.assertEqual(self.a.call('/api/me/courses')[1]['courses'][0]['title'], '迁移前课程')
+        self.assertEqual(self.b.call('/api/auth/recovery-question', {'username': 'legacy'}),
+                         self.b.call('/api/auth/recovery-question', {'username': 'missing'}))
+        self.assertEqual(self.b.call('/api/auth/recover', {
+            'username': 'legacy', 'password': 'new-password-123', 'recovery_code': old_code,
+        })[0], 410)
+        with self.api.db() as db:
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 2)
+            self.assertEqual(db.execute('SELECT recovery FROM users').fetchone()[0], '')
+
+        settings = {'password': 'test-password-123', 'question_id': 'primary_school', 'answer': '育新'}
+        self.assertEqual(self.a.call('/api/auth/security-question', {**settings, 'password': 'incorrect-password'})[0], 401)
+        self.assertEqual(self.b.call('/api/auth/security-question', settings)[0], 401)
+        status, result = self.a.call('/api/auth/security-question', settings)
+        self.assertEqual(status, 200)
+        self.assertTrue(result['user']['has_recovery_question'])
+        self.assertEqual(self.b.call('/api/auth/recovery-question', {'username': 'legacy'}), (200, {'question': '小学名称'}))
+
+    def test_recovery_grants_expire_and_security_change_invalidates_them(self):
+        self.a.register('student1')
+        answer = {'username': 'student1', 'answer': '京城'}
+        status, grant = self.b.call('/api/auth/verify-recovery', answer)
+        self.assertEqual(status, 200)
+        self.clock += 600
+        self.assertEqual(self.b.call('/api/auth/recover', {**grant, 'new_password': 'blocked-password'})[0], 410)
+        status, grant = self.b.call('/api/auth/verify-recovery', answer)
+        self.assertEqual(status, 200)
+        self.assertEqual(self.a.call('/api/auth/security-question', {
+            'password': 'test-password-123', 'question_id': 'birthplace', 'answer': '海边',
+        })[0], 200)
+        self.assertEqual(self.b.call('/api/auth/recover', {**grant, 'new_password': 'blocked-password'})[0], 410)
+        self.assertEqual(self.b.call('/api/auth/verify-recovery', answer)[0], 401)
+        self.assertEqual(self.b.call('/api/auth/verify-recovery', {**answer, 'answer': '海边'})[0], 200)
+
+    def test_recovery_attempt_limits_are_separate_from_login(self):
+        self.a.register('student1')
+        for index in range(5):
+            self.assertEqual(self.b.call('/api/auth/verify-recovery', {
+                'username': 'student1', 'answer': '错误',
+            }, REMOTE_ADDR=f'192.0.2.{index + 1}')[0], 401)
+        self.assertEqual(self.b.call('/api/auth/verify-recovery', {'username': 'STUDENT1', 'answer': '京城'})[0], 429)
+        self.assertEqual(Client(self.api).call('/api/auth/login', {
+            'username': 'student1', 'password': 'test-password-123',
+        })[0], 200)
+        for index in range(20):
+            self.assertEqual(self.b.call('/api/auth/verify-recovery', {'username': f'missing{index}', 'answer': '错误'})[0], 401)
+        self.assertEqual(self.b.call('/api/auth/verify-recovery', {'username': 'missing20', 'answer': '错误'})[0], 429)
+        self.assertEqual(self.b.headers['Retry-After'], '900')
+        self.clock += 900
+        self.assertEqual(self.b.call('/api/auth/verify-recovery', {'username': 'student1', 'answer': '京城'})[0], 200)
 
     def test_isolation_csrf_origin_versions_and_sync(self):
         self.a.register('student1');self.b.register('student2')

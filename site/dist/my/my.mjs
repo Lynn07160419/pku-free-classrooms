@@ -23,7 +23,7 @@ let session={user:null,csrf:''}, selectedDate=beijingNow().date, view=preferredT
 let accountRequested=new URLSearchParams(location.search).get('account')==='1';
 const endedDates=new Set();let agendaNextEnd=Infinity;
 compactViewport.addEventListener('change',()=>{view=preferredTimetableView();renderCalendar();});
-let calendar={events:[],courses:[]}, publicData=null, revision=null, preference='balanced', authMode='login';
+let calendar={events:[],courses:[]}, publicData=null, revision=null, preference='balanced';
 let editing=null, selectedEvent=null, chosenBuilding='', previewTimer, previewSequence=0, validPreview=false;
 let previewController=null,previewKey='',previewCache=new Map(),calendarRenderPending=false;
 let editorBase=null, editorToday='', editorSelectedDate='', initialSchedule='', initialPhase='', initiallyStarted=true, firstDateChosen=false;
@@ -51,7 +51,9 @@ async function api(path,body,method=body===undefined?'GET':'POST',signal) {
     return result;
   } catch(e) {
     if(signal?.aborted)throw e;
-    if(e.name==='AbortError') throw Error('请求超时，请重试；尚未确认是否保存成功时，先刷新课表核对。');
+    if(e.name==='AbortError') throw Error(path.startsWith('/api/auth/')
+      ? '请求超时，请稍后重试。'
+      : '请求超时，请重试；尚未确认是否保存成功时，先刷新课表核对。');
     if(e instanceof TypeError) throw Error('网络连接失败，请稍后重试。');
     throw e;
   } finally {clearTimeout(timeout);signal?.removeEventListener('abort',abort);}
@@ -74,6 +76,7 @@ function acceptSession(result) {
   $('calendar-loading').hidden=!session.user||revision!==null;
   if(session.user&&revision===null)calendarLoading();
   $('account-button').textContent='账号';$('account-button').title=session.user?.username||'';
+  $('security-settings-title').textContent=session.user?.has_recovery_question?'修改密保':'设置密保';
   if(!session.user) {$('calendar').replaceChildren();$('study-results').replaceChildren();}
 }
 
@@ -350,41 +353,145 @@ $('proximity').onchange=async()=>{
   finally{$('proximity').disabled=false;}
 };
 
-function changeAuth(mode) {
-  authMode=mode;$('auth-error').textContent='';$('recovery-input-label').hidden=mode!=='recover';$('recovery-input').required=mode==='recover';
-  $('auth-password-title').textContent=mode==='recover'?'新密码':'密码';
-  $('auth-password').autocomplete=mode==='login'?'current-password':'new-password';
-  $('auth-submit').textContent={login:'登录',register:'创建账号',recover:'重设密码'}[mode];
-  $('auth-hint').hidden=mode!=='recover';
-  $('auth-hint').textContent=mode==='recover'?'使用恢复码后，原登录会话会退出，并生成新的恢复码。':'';
-  for(const b of document.querySelectorAll('[data-auth]')){b.classList.toggle('active',b.dataset.auth===mode);b.setAttribute('aria-pressed',String(b.dataset.auth===mode));}
+const authForm=$('auth-form'), authTabs=[...document.querySelectorAll('[data-auth]')];
+const registerRecovery=$('register-recovery-fields'), accountRecovery=$('account-recovery-fields');
+let authMode='login', recoveryStep='username', resetToken=null, authBusy=false;
+
+function syncCustomQuestion(fields) {
+  const input=fields.querySelector('[name="custom_question"]');
+  const custom=fields.querySelector('select').value==='custom';
+  input.closest('label').hidden=!custom;
+  input.disabled=!custom;
+  if(!custom)input.value='';
 }
-for(const b of document.querySelectorAll('[data-auth]'))b.onclick=()=>changeAuth(b.dataset.auth);
-$('auth-form').onsubmit=async e=>{
-  e.preventDefault();$('auth-submit').disabled=true;$('auth-error').textContent='';
-  try {
-    // An expired anonymous cookie should not force users to lose what they just typed.
-    const current=await api('/api/auth/session');session.csrf=current.csrf;
-    const result=await api('/api/auth/'+authMode,{username:$('username').value,password:$('auth-password').value,recovery_code:$('recovery-input').value});
-    acceptSession(result);$('auth-form').reset();$('notice').textContent='';
-    if(result.recovery_code)showRecovery(result.recovery_code);
-    await loadCalendar();await loadPublic();
-  } catch(error){if(session.user&&revision===null)calendarLoading(error);else (session.user?$('notice'):$('auth-error')).textContent=error.message;}
-  finally{$('auth-submit').disabled=false;}
+
+for(const fields of [registerRecovery,accountRecovery]){
+  fields.append($('recovery-fields-template').content.cloneNode(true));
+  const help=fields.querySelector('.recovery-help');
+  help.id=fields.id+'-help';
+  fields.querySelector('[name="answer"]').setAttribute('aria-describedby',help.id);
+  fields.querySelector('select').addEventListener('change',()=>syncCustomQuestion(fields));
+}
+
+function renderAuth() {
+  const recovering=authMode==='recover', resetting=recovering&&recoveryStep==='password';
+  const askName=!recovering||recoveryStep==='username';
+  for(const [id,visible] of [['username',askName],['auth-password',!recovering||resetting],['auth-confirm-password',resetting]]){
+    const input=$(id);
+    input.closest('label').hidden=!visible;
+    input.disabled=!visible;
+  }
+  for(const [fields,visible] of [[registerRecovery,authMode==='register'],[$('recovery-challenge'),recovering&&recoveryStep==='answer']]){
+    fields.hidden=!visible;
+    fields.disabled=!visible;
+  }
+  $('auth-password-title').textContent=resetting?'新密码':'密码';
+  $('auth-password').autocomplete=authMode==='login'?'current-password':'new-password';
+  $('auth-submit').textContent=recovering
+    ? {username:'查看密保问题',answer:'验证答案',password:'重设密码'}[recoveryStep]
+    : {login:'登录',register:'创建账号'}[authMode];
+  $('auth-back').hidden=askName;
+  for(const button of authTabs){
+    const active=button.dataset.auth===authMode;
+    button.classList.toggle('active',active);
+    button.setAttribute('aria-pressed',String(active));
+  }
+  syncPickers();
+}
+
+function changeAuth(mode) {
+  const name=$('username').value;
+  authForm.reset();
+  $('username').value=name;
+  authMode=mode;
+  recoveryStep='username';
+  resetToken=null;
+  $('recovery-question').textContent='';
+  $('auth-error').textContent='';
+  $('auth-status').textContent='';
+  syncCustomQuestion(registerRecovery);
+  renderAuth();
+}
+
+function setAuthBusy(busy) {
+  authBusy=busy;
+  for(const control of [$('auth-fields'),$('auth-submit'),$('auth-back'),...authTabs])control.disabled=busy;
+}
+
+for(const button of authTabs)button.onclick=()=>changeAuth(button.dataset.auth);
+$('auth-back').onclick=()=>{
+  changeAuth('recover');
+  $('username').focus();
 };
 
-function showRecovery(code){$('recovery-code').value=code;$('recovery-notice').textContent='';$('recovery-dialog').showModal();}
-$('copy-recovery').onclick=async()=>{
-  try {await navigator.clipboard.writeText($('recovery-code').value);$('recovery-notice').textContent='已复制';}
-  catch{$('recovery-code').select();$('recovery-notice').textContent='请复制选中的恢复码。';}
+authForm.onsubmit=async event=>{
+  event.preventDefault();
+  if(authBusy)return;
+  const values=Object.fromEntries(new FormData(authForm));
+  const name=$('username').value;
+  $('auth-error').textContent='';
+  $('auth-status').textContent='';
+  if(authMode==='recover'&&recoveryStep==='password'&&values.password!==$('auth-confirm-password').value){
+    $('auth-error').textContent='两次输入的新密码不一致';
+    $('auth-confirm-password').focus();
+    return;
+  }
+  let nextFocus;
+  setAuthBusy(true);
+  try {
+    // An expired anonymous cookie should not force users to lose what they just typed.
+    const current=await api('/api/auth/session');
+    session.csrf=current.csrf;
+    if(authMode!=='recover'){
+      const result=await api('/api/auth/'+authMode,values);
+      acceptSession(result);
+      changeAuth('login');
+      $('notice').textContent='';
+      await loadCalendar();
+      await loadPublic();
+    }else if(recoveryStep==='username'){
+      const {question}=await api('/api/auth/recovery-question',{username:name});
+      if(!question)throw Error('找不到密保问题，请核对用户名或确认账号已设置密保');
+      $('recovery-question').textContent=question;
+      recoveryStep='answer';
+      nextFocus=$('recovery-answer');
+      renderAuth();
+    }else if(recoveryStep==='answer'){
+      const result=await api('/api/auth/verify-recovery',{username:name,answer:values.answer});
+      resetToken=result.reset_token;
+      $('recovery-answer').value='';
+      recoveryStep='password';
+      nextFocus=$('auth-password');
+      renderAuth();
+    }else{
+      const result=await api('/api/auth/recover',{reset_token:resetToken,new_password:values.password});
+      acceptSession(result);
+      changeAuth('login');
+      $('auth-status').textContent='密码已重设，请用新密码登录。';
+      nextFocus=$('auth-password');
+    }
+  }catch(error){
+    if(authMode==='recover'&&recoveryStep==='password'&&[401,410].includes(error.status)){
+      changeAuth('recover');
+      nextFocus=$('username');
+    }
+    if(session.user&&revision===null)calendarLoading(error);
+    else (session.user?$('notice'):$('auth-error')).textContent=error.message;
+  }finally{
+    setAuthBusy(false);
+    nextFocus?.focus();
+  }
 };
-$('download-recovery').onclick=()=>{
-  const blob=new Blob([`虚室\n用户名：${session.user.username}\n恢复码：${$('recovery-code').value}\n请私下保存。使用后更换，旧码失效。\n`],{type:'text/plain;charset=utf-8'});
-  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='虚室-恢复码.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);$('recovery-notice').textContent='已下载';
-};
+
 for(const b of document.querySelectorAll('.close-dialog'))b.onclick=()=>b.closest('dialog').close();
 $('study-dialog').addEventListener('close',()=>{activeStudyKey=null;studyChoiceError='';$('preference-error').textContent='';});
-$('recovery-dialog').addEventListener('close',()=>$('recovery-code').value='');
+$('account-dialog').addEventListener('close',()=>{
+  $('security-settings').open=false;
+  $('security-form').reset();
+  syncCustomQuestion(accountRecovery);
+  $('security-error').textContent='';
+  $('security-status').textContent='';
+});
 $('account-button').onclick=()=>{$('account-title').textContent=session.user.username;$('account-notice').textContent='';$('account-dialog').showModal();};
 function showRequestedAccount(){
   if(!accountRequested||!session.user||document.querySelector('dialog[open]'))return;
@@ -392,7 +499,30 @@ function showRequestedAccount(){
   const url=new URL(location.href);url.searchParams.delete('account');history.replaceState(null,'',url);
 }
 document.addEventListener('close',showRequestedAccount,true);
-$('logout').onclick=async()=>{try{acceptSession(await api('/api/auth/logout',{}));$('notice').textContent='';}catch(e){$('account-notice').textContent=e.message;}};
+$('logout').onclick=async()=>{try{acceptSession(await api('/api/auth/logout',{}));changeAuth('login');$('notice').textContent='';}catch(e){$('account-notice').textContent=e.message;}};
+$('security-form').onsubmit=async event=>{
+  event.preventDefault();
+  const form=event.currentTarget;
+  const submit=form.querySelector('button[type="submit"]');
+  if(submit.disabled)return;
+  const csrf=session.csrf;
+  submit.disabled=true;
+  $('security-error').textContent='';
+  $('security-status').textContent='';
+  try{
+    const result=await api('/api/auth/security-question',Object.fromEntries(new FormData(form)));
+    if(session.csrf!==csrf)return;
+    acceptSession(result);
+    form.reset();
+    syncCustomQuestion(accountRecovery);
+    syncPickers();
+    $('security-status').textContent='密保已保存。';
+  }catch(error){
+    if(session.csrf===csrf)$('security-error').textContent=error.message;
+  }finally{
+    submit.disabled=false;
+  }
+};
 for(const [id,action] of [['password-form','password'],['delete-form','delete']])$(id).onsubmit=async e=>{
   e.preventDefault();const form=e.currentTarget,button=form.querySelector('button');button.disabled=true;
   try {const r=await api('/api/auth/'+action,Object.fromEntries(new FormData(form)));acceptSession(r);form.reset();$('account-notice').textContent=action==='password'?'密码已修改，其他设备需重新登录。':'';}
@@ -701,9 +831,12 @@ $('reload-course').onclick=async()=>{
 };
 
 async function checkSync(){
-  if(checking||document.hidden)return;checking=true;
+  if(checking||document.hidden||authBusy)return;checking=true;
+  const previousSession=session;
   try{
-    const r=await api('/api/auth/session');acceptSession(r);
+    const r=await api('/api/auth/session');
+    if(authBusy||session!==previousSession)return;
+    acceptSession(r);
     if(r.user && r.user.revision!==revision)await loadCalendar();
     if(r.user){const status=await api('/api/collector/status');if(status.fetched_at!==publicData?.snapshot?.fetched_at)await loadPublic();}
   }catch(e){if(revision===null&&$('auth').hidden)calendarLoading(e);else $('notice').textContent=e.message;}

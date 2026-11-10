@@ -15,8 +15,12 @@ async function save(page){await page.waitForFunction(()=>!document.querySelector
  let created=false,deleted=false;
  try{
   await desktop.goto(base+'/my/');await desktop.locator('#auth').waitFor({state:'visible'});
-  await desktop.locator('[data-auth="register"]').click();await desktop.locator('#username').fill(username);await desktop.locator('#auth-password').fill(password);await desktop.locator('#auth-submit').click();
-  await desktop.locator('#recovery-dialog').waitFor({state:'visible'});created=true;await desktop.locator('#recovery-dialog .close-dialog').click();
+  await desktop.locator('[data-auth="register"]').click();await desktop.locator('#username').fill(username);await desktop.locator('#auth-password').fill(password);
+  await desktop.locator('#register-recovery-fields select').selectOption('hometown');
+  await desktop.locator('#register-recovery-fields [name="answer"]').fill(crypto.randomBytes(16).toString('base64url'));
+  const registration=desktop.waitForResponse(response=>new URL(response.url()).pathname==='/api/auth/register');
+  await desktop.locator('#auth-submit').click();created=(await registration).ok();assert(created);
+  await desktop.locator('#timetable').waitFor({state:'visible'});
   const cookies=await desktopContext.cookies(base),sessionCookie=cookies.find(c=>c.name==='__Host-pku_session');
   assert(sessionCookie&&sessionCookie.secure&&sessionCookie.httpOnly&&sessionCookie.sameSite==='Lax','Secure, HttpOnly, same-site cookie required');
   const today=await desktop.locator('#calendar-date').inputValue();
@@ -39,7 +43,7 @@ async function save(page){await page.waitForFunction(()=>!document.querySelector
   for(const page of [desktop,mobile])assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   fs.mkdirSync('.runtime/personal-qa',{recursive:true});
   await desktop.screenshot({path:'.runtime/personal-qa/live-desktop.png',fullPage:true});await mobile.screenshot({path:'.runtime/personal-qa/live-mobile.png',fullPage:true});
-  await mobile.locator('#account-button').click();await mobile.locator('#account-dialog summary').click();await mobile.locator('#delete-form input[type="password"]').fill(password);await mobile.locator('#delete-form input[type="checkbox"]').check();await mobile.locator('#delete-form button').click();
+  await mobile.locator('#account-button').click();await mobile.locator('#delete-account > summary').click();await mobile.locator('#delete-form input[type="password"]').fill(password);await mobile.locator('#delete-form input[type="checkbox"]').check();await mobile.locator('#delete-form button').click();
   await mobile.locator('#auth').waitFor({state:'visible'});deleted=true;
   await desktop.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await desktop.locator('#auth').waitFor({state:'visible'});
   assert.deepEqual(errors,[]);

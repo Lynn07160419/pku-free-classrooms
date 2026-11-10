@@ -49,8 +49,10 @@ async function courses(page){return (await request(page,'/api/me/courses')).cour
  await desktop.addInitScript(freeze);await mobile.addInitScript(freeze);
  const page=await desktop.newPage(),phone=await mobile.newPage();for(const p of [page,phone])p.on('pageerror',e=>errors.push(e.message));
  try{
-  await page.goto(base+'/my/');await page.locator('[data-auth="register"]').click();await page.locator('#username').fill(username);await page.locator('#auth-password').fill(password);await page.locator('#auth-submit').click();
-  await page.locator('#recovery-dialog').waitFor({state:'visible'});await page.locator('#recovery-dialog .close-dialog').click();
+  await page.goto(base+'/my/');await page.locator('[data-auth="register"]').click();await page.locator('#username').fill(username);await page.locator('#auth-password').fill(password);
+  await page.locator('#register-recovery-fields select').selectOption('hometown');
+  await page.locator('#register-recovery-fields [name="answer"]').fill('青禾');
+  await page.locator('#auth-submit').click();
   // Required room feedback stays next to the field and does not accept whitespace.
   await page.locator('#add-course').click();await blankForm(page);await chooseOptions(page);assert(await page.locator('#course-room').evaluate(e=>e.required));assert(await page.locator('#save-course').isDisabled());
   await page.locator('#course-room').fill('   ');await page.locator('#course-title').click();assert.equal(await page.locator('#room-error').innerText(),'请填写教室号');assert(await page.locator('#save-course').isDisabled());

@@ -23,10 +23,10 @@ async function edit(page,label){await page.locator('.course-item').filter({hasTe
   await a.addInitScript(freeze);await b.addInitScript(freeze);
   const desktop=await a.newPage(),mobile=await b.newPage();for(const page of [desktop,mobile])page.on('pageerror',e=>errors.push(e.message));
   await desktop.goto(base+'/');await desktop.locator('nav a[href="/my/"]').click();await desktop.locator('#auth').waitFor({state:'visible'});
-  await desktop.locator('[data-auth="register"]').click();await desktop.locator('#username').fill(username);await desktop.locator('#auth-password').fill(password);await desktop.locator('#auth-submit').click();
-  await desktop.locator('#recovery-dialog').waitFor({state:'visible'});assert.match(await desktop.locator('#recovery-code').inputValue(),/^[A-F0-9-]{71}$/);
-  const download=desktop.waitForEvent('download');await desktop.locator('#download-recovery').click();assert.equal((await download).suggestedFilename(),'虚室-恢复码.txt');
-  await desktop.locator('#recovery-dialog .close-dialog').click();await desktop.locator('#timetable').waitFor({state:'visible'});
+  await desktop.locator('[data-auth="register"]').click();await desktop.locator('#username').fill(username);await desktop.locator('#auth-password').fill(password);
+  await desktop.locator('#register-recovery-fields select').selectOption('hometown');
+  await desktop.locator('#register-recovery-fields [name="answer"]').fill('青禾');
+  await desktop.locator('#auth-submit').click();await desktop.locator('#timetable').waitFor({state:'visible'});
   assert.equal(await desktop.locator('.day-column').count(),7);
   await add(desktop,'10:10','12:00','社会学');await add(desktop,'15:10','17:00');
   await desktop.locator('[data-study-kind="between"]:not(.unavailable)').first().click();
@@ -100,9 +100,9 @@ async function edit(page,label){await page.locator('.course-item').filter({hasTe
   await desktop.locator('#course-room').fill('游泳馆');await save(desktop);
   await mobile.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await mobile.locator('.course-item').filter({hasText:'场馆测试-邱德拔'}).filter({hasText:'游泳馆'}).waitFor();
   // Delete only the synthetic account created by this test.
-  await mobile.locator('#account-button').click();await mobile.locator('#account-dialog summary').click();
+  await mobile.locator('#account-button').click();await mobile.locator('#delete-account > summary').click();
   await mobile.locator('#delete-form input[type="password"]').fill(password);await mobile.locator('#delete-form input[type="checkbox"]').check();await mobile.locator('#delete-form button').click();await mobile.locator('#auth').waitFor({state:'visible'});
   await desktop.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await desktop.locator('#auth').waitFor({state:'visible'});
-  assert.deepEqual(errors,[]);console.log('Personal browser checks passed: desktop/week, mobile/week, recovery download, saved account sync, unsaved edits, conflict reload, failed save, custom location reference, four sports venues with optional rooms, recommendations, delete/revoke.');
+  assert.deepEqual(errors,[]);console.log('Personal browser checks passed: desktop/week, mobile/week, registration, saved account sync, unsaved edits, conflict reload, failed save, custom location reference, four sports venues with optional rooms, recommendations, delete/revoke.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

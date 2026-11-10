@@ -14,6 +14,12 @@
 .stack p { margin: 0; }
 .stack .primary { justify-self: start; }
 .stack label > small { margin-left: 4px; }
+.stack fieldset, #auth-fields { margin: 0; }
+.auth-actions { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+.auth-actions .quiet { min-height: 44px; }
+#auth-status:empty, #security-status:empty { display: none; }
+#recovery-question { font-size: 1.125rem; font-weight: 600; overflow-wrap: anywhere; }
+.recovery-help { font-size: .875rem; }
 .form-row { display: flex; flex-wrap: wrap; gap: 14px; align-items: start; }
 .form-row > * { flex: 1 1 10rem; min-width: 0; }
 .form-row select { margin-top: 7px; }
@@ -36,10 +42,12 @@ fieldset { border: 0; padding: 0; margin: 16px 0 0; min-width: 0; }
 legend { font-size: .875rem; margin-bottom: 8px; }
 .weekday-inputs input, .check-line input { accent-color: var(--red); width: 17px; height: 17px; }
 .check-line { display: flex !important; align-items: center; gap: 8px; }
-#recovery-code { font: 1rem/1.6 ui-monospace, monospace; resize: none; }
 #event-description { white-space: pre-line; line-height: 1.8; }
 #account-dialog h3 { font-size: 1rem; }
 #account-notice { margin: 16px 0; }
+#security-settings { margin-top: 16px; }
+#security-settings-title { cursor: pointer; color: var(--red); width: fit-content; padding-block: 12px; }
+#security-form { margin-top: 8px; }
 #course-error:empty, #course-validation:empty { display: none; }
 #reload-course { text-align: left; color: var(--red); }
 @media (max-width: 760px) {
