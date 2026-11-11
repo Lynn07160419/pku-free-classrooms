@@ -59,6 +59,7 @@ summary::-webkit-details-marker { display: none; }
 .room-name { font-size: 1rem; }
 .room-meta .capacity, .ruler-label, .ruler-corner { font-size: .875rem; }
 .query-time-label { position: absolute; top: 3px; transform: translateX(-50%); color: var(--red); background: #f8fafc; padding-inline: 3px; font-size: .875rem; line-height: 1.3; white-space: nowrap; }
+.crosshair-interval { display: none; position: absolute; bottom: 7px; transform: translateX(-50%); z-index: 3; padding: 2px 4px; color: #28465f; background: #e8eff7; font-size: .875rem; line-height: 1.1; font-weight: 600; text-align: center; pointer-events: none; }
 .room-toggle { font-size: 1rem; }
 .field-error { font-size: .875rem; color: #ae2632; white-space: normal; }
 .field-error:empty { display: none; }
@@ -189,7 +190,24 @@ summary::-webkit-details-marker { display: none; }
   .calendar-toolbar .view-controls { display: grid; grid-template-columns: repeat(2,1fr); }
   .calendar-toolbar .view-controls .quiet { font-size: .875rem; }
   .calendar-options { display: none; }
-  .schedule-content { --axis-width: 3.25rem; }
+  .schedule-content { --axis-width: 2.75rem; min-width: calc(var(--axis-width) + 38.5rem); }
+  .time-axis span { right: 5px; }
+  .schedule-event .event-content { padding: .125rem; }
+  .schedule-event .event-details { flex-direction: column; align-items: center; gap: 0; max-width: calc(100% - 4px); }
+  .schedule-event time, .schedule-event small, .study-item .study-capacity { font-size: .8125rem; }
+  @container schedule-item (max-height: 3.75rem) {
+    .schedule-event time { display: none; }
+  }
+  @container schedule-item (max-height: 2.875rem) {
+    .schedule-event .event-content { padding: 0 2px; }
+    .schedule-event .event-details { flex-direction: row; }
+    .schedule-event .event-details strong { font-size: .8125rem; line-height: 1.25; }
+    .schedule-event .event-details small, .schedule-event .event-details .study-capacity { display: none; }
+  }
+  .room-board.has-crosshair .crosshair-interval { display: block; }
+  .room-board.has-crosshair .query-time-label { visibility: hidden; }
+  .room-board.has-crosshair .ruler-tick.crosshair-time .ruler-label,
+  .room-board .ruler-tick.label-obscured .ruler-label { visibility: hidden; }
   .day-view .schedule-event:not(.compact) time { font-size: .875rem; }
   .agenda-item { grid-template-columns: minmax(0,1fr) auto; gap: 5px 12px; padding: 16px 0; }
   .agenda-time { grid-column: 1; }

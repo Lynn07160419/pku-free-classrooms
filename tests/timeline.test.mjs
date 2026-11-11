@@ -66,3 +66,19 @@ test('wide displays expand one shared horizontal scale without shifting boundari
  assert.equal(wide.width,base.width*1.5);
  base.labels.forEach((label,i)=>assert.equal(wide.labels[i].x,label.x*1.5));
 });
+
+test('phone scales reserve space for persistent labels while keeping short breaks compact',()=>{
+ const scale=timelineScale(schoolPeriods,rooms);
+ for(const size of [1,2]){
+  const full=timelineHorizontalLayout(scale,size),compact=timelineHorizontalLayout(scale,size,0,true);
+  assert(compact.width<full.width*.6,'Phones need substantially less horizontal scrolling');
+  assert.deepEqual(compact.labels.map(l=>l.time),scale.ticks);
+  const anchors=compact.labels.filter(l=>scale.labelTimes.includes(l.time));
+  for(let i=1;i<anchors.length;i++)assert(anchors[i].x-anchors[i-1].x>=48*size-.001);
+  for(let i=1;i<compact.labels.length;i++)assert(compact.labels[i].x>compact.labels[i-1].x);
+  for(const label of compact.labels)assert.equal(timelineOffset(compact,label.time),label.x);
+  const a=timelineOffset(compact,530),b=timelineOffset(compact,540);
+  assert(b-a<10*size,'A ten-minute break must not occupy a full label-width column');
+  assert.equal(timelineOffset(compact,535),(a+b)/2);
+ }
+});

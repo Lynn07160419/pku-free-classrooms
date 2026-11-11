@@ -19,6 +19,14 @@ test('touching courses share a lane; tiny custom events remain reachable and do 
   const tiny=scheduleLanes([event('a','08:00','08:01'),event('b','08:05','08:30')]);
   assert.deepEqual(tiny.map(x=>[x.lane,x.columns]),[[0,2],[1,2]]);
 });
+
+test('a denser phone scale keeps tiny courses in separate lanes for their visible minimum',()=>{
+ const minimum=18/.6;
+ const placed=scheduleLanes([event('a','08:00','08:01'),event('b','08:25','08:50')],minimum);
+ assert.deepEqual(placed.map(x=>[x.lane,x.columns]),[[0,2],[1,2]]);
+ const position=schedulePosition(480,481,{start:420,end:1080},minimum);
+ assert.equal(position.height/100*660*.6,18);
+});
 test('events and study gaps use the same minute scale and stay within the axis',()=>{
   const window={start:540,end:1080};
   assert.deepEqual(schedulePosition(780,890,window),{top:240/540*100,height:110/540*100});

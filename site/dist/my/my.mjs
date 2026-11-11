@@ -34,7 +34,7 @@ let calendarLoadingTimer=null, publicRequest=null;
 let scheduleSlots=new Map(),activeStudyKey=null;
 let studyChoices={},savingStudyChoice=false,savingStudyRoom='',studyChoiceError='';
 let studyMode='system',studyBuilding='',studyFloor='',studyCandidates=[];
-let renderedWindow=null,renderedToday='';
+let renderedWindow=null,renderedToday='',renderedViewportKey='';
 
 async function api(path,body,method=body===undefined?'GET':'POST',{signal,timeoutMs=15000}={}) {
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),timeoutMs);
@@ -66,7 +66,7 @@ function acceptSession(result) {
   if(old===name&&result.user&&result.user.revision<session.user.revision)return;
   if(old!==name) {
     calendar={events:[],courses:[]};revision=null;editing=null;selectedEvent=null;scheduleSlots.clear();activeStudyKey=null;
-    calendarSequence++;renderedWindow=null;$('calendar').replaceChildren();
+    calendarSequence++;renderedWindow=null;renderedViewportKey='';$('calendar').replaceChildren();
     for(const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
     $('course-form').reset();$('account-dialog').querySelectorAll('form').forEach(f=>f.reset());
   }
@@ -185,7 +185,7 @@ function renderCalendar() {
   $('study-preference').hidden=![...scheduleSlots.values()].some(s=>s.result.full.length&&s.gap.kind!=='all-day');
   renderedToday=today;
   if(view==='agenda'){
-    renderedWindow=null;
+    renderedWindow=null;renderedViewportKey='';
     renderAgenda(visibleEvents,now,!publicData||!!dayMessage(selectedDate));
     if($('study-dialog').open)renderRecommendations();
     return;
@@ -193,12 +193,13 @@ function renderCalendar() {
   const window=scheduleWindow(visibleEvents,[...scheduleSlots.values()],visibleDates.includes(today)?minute(now.time):null),duration=window.end-window.start;
   renderedWindow=window;renderedToday=today;
   const ticks=Array.from({length:duration/60+1},(_,i)=>window.start+i*60);
-  $('calendar').style.setProperty('--schedule-height',duration*scheduleMinuteHeight/16+'rem');
-  $('calendar').style.setProperty('--schedule-hour-height',60*scheduleMinuteHeight/16+'rem');
+  const minuteHeight=compactViewport.matches ? .6 : scheduleMinuteHeight,minimumCourseMinutes=18/minuteHeight;
+  $('calendar').style.setProperty('--schedule-height',duration*minuteHeight/16+'rem');
+  $('calendar').style.setProperty('--schedule-hour-height',60*minuteHeight/16+'rem');
   const columns=visibleDates.map(d=>{
     const events=visibleEvents.filter(e=>e.date===d);
-    const courses=scheduleLanes(events).map(({event:e,start,end,lane,columns})=>{
-      const p=schedulePosition(start,end,window),description=`${e.start_time}–${e.end_time} ${title(e)} ${place(e)}${e.conflict?' 时间冲突':''}`;
+    const courses=scheduleLanes(events,minimumCourseMinutes).map(({event:e,start,end,lane,columns})=>{
+      const p=schedulePosition(start,end,window,minimumCourseMinutes),description=`${e.start_time}–${e.end_time} ${title(e)} ${place(e)}${e.conflict?' 时间冲突':''}`;
       return `<button type="button" class="schedule-event course-item${e.conflict?' conflict':''}${end-start<65?' compact':''}${end-start<35?' tiny':''}" data-course="${esc(e.id)}" data-original="${e.original_date}" style="top:${p.top}%;height:${p.height}%;left:${lane/columns*100}%;width:${100/columns}%" aria-label="${esc(description)}" title="${esc(description)}"><div class="event-content"><time>${e.start_time}–${e.end_time}</time><div class="event-details"><strong>${esc(title(e))}</strong><small>${esc(place(e))}</small></div>${e.conflict?'<small class="conflict-note">时间冲突</small>':''}</div></button>`;
     }).join('');
     const studies=[...scheduleSlots.entries()].filter(([,s])=>s.date===d&&!dayMessage(d)).map(([key,{gap:g,result:r,best,start,end}])=>{
@@ -211,6 +212,17 @@ function renderCalendar() {
   }).join('');
   const axis=`<div class="time-axis" aria-hidden="true">${ticks.map(t=>`<span style="top:${(t-window.start)/duration*100}%">${clock(t)}</span>`).join('')}</div>`;
   $('calendar').innerHTML=axis+columns;
+  const viewportKey=selectedDate+'|'+compactViewport.matches;
+  if(viewportKey!==renderedViewportKey){
+    renderedViewportKey=viewportKey;
+    requestAnimationFrame(()=>{
+      if(view!=='week'||renderedViewportKey!==viewportKey)return;
+      const scroll=$('schedule-scroll'),column=$('calendar').querySelector(`[data-day="${selectedDate}"]`);
+      if(!column)return;
+      const axisWidth=$('calendar').querySelector('.time-axis').offsetWidth;
+      scroll.scrollLeft=Math.max(0,column.offsetLeft-axisWidth);
+    });
+  }
   updateCurrentTime();
   if($('study-dialog').open)renderRecommendations();
 }

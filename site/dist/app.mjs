@@ -93,7 +93,7 @@ function options(){return {date:$('date').value,start:minute($('start').value),e
 function valid(o){if(!Number.isFinite(o.start))throw Error('请选择开始时间。');if(!data.snapshot.queries.some(q=>q.date===o.date))throw Error('这一天暂无课表，等待门户提供数据。');if(o.end!==null&&o.end<=o.start)throw Error('结束时间须晚于开始时间，暂不支持跨天查询。');if(o.start>=1440)throw Error('开始时间须早于 24:00。');}
 const timelineLabels={free:'可自习',occupied:'课表占用',closed:'未开放',unknown:'未确认'};
 const rulerObserver=new ResizeObserver(()=>layoutRuler());
-let rulerScale,rulerQuery,rulerLayoutKey='',rulerViewKey='',timelineHover;
+let rulerScale,rulerQuery,rulerLayout,rulerLayoutKey='',rulerViewKey='',timelineHover;
 const boardScroll=new Map();
 const expandedBuildings=new Set();
 const compactResults=matchMedia('(max-width: 760px)');
@@ -129,8 +129,9 @@ function layoutRuler() {
   const textScale=parseFloat(getComputedStyle(document.documentElement).fontSize)/16;
   const board=$('results').querySelector('.room-board'),wrap=board.querySelector('.axis-wrap');
   const available=board.clientWidth-board.querySelector('.ruler-corner').getBoundingClientRect().width-2*parseFloat(getComputedStyle(wrap).paddingLeft);
-  const key=JSON.stringify([rulerScale.ticks,textScale,available]);
-  const layout=timelineHorizontalLayout(rulerScale,textScale,available);
+  const key=JSON.stringify([rulerScale.ticks,textScale,available,compactResults.matches]);
+  const layout=timelineHorizontalLayout(rulerScale,textScale,available,compactResults.matches);
+  rulerLayout=layout;
   if(key!==rulerLayoutKey){
     rulerLayoutKey=key;$('results').style.setProperty('--timeline-width',layout.width+'px');
     for(const tick of $('results').querySelectorAll('.ruler-tick'))tick.style.left=timelineOffset(layout,Number(tick.dataset.time))+'px';
@@ -158,7 +159,7 @@ function syncRuler(scale) {
   layoutRuler();
   const key=JSON.stringify([rulerQuery.date,mode,live?'live':rulerQuery.start,rulerQuery.end,rulerQuery.building,selectedFloor]);
   if(key!==rulerViewKey)boardScroll.clear();rulerViewKey=key;
-  const start=timelineOffset(timelineHorizontalLayout(scale,parseFloat(getComputedStyle(document.documentElement).fontSize)/16,axis.getBoundingClientRect().width),rulerQuery.start);
+  const start=timelineOffset(rulerLayout,rulerQuery.start);
   for(const board of $('results').querySelectorAll('.room-board')){
     const building=board.dataset.timetableBuilding,saved=boardScroll.get(building);
     syncRoomVisibility(board);

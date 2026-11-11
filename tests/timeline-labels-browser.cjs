@@ -21,12 +21,19 @@ async function baseline(page){
  assert.deepEqual(await visible(page),[...new Set([ticks[0],...primary,ticks.at(-1)])].sort((a,b)=>a-b));
 }
 async function selection(page,times){
- await page.waitForFunction(expected=>JSON.stringify([...document.querySelectorAll('.crosshair-time')].map(e=>Number(e.dataset.time)))===JSON.stringify(expected),times);
- const shown=await visible(page);for(const time of times)assert(shown.includes(time),'Precise endpoints must be visible');
+ await page.waitForFunction(expected=>JSON.stringify([...document.querySelectorAll('.crosshair-time')].map(e=>Number(e.dataset.time)))===JSON.stringify(expected),times,{timeout:5000}).catch(async error=>{console.error('Selection mismatch',times,await page.locator('.crosshair-time').evaluateAll(es=>es.map(e=>e.dataset.time)));throw error;});
+ const shown=await visible(page);
+ if(page.viewportSize().width<=760){
+  const label=page.locator('.crosshair-interval');assert(await label.isVisible());
+  const clock=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+  assert.equal(await label.textContent(),times.map(clock).join('–'));
+  const bounds=await label.boundingBox(),board=await page.locator('.room-board').boundingBox(),corner=await page.locator('.ruler-corner').boundingBox();
+  assert(bounds.x>=corner.x+corner.width&&bounds.x+bounds.width<=board.x+board.width,'Exact interval stays inside the visible time area');
+ }else for(const time of times)assert(shown.includes(time),'Precise endpoints must be visible');
  assert.equal(new Set(shown).size,shown.length,'An anchor that is also an endpoint appears only once');
 }
 async function spaced(page){
- const boxes=await page.locator('.ruler-label').evaluateAll(es=>es.filter(e=>getComputedStyle(e).visibility==='visible').map(e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right};}));
+ const boxes=await page.locator('.ruler-label,.crosshair-interval').evaluateAll(es=>es.filter(e=>getComputedStyle(e).visibility==='visible'&&getComputedStyle(e).display!=='none').map(e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right};}).sort((a,b)=>a.left-b.left));
  for(let i=1;i<boxes.length;i++)assert(boxes[i].left>=boxes[i-1].right+3.9,'Visible labels retain at least four pixels between them');
 }
 async function pointFor(page,start,end,index=2){
@@ -47,6 +54,8 @@ async function touchGesture(page,context,start,axis='y'){
  await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{id:1,x:start.x,y:start.y}]});
  for(const dy of [20,40,60,80]){await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{id:1,x:start.x-(axis==='x'?dy:0),y:start.y-(axis==='y'?dy:0)}]});await new Promise(resolve=>setTimeout(resolve,30));}
  await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await client.detach();
+ // Wait for native momentum scrolling to settle before issuing another gesture.
+ await page.evaluate(async()=>{let previous='',stable=0;for(let frame=0;frame<150;frame++){await new Promise(requestAnimationFrame);const current=scrollY+'|'+document.querySelector('.room-scroll').scrollLeft;if(current===previous)stable++;else stable=0;if(stable>=4)return;previous=current;}throw Error('Touch scrolling did not settle');});
 }
 (async()=>{
  fs.mkdirSync(output,{recursive:true});const browser=await chromium.launch({channel:'chrome',headless:true});
@@ -83,14 +92,15 @@ async function touchGesture(page,context,start,axis='y'){
    await page.waitForFunction(left=>document.querySelector('.room-scroll').scrollLeft>left,beforeLeft);
    assert.equal(await page.locator('.has-crosshair').count(),0);await baseline(page);
    // Check the exact tap slop and a drag that returns to its starting point.
-   p=await pointFor(page,530,540);
+   p=await pointFor(page,540,590);
+   p={x:Math.round(p.x),y:Math.round(p.y)};
    const send=(type,dx=0,dy=0)=>board.dispatchEvent(type,{pointerType:'touch',pointerId:77,isPrimary:true,clientX:p.x+dx,clientY:p.y+dy});
-   await send('pointerdown');await send('pointermove',8);await send('pointerup',8);await selection(page,[530,540]);
+   await send('pointerdown');await send('pointermove',8);await send('pointerup',8);await selection(page,[540,590]);
    await send('pointerdown');await send('pointermove',9);await send('pointermove');await send('pointerup');assert.equal(await page.locator('.has-crosshair').count(),0);
    await send('pointerdown');await send('pointermove',6,6);await send('pointerup',6,6);assert.equal(await page.locator('.has-crosshair').count(),0);
    await send('pointerdown');await page.evaluate(()=>window.scrollBy(0,10));await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));await send('pointerup');assert.equal(await page.locator('.has-crosshair').count(),0);
    p=await pointFor(page,530,540);await page.touchscreen.tap(p.x,p.y);await selection(page,[530,540]);
-   await page.locator('[data-choose="二教"]').tap();assert.equal(await page.locator('.has-crosshair').count(),0);await baseline(page);
+   await page.locator('#building-selector summary').tap();await page.locator('[data-choose="二教"]').tap();assert.equal(await page.locator('.has-crosshair').count(),0);await baseline(page);
    await page.addStyleTag({content:':root{font-size:200%}'});
    await page.waitForFunction(()=>parseFloat(document.querySelector('.ruler-tick:nth-child(2)').style.left)>=80);await baseline(page);
    p=await pointFor(page,530,540,0);await page.touchscreen.tap(p.x,p.y);await selection(page,[530,540]);await spaced(page);

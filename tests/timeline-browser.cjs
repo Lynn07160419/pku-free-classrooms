@@ -11,7 +11,7 @@ async function geometry(page){
   const rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom};};
   return {width:innerWidth,pageWidth:document.documentElement.scrollWidth,boards:[...document.querySelectorAll('.room-board')].map(board=>{
    const axis=board.querySelector('.ruler-axis');
-   return {axis:rect(axis),labels:[...axis.querySelectorAll('.ruler-label')].map(rect),ticks:[...axis.querySelectorAll('.ruler-tick')].map(t=>({time:Number(t.dataset.time),x:rect(t).x})),rooms:[...board.querySelectorAll('.room:not([hidden]) .timeline')].map(chart=>({rect:rect(chart),segments:[...chart.querySelectorAll('.segment')].map(s=>({rect:rect(s),text:s.textContent,color:getComputedStyle(s).backgroundColor,backgroundImage:getComputedStyle(s).backgroundImage,start:Number(s.dataset.start),end:Number(s.dataset.end)}))}))};
+   return {axis:rect(axis),labels:[...axis.querySelectorAll('.ruler-label')].filter(e=>getComputedStyle(e).visibility==='visible').map(e=>({...rect(e),time:Number(e.parentElement.dataset.time)})),ticks:[...axis.querySelectorAll('.ruler-tick')].map(t=>({time:Number(t.dataset.time),x:rect(t).x})),rooms:[...board.querySelectorAll('.room:not([hidden]) .timeline')].map(chart=>({rect:rect(chart),segments:[...chart.querySelectorAll('.segment')].map(s=>({rect:rect(s),text:s.textContent,color:getComputedStyle(s).backgroundColor,backgroundImage:getComputedStyle(s).backgroundImage,start:Number(s.dataset.start),end:Number(s.dataset.end)}))}))};
   })};
  });
  assert(result.pageWidth<=result.width,'Only individual room boards may scroll horizontally');
@@ -19,7 +19,7 @@ async function geometry(page){
   const x=new Map(board.ticks.map(t=>[t.time,t.x]));
   for(const [i,label] of board.labels.entries()){
    assert(label.width>label.height*2,'Times must be ordinary horizontal text');
-   assert(Math.abs(label.x+label.width/2-board.ticks[i].x)<1);
+   assert(Math.abs(label.x+label.width/2-x.get(label.time))<1);
    if(i)assert(label.x>=board.labels[i-1].right+3,'Adjacent boundary labels must not overlap');
   }
   for(const room of board.rooms){

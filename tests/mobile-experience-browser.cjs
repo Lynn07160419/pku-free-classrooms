@@ -96,6 +96,17 @@ async function noOverflow(page){assert(await page.evaluate(()=>document.document
     await page.locator('#proximity').selectOption('previous');await page.waitForFunction(()=>!document.querySelector('#proximity').disabled);
     assert.equal(state.preference,'previous');await page.locator('#study-dialog .close-dialog').click();
     await page.locator('#week-view').click();assert.equal(await page.locator('.day-column').count(),7);await noOverflow(page);
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    const density=await page.evaluate(()=>{
+      const scroll=document.querySelector('#schedule-scroll'),column=document.querySelector('.day-column[data-day="2026-11-10"]'),axis=document.querySelector('.time-axis');
+      const course=column.querySelector('.course-item'),time=course.querySelector('time'),range=document.createRange();range.selectNodeContents(time);
+      const fullLines=[...document.querySelectorAll('.schedule-event time,.schedule-event strong,.schedule-event small')].filter(el=>el.getClientRects().length).every(el=>{const box=el.getBoundingClientRect(),event=el.closest('.schedule-event').getBoundingClientRect();return box.top>=event.top-1&&box.bottom<=event.bottom+1;});
+      return {column:column.getBoundingClientRect().width,hour:parseFloat(getComputedStyle(document.querySelector('#calendar')).getPropertyValue('--schedule-hour-height'))*16,timeFont:getComputedStyle(time).fontSize,timeFits:range.getBoundingClientRect().width<=time.getBoundingClientRect().width+.1,fullLines,selectedVisible:column.getBoundingClientRect().left>=axis.getBoundingClientRect().right-1&&column.getBoundingClientRect().right<=scroll.getBoundingClientRect().right+1,oneScroll:scroll.scrollHeight<=scroll.clientHeight+1};
+    });
+    if(width<=760){assert(density.column<=88.1);assert.equal(density.hour,36);assert.equal(density.timeFont,'13px');assert(density.timeFits);assert(density.fullLines,'Short slots must not crop half a line');assert(density.selectedVisible);}
+    else assert.equal(density.hour,48);
+    assert(density.oneScroll,'The timetable shares the page vertical scroll');metrics.push({width,week:density});
+    await page.screenshot({path:`${out}/week-${width}.png`});
     assert.equal(await page.locator('#day-view').count(),0);
     await page.locator('#agenda-view').click();
     await page.locator('#add-course').click();

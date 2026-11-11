@@ -31,14 +31,16 @@ export function timelineSegments(room, periods, scale) {
   return segments;
 }
 
-// Share horizontal positions across rooms. Short gaps keep enough width for
-// both exact endpoint labels; larger screens expand the same scale uniformly.
-export function timelineHorizontalLayout(scale,textScale=1,minimumWidth=0) {
+// On phones only persistent labels need reserved space. Minor class boundaries
+// retain their time positions without giving every short break a full label slot.
+export function timelineHorizontalLayout(scale,textScale=1,minimumWidth=0,compact=false) {
   let x=0;
-  const labels=scale.ticks.map((time,i)=>{
-    if(i)x+=Math.max(48,(time-scale.ticks[i-1])*.8)*textScale;
+  const anchors=compact?scale.ticks.filter((time,i)=>!i||i===scale.ticks.length-1||scale.labelTimes.includes(time)):scale.ticks;
+  const positions=anchors.map((time,i)=>{
+    if(i)x+=Math.max(48,(time-anchors[i-1])*(compact ? .6 : .8))*textScale;
     return {time,x};
   });
+  const labels=compact?scale.ticks.map(time=>({time,x:timelineOffset({labels:positions,width:x},time)})):positions;
   const width=Math.max(x,minimumWidth),stretch=x?width/x:1;
   return {width,labels:labels.map(label=>({...label,x:label.x*stretch}))};
 }
