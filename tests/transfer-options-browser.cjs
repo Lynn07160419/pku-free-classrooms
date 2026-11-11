@@ -26,6 +26,12 @@ query.rows.push({...query.rows[0],room:'199',...Object.fromEntries(Array.from({l
    await page.getByRole('option',{name:'10 分钟'}).click();
    assert.match(await page.locator('.plan p').innerText(),/途中共 10 分钟/);
    await page.locator('#transfer').selectOption('5');
+   await building(page,'all');
+   assert.equal(await page.locator('#building-current').innerText(),'不限教学楼');
+   assert(await page.locator('.status.free').count()>0);
+   const planBuildings=await page.locator('.plan').evaluateAll(cards=>cards.map(card=>[...new Set([...card.querySelectorAll('.plan-step small')].map(step=>step.textContent.split(' ')[0]))]));
+   assert(planBuildings.length>=2&&planBuildings.length<=3);
+   assert(planBuildings.every(buildings=>buildings.length===1),'Each transfer plan stays in one building');
    await building(page,'理教');assert(await page.locator('.status.free').count()>0);assert(await page.locator('.plan').count()>0);
    await building(page,'一教');await floor(page,'1');
    for(const room of await page.locator('.plan-step small').allTextContents())assert.match(room,/一教 1\d\d/);

@@ -122,7 +122,7 @@ async function crosshair(page,width){
   await page.goto(base+'/');await page.locator('.room-board').first().waitFor();
   assert.equal(await page.locator('.room-board').count(),1);assert.equal(await page.locator('.time-ruler').count(),1);
   assert.equal(await page.locator('#sources,#source-content,#floor-note').count(),0);
-  assert.equal(await page.locator('#building-choices button').count(),10);assert.equal(await page.locator('[data-choose=""]').count(),0);
+  assert.equal(await page.locator('#building-choices button').count(),11);assert.equal(await page.locator('[data-choose="all"]').getAttribute('aria-pressed'),'false');
   const roomNames=await page.locator('.room-name').allTextContents();assert.deepEqual(roomNames,[...roomNames].sort((a,b)=>a.localeCompare(b,'zh-CN',{numeric:true})));
   assert.match(await page.locator('.timeline').first().getAttribute('aria-label'),/\d{2}:\d{2}–\d{2}:\d{2} (可自习|课表占用|未开放|未确认)/);
   const expected=[...new Set([...fixture.snapshot.periods.flatMap(p=>[minute(p.start),minute(p.end)]),420,1350])].sort((a,b)=>a-b);

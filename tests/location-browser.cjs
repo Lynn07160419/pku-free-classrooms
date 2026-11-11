@@ -6,9 +6,11 @@ const fs=require('node:fs');
 const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_100728/snapshot.json')),config:JSON.parse(fs.readFileSync('config/opening_hours.json')),research:[],sync_mode:'mobile'};
 (async()=>{
  const {locations,distanceMeters}=await import('../site/dist/geo.mjs');
- const order=page=>page.locator('#building-choices button').evaluateAll(buttons=>buttons.map(b=>b.dataset.choose));
+ const order=page=>page.locator('#building-choices button:not([data-choose="all"])').evaluateAll(buttons=>buttons.map(b=>b.dataset.choose));
  const defaultOrder=[...new Set(fixture.snapshot.queries.map(q=>q.building))];
  async function assertDistanceOrder(page,coords){
+  assert.equal(await page.locator('#building-choices button').first().getAttribute('data-choose'),'all');
+  assert.equal(await page.locator('[data-choose="all"] small').count(),0);
   const names=await order(page);assert.deepEqual([...names].sort(),[...defaultOrder].sort());
   const distances=names.map(name=>distanceMeters(coords,locations[name]));
   assert(distances.every((distance,i)=>!i||distance>=distances[i-1]),'Building choices must follow distance, regardless of availability');
@@ -28,7 +30,7 @@ const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_10
  }
  const {page,errors}=await setup({coords:{latitude:39.9881902,longitude:116.3074195,accuracy:15}});
  assert.deepEqual(await order(page),defaultOrder);
- assert.equal(await page.locator('#building-choices button').count(),10);
+ assert.equal(await page.locator('#building-choices button').count(),11);
  await openLocation(page);await page.locator('[data-choose="一教"]').click();assert.equal(await page.locator('.building').count(),1);assert.equal(await page.locator('[data-choose="一教"]').getAttribute('aria-pressed'),'true');
  await page.locator('[data-choose="三教"]').focus();await page.keyboard.press('Enter');assert.equal(await page.locator('#building-current').innerText(),'三教');
  await page.locator('[data-floor="2"]').click();
@@ -42,6 +44,7 @@ const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_10
  await page.locator('#refresh').click();await page.locator('#refresh').filter({hasText:'已刷新'}).waitFor();
  assert.deepEqual(await order(page),sortedOrder);assert.equal(await page.locator('#building').inputValue(),'文史');
  assert(!requests.some(u=>u.includes('latitude')||u.includes('39.9881902')||u.includes('longitude')||u.includes('116.3074195')));
+ await building(page,'all');assert.deepEqual(await order(page),sortedOrder);
  await page.locator('[data-nearest="二教"]').click();assert.equal(await page.locator('.building').count(),1);
  await page.locator('#clear-location').click();assert.equal(await page.locator('#location-status').innerText(),'');assert(!/直线约/.test(await page.locator('#building-hours').innerText()));
  assert.deepEqual(await order(page),defaultOrder);

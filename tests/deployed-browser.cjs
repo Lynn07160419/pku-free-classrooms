@@ -24,7 +24,7 @@ const base=process.env.PKU_SITE_URL||'https://39.96.206.228';
    for(const label of ['今天','明天','后天'])assert.equal(dateOptions.filter(o=>o.text.startsWith(label+' ')).length,1);
    // Older snapshots may also supply historical dates; the three-day window stays selectable.
    assert.equal(new Set(dateOptions.map(o=>o.value)).size,dateOptions.length);
-   assert.equal(await page.locator('#building-choices button').count(),10);
+   assert.equal(await page.locator('#building-choices button').count(),11);
    assert.equal(await page.locator('.site-nav #range-mode').getAttribute('href'),'/?mode=range');
    assert(!/正在加载|正在读取/.test(await page.locator('#results').innerText()));
    await openQueryLocation(page);
@@ -42,7 +42,16 @@ const base=process.env.PKU_SITE_URL||'https://39.96.206.228';
    assert.equal(await page.locator('[data-floor="1"]').getAttribute('aria-pressed'),'true');
    assert.equal(await page.locator('#form-error').innerText(),'');
    assert.doesNotMatch(await page.locator('body').innerText(),/Via|Chrome|Firefox|自动上传服务器/);
-   console.log(JSON.stringify({viewport,modules:modules.length,dates:dateOptions.length,buildings:10,result:'passed'}));
+   const queryDate=dateOptions.find(option=>!option.text.includes('暂无数据'));
+   assert(queryDate,'The server must have a date with classroom data');
+   await page.locator('#date').selectOption(queryDate.value);
+   await openQueryLocation(page);
+   await page.getByRole('button',{name:'不限教学楼',exact:true}).click();
+   const roomNames=await page.locator('.room-name,.room-result-heading > strong').allTextContents();
+   assert(new Set(roomNames.map(name=>name.split(' ')[0])).size>1,'Results must identify rooms in multiple buildings');
+   assert.match(await page.locator('#building-count').innerText(),new RegExp(`/ ${roomNames.length} 间可用`));
+   assert.equal(await page.locator('#floor-picker').getAttribute('hidden'),'');
+   console.log(JSON.stringify({viewport,modules:modules.length,dates:dateOptions.length,allBuildingRooms:roomNames.length,result:'passed'}));
    await page.close();
   }
  }finally{await browser.close();}

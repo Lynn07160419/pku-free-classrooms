@@ -9,7 +9,7 @@ async function showRecurrence(page) {
 async function selectQueryBuilding(page,name){
   await openQueryLocation(page);
   await page.locator(`[data-choose="${name}"]`).click();
-  await page.locator('#building-selector summary').click();
+  if(await page.locator('#building-selector').getAttribute('open')!==null)await page.locator('#building-selector summary').click();
 }
 async function openQueryLocation(page){
   if(await page.locator('#building-selector').getAttribute('open')===null)await page.locator('#building-selector summary').click();

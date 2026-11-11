@@ -65,8 +65,15 @@ async function controlPositions(page,selectors){
       assert.equal((await page.locator('.site-nav').boundingBox()).y,navTop);
       await page.locator('.room-toggle').click();
       await page.locator('#locate').click();await page.locator('#locate-label').filter({hasText:'重新定位'}).waitFor();
-      await page.locator('#building-selector summary').click();assert.equal(await page.locator('#building-choices button:visible').count(),10);
+      await page.locator('#building-selector summary').click();assert.equal(await page.locator('#building-choices button:visible').count(),11);
       assert.equal(await page.locator('#building-choices button small').count(),10);
+      await page.getByRole('button',{name:'不限教学楼',exact:true}).click();
+      assert.equal(await page.locator('#building-current').innerText(),'不限教学楼');
+      assert.equal(await page.locator('#building-selector').getAttribute('open'),null);
+      assert.match(await page.locator('.room-result:visible strong').first().innerText(),/^\S+ \S+$/);
+      assert.equal(await page.locator('.room-result').first().getAttribute('data-status'),'free');
+      await noOverflow(page);
+      await page.locator('#building-selector summary').click();
       await page.locator('[data-choose="一教"]').click();
       await page.locator('#building-selector [data-floor="2"]').click();
       assert.equal(await page.locator('#floor-current').innerText(),'2层');
