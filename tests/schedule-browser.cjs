@@ -67,7 +67,7 @@ async function contained(page){assert(await page.evaluate(()=>document.documentE
   await after.click();assert.equal(await page.locator('#study-heading').innerText(),'11月5日 自习');
   assert.doesNotMatch(await page.locator('#study-results').innerText(),/这里 → 下一堂|提前 5 分钟/);
   await page.locator('#study-dialog .close-dialog').click();
-  assert.notEqual(await course.evaluate(e=>getComputedStyle(e).backgroundColor),await study.evaluate(e=>getComputedStyle(e).backgroundColor));
+  assert.notEqual(await course.evaluate(e=>getComputedStyle(e,'::before').backgroundColor),await study.evaluate(e=>getComputedStyle(e,'::before').backgroundColor));
   const header=await page.locator('[data-date="2026-11-05"]').boundingBox();assert(Math.abs(header.x-bounds.x)<2);assert(Math.abs(header.width-bounds.width)<2);
   await course.click();assert.equal(await page.locator('#event-title').innerText(),'社会研究方法');await page.locator('#event-dialog .close-dialog').click();
   await study.click();assert.match(await page.locator('#study-results').innerText(),/全程空闲/);assert.doesNotMatch(await page.locator('#study-results').innerText(),/换教室方案/);
