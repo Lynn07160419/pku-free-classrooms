@@ -1,20 +1,70 @@
-const rangeNavigationStep = ['.site-nav a[href="/?mode=range"]', '安排一段自习时间', '在主导航点「安排一段时间」，选好日期、开始时间和结束时间，即可查看全程可用的教室。'];
+const rangeLink = '.site-nav a[href="/?mode=range"]';
+const timetableLink = '.site-nav a[href="/my/"]';
+const rangeNavigationStep = {
+  target: rangeLink, title: '安排一段自习时间',
+  description: '点「安排一段时间」，选好开始时间和结束时间，即可查看全程可用的教室。',
+  action: rangeLink, finishOnClick: true,
+};
 
-const classroomSteps = [
-  ['.query-controls', '选好自习时间', '打开「空闲教室」会查询此刻的空闲教室。修改日期和时间后，结果会自动更新。'],
-  rangeNavigationStep,
-  ['.building-picker', '选择教学楼和楼层', '点开「地点」选择教学楼和楼层。点「离我最近」并允许定位后，教学楼会按距离从近到远排列。'],
-  ['.results-toolbar', '查看可用教室', '列表优先显示可用教室。「筛选」里可以只看可用教室，也可以切到时间表查看全天，绿色可用、红色不可用。'],
-  ['.site-nav a[href="/my/"]', '打开我的课表', '登录后可以记录课程，查看课间推荐的空闲教室。'],
-];
+function classroomSteps() {
+  const range = document.getElementById('range-mode').hasAttribute('aria-current');
+  const steps = [
+    {
+      target: '.query-controls', title: '选好自习时间',
+      description: range ? '选好日期、开始时间和结束时间，查询结果会自动更新。'
+        : '打开「空闲教室」就能查看此刻的结果。改选日期或时间，结果会自动更新。',
+    },
+    {
+      target: '.building-picker', title: '选择教学楼和楼层',
+      description: '点开地点可一起选教学楼和楼层。点「离我最近」并允许定位后，教学楼会按距离排序。',
+    },
+    {
+      target: '#only-free-control', title: '查看可用教室',
+      description: '试着勾选或取消勾选。列表和时间表都会随之更新。',
+      action: '#only-free',
+      feedback: input => input.checked ? '筛选已生效，结果只显示符合当前时间条件的教室。' : '已恢复显示全部教室。',
+    },
+  ];
+  if (!range) steps.push({
+    ...rangeNavigationStep, description: '试着点高亮的入口，切到按时段查询。',
+    finishOnClick: false,
+    feedback: () => '已切到时段查询。选好开始时间和结束时间，即可查看全程可用的教室。',
+  });
+  steps.push({
+    target: timetableLink, title: '打开我的课表',
+    description: '登录后可以记录课程，查看课间推荐的空闲教室。',
+    action: timetableLink, finishOnClick: true,
+  });
+  return steps;
+}
+
 const timetableSteps = [
-  ['#add-course', '添加课程', '填写上课时间和地点，可添加单次课程，也可设置按周等规则重复。点击课表里的课程可查看或修改。'],
-  ['.calendar-navigation', '切换日期和视图', '用日期和两侧按钮查看其他日子。点「现在」可以跳到当前时间或接下来的安排。用「日程」「周表」切换视图。'],
-  ['.agenda-study, .study-item, .view-controls', '在课间安排自习', '日程中的「推荐自习」和时间表中的绿色时段都可以点开，查看或更换教室，也可以调整偏好和筛选条件。'],
+  {
+    target: '#add-course', title: '添加课程',
+    description: '试着点「添加课程」打开编辑器，关闭后可以接着看教程。',
+    action: '#add-course',
+    feedback: () => '刚才打开的是课程编辑器。填好时间和地点后，就可以保存课程。',
+  },
+  {
+    target: '.view-controls', title: '切换课表视图',
+    description: '试着点「日程」或「周表」看看。用日期栏可以跳到其他日子。',
+    action: '.view-controls button',
+    feedback: button => button.id === 'week-view' ? '正在看周表，可以一起查看一周的安排。'
+      : '正在看日程，课程和推荐自习按时间排列。',
+  },
+  {
+    target: '.agenda-study:not(.unavailable), .study-item:not(.unavailable), .view-controls', title: '在课间安排自习',
+    description: '点「推荐自习」或周表里的绿色时段，可以查看和更换教室。',
+  },
   rangeNavigationStep,
 ];
 const signInSteps = [
-  ['#auth-form', '登录后打开个人课表', '第一次使用可以创建账号。登录后可以添加课程、切换日程和周表，并在课间选择推荐教室。'],
+  {
+    target: '#auth-form [data-auth="register"], #auth-title', title: '登录后打开个人课表',
+    description: '第一次用课表，可以试着点「创建账号」查看注册表单。已有账号可直接登录。',
+    action: '#auth-form [data-auth="register"]',
+    feedback: () => '注册表单已打开。创建账号后，就能添加课程和查看课间推荐。',
+  },
   rangeNavigationStep,
 ];
 
@@ -28,6 +78,10 @@ export function installGuide(page) {
   const header=document.querySelector('body > header');
   header.insertBefore(entry,header.querySelector('.header-right, #account-button'));
   const start = entry.querySelector('button');
+  function syncHeaderHeight() {
+    document.documentElement.style.setProperty('--site-header-height', header.getBoundingClientRect().height + 'px');
+    requestPosition();
+  }
 
   const dialog = document.createElement('dialog');
   dialog.className = 'guide-dialog';
@@ -40,7 +94,7 @@ export function installGuide(page) {
       <div class="guide-content">
         <p class="guide-progress" id="guide-progress"></p>
         <h2 id="guide-title" tabindex="-1" aria-describedby="guide-progress guide-description"></h2>
-        <p id="guide-description"></p>
+        <p id="guide-description" aria-live="polite"></p>
       </div>
       <div class="guide-actions">
         <button type="button" class="text-button guide-skip">跳过</button>
@@ -78,9 +132,10 @@ export function installGuide(page) {
   }
 
   function findTarget() {
-    for (const selector of steps[index][0].split(',')) {
-      const target = document.querySelector(selector.trim());
-      if (target?.getClientRects().length) return target;
+    for (const selector of steps[index].target.split(',')) {
+      for (const target of document.querySelectorAll(selector.trim())) {
+        if (target.getClientRects().length) return target;
+      }
     }
   }
 
@@ -88,11 +143,14 @@ export function installGuide(page) {
   function position() {
     const margin = 12, gap = 13;
     const width = dialog.clientWidth, height = dialog.clientHeight;
-    const rect = findTarget()?.getBoundingClientRect();
+    const target = findTarget();
+    const rect = target?.getBoundingClientRect();
+    const contentTop = target && !header.contains(target) && getComputedStyle(header).position === 'sticky'
+      ? Math.min(height, header.getBoundingClientRect().bottom) : 0;
     const x1 = clamp((rect?.left ?? 0) - 4, 0, width);
-    const y1 = clamp((rect?.top ?? 0) - 4, 0, height);
+    const y1 = clamp((rect?.top ?? 0) - 4, contentTop, height);
     const x2 = clamp((rect?.right ?? 0) + 4, 0, width);
-    const y2 = clamp((rect?.bottom ?? 0) + 4, 0, height);
+    const y2 = clamp((rect?.bottom ?? 0) + 4, contentTop, height);
     const lit = !!rect && x2 - x1 > 8 && y2 - y1 > 8;
     spotlight.hidden = !lit;
     dialog.classList.toggle('guide-no-spotlight', !lit);
@@ -102,7 +160,9 @@ export function installGuide(page) {
       });
     }
 
-    const cardWidth = card.offsetWidth, cardHeight = card.offsetHeight;
+    card.style.maxHeight = '';
+    const cardWidth = card.offsetWidth;
+    let cardHeight = card.offsetHeight;
     const centerX = (x1 + x2) / 2, centerY = (y1 + y2) / 2;
     let x = clamp(centerX - cardWidth / 2, margin, width - cardWidth - margin);
     let y, side;
@@ -114,6 +174,11 @@ export function installGuide(page) {
       side = x2 + gap + cardWidth <= width - margin ? 'right' : 'left';
       x = side === 'right' ? x2 + gap : x1 - gap - cardWidth;
       y = clamp(centerY - cardHeight / 2, margin, height - cardHeight - margin);
+    } else if (lit && Math.max(y1, height - y2) >= dialog.querySelector('.guide-actions').offsetHeight + margin + gap + 50) {
+      side = y1 > height - y2 ? 'above' : 'below';
+      card.style.maxHeight = (Math.max(y1, height - y2) - margin - gap) + 'px';
+      cardHeight = card.offsetHeight;
+      y = side === 'above' ? y1 - gap - cardHeight : y2 + gap;
     } else {
       x = (width - cardWidth) / 2;
       y = !lit || centerY <= height / 2 ? height - cardHeight - margin : margin;
@@ -136,23 +201,25 @@ export function installGuide(page) {
   }
 
   function showStep() {
-    const [, heading, detail] = steps[index];
+    const {title: heading, description: detail} = steps[index];
     title.textContent = heading;
     description.textContent = detail;
+    description.classList.remove('guide-feedback');
     progress.textContent = '第 ' + (index + 1) + ' 步，共 ' + steps.length + ' 步';
     back.hidden = index === 0;
     next.textContent = index === steps.length - 1 ? '完成' : '下一步';
     dialog.querySelector('.guide-content').scrollTop = 0;
-    findTarget()?.scrollIntoView({block:'center', inline:'nearest', behavior:'instant'});
+    const target = findTarget();
+    if (target && !header.contains(target)) target.scrollIntoView({block:'center', inline:'nearest', behavior:'instant'});
     position();
     title.focus({preventScroll:true});
   }
 
   function openGuide() {
     const stage = currentStage();
-    steps = stage === 'classrooms' ? classroomSteps : stage === 'timetable' ? timetableSteps : signInSteps;
+    steps = stage === 'classrooms' ? classroomSteps() : stage === 'timetable' ? timetableSteps : signInSteps;
     index = 0;
-    dialog.showModal();
+    dialog.show();
     showStep();
   }
   function rememberCompletion() {
@@ -170,18 +237,34 @@ export function installGuide(page) {
     else { index++; showStep(); }
   });
   skip.addEventListener('click', dismissGuide);
-  dialog.addEventListener('cancel', event => {
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || event.defaultPrevented || !dialog.open
+      || document.querySelector('dialog[open]:not(.guide-dialog)')) return;
     event.preventDefault();
     dismissGuide();
+  });
+  document.addEventListener('click', event => {
+    if (!dialog.open) return;
+    const step = steps[index];
+    const control = step.action && event.target.closest(step.action);
+    if (!control) return;
+    if (step.finishOnClick) {
+      if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) dismissGuide();
+      return;
+    }
+    description.textContent = step.feedback(control);
+    description.classList.add('guide-feedback');
+    requestPosition();
   });
   dialog.addEventListener('close', () => {
     if (!completed) rememberCompletion();
     updateEntry();
-    start.focus();
+    start.focus({preventScroll:header.getBoundingClientRect().bottom>0});
   });
   window.addEventListener('scroll', requestPosition, {passive:true});
   window.addEventListener('resize', requestPosition, {passive:true});
   new ResizeObserver(requestPosition).observe(card);
+  new ResizeObserver(syncHeaderHeight).observe(header, {box:'border-box'});
   new MutationObserver(requestPosition).observe(main, {childList:true, subtree:true});
   if (page !== 'classrooms') {
     const observer = new MutationObserver(updateEntry);
@@ -189,5 +272,6 @@ export function installGuide(page) {
       observer.observe(document.getElementById(id), {attributes:true, attributeFilter:['hidden']});
     }
   }
+  syncHeaderHeight();
   updateEntry();
 }

@@ -69,21 +69,22 @@
 </section>
 <p id="sync-status" role="status" hidden></p>
 <div class="results-toolbar">
-  <div class="result-summary">
-    <span id="building-count" role="status" hidden></span>
-    <a id="transfer-link" class="text-button" href="#plans" hidden>换教室方案</a>
+  <div class="result-views segmented-control" role="group" aria-label="教室视图"><button type="button" data-result-view="list">列表</button><button type="button" data-result-view="timeline">时间表</button></div>
+  <div class="result-availability">
+    <div class="result-summary">
+      <span id="building-count" role="status" hidden></span>
+      <a id="transfer-link" class="text-button" href="#plans" hidden>换教室方案</a>
+    </div>
+    <div id="timeline-legend" class="legend" hidden><span>可用</span><span class="occupied">不可用</span></div>
+    <label id="only-free-control" class="only-free"><input id="only-free" type="checkbox"><span id="only-free-label">只看可用</span></label>
   </div>
-  <div class="result-actions">
-    <div class="result-views segmented-control" role="group" aria-label="教室视图"><button type="button" data-result-view="list">列表</button><button type="button" data-result-view="timeline">时间表</button></div>
-    <details id="filter-disclosure" class="filter-disclosure">
-      <summary><span id="filter-label">筛选</span></summary>
-      <div class="filter-options">
-        <label class="only-free"><input id="only-free" type="checkbox"><span id="only-free-label">只看可用</span></label>
-        <div class="options" id="transfer-options" hidden><label id="transfer-label" hidden>换教室预留 <select id="transfer"><option value="5">5 分钟</option><option value="10">10 分钟</option><option value="0">不预留</option></select></label></div>
-      </div>
-    </details>
-  </div>
-  <div id="timeline-legend" class="legend" hidden><span>可用</span><span class="occupied">不可用</span></div>
 </div>
-<section id="results" tabindex="-1" aria-label="查询结果"><div class="empty">正在加载教室信息…</div></section><section id="plans" aria-live="polite"></section>
+<section id="results" tabindex="-1" aria-label="查询结果"><div class="empty">正在加载教室信息…</div></section>
+<section id="plans" aria-labelledby="plans-title" hidden>
+  <div class="plan-heading">
+    <h2 id="plans-title">换教室方案</h2>
+    <label id="transfer-options">预留时间 <select id="transfer"><option value="5">5 分钟</option><option value="10">10 分钟</option><option value="0">不预留</option></select></label>
+  </div>
+  <div id="plan-results" aria-live="polite"></div>
+</section>
 <footer><button id="refresh" aria-live="polite" type="button" class="text-button" title="读取最新数据">刷新数据</button><span>北京时间 UTC+8</span></footer></main><script type="module" src="/app.mjs"></script></body></html>

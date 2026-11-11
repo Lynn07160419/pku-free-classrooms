@@ -18,7 +18,4 @@ async function selectQueryFloor(page,floor){
   await openQueryLocation(page);
   await page.locator(`[data-floor="${floor}"]`).click();
 }
-async function openQueryFilters(page){
-  if(await page.locator('#filter-disclosure').getAttribute('open')===null)await page.locator('#filter-disclosure summary').click();
-}
-module.exports={clickPlace,showRecurrence,selectQueryBuilding,openQueryLocation,selectQueryFloor,openQueryFilters};
+module.exports={clickPlace,showRecurrence,selectQueryBuilding,openQueryLocation,selectQueryFloor};

@@ -1,5 +1,5 @@
 const {returningPage}=require('./returning-visitor.cjs');
-const {selectQueryBuilding:building,selectQueryFloor:floor,openQueryFilters:filters}=require('./experience-controls.cjs');
+const {selectQueryBuilding:building,selectQueryFloor:floor}=require('./experience-controls.cjs');
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -21,12 +21,16 @@ query.rows.push({...query.rows[0],room:'199',...Object.fromEntries(Array.from({l
    assert.doesNotMatch(await page.locator('#plans').innerText(),/没有全程空闲/);
    assert(await page.locator('#transfer-link').isVisible());await page.locator('#transfer-link').click();
    assert(new URL(page.url()).hash==='#plans');
-   await filters(page);await page.locator('#only-free').check();assert(await page.locator('.room').count()>0);assert.equal(await page.locator('.plan').count(),1);
-   await page.locator('#transfer').selectOption('10');assert.match(await page.locator('#filter-label').innerText(),/2/);await page.locator('#transfer').selectOption('5');
+   await page.locator('#only-free').check();assert(await page.locator('.room').count()>0);assert.equal(await page.locator('.plan').count(),1);
+   await page.locator('#plans #transfer-options button').click();
+   await page.getByRole('option',{name:'10 分钟'}).click();
+   assert.match(await page.locator('.plan p').innerText(),/途中共 10 分钟/);
+   await page.locator('#transfer').selectOption('5');
    await building(page,'理教');assert(await page.locator('.status.free').count()>0);assert(await page.locator('.plan').count()>0);
    await building(page,'一教');await floor(page,'1');
    for(const room of await page.locator('.plan-step small').allTextContents())assert.match(room,/一教 1\d\d/);
    await page.locator('#now-mode').click();assert.equal(await page.locator('.plan').count(),0);assert(await page.locator('#transfer-link').isHidden());
+   assert(await page.locator('#plans').isHidden());assert(await page.locator('#only-free').isChecked());
    assert.deepEqual(errors,[]);await page.close();
   }
   console.log('Desktop and mobile: full-range rooms and transfer plans coexist; filters, plan link and now mode pass.');

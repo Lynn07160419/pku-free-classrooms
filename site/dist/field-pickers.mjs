@@ -32,10 +32,13 @@ function choose(value){
 }
 function position(){
   if(!panel||!active)return;
+  const stickyOffset=active.trigger.closest('dialog')?0:parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)||0;
+  const topInset=Math.max(8,stickyOffset);
+  panel.style.maxHeight=stickyOffset?`min(420px, calc(100dvh - ${topInset+8}px))`:'';
   const r=active.trigger.getBoundingClientRect(),p=panel.getBoundingClientRect();
-  const top=r.bottom+p.height+8<=innerHeight?r.bottom+6:Math.max(8,r.top-p.height-6);
+  const top=r.bottom+p.height+14<=innerHeight?r.bottom+6:r.top-p.height-6;
   panel.style.left=Math.max(8,Math.min(r.left,innerWidth-p.width-8))+'px';
-  panel.style.top=top+'px';
+  panel.style.top=Math.max(topInset,Math.min(top,innerHeight-p.height-8))+'px';
 }
 function options(entry){
   panel.setAttribute('role','listbox');

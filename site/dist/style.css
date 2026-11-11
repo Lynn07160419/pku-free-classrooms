@@ -150,18 +150,18 @@ footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px 16p
 .guide-entry button:hover, .guide-back:hover { border-color: #9ba7b6; background: #e9edf2; }
 .guide-dialog {
   position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
+  z-index: 40; pointer-events: none;
   margin: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none;
   background: transparent; color: #202a36; overflow: hidden;
 }
-.guide-dialog::backdrop { background: transparent; }
-.guide-dialog.guide-no-spotlight { background: #182334a8; }
+.guide-dialog.guide-no-spotlight { background: #18233494; }
 .guide-spotlight {
   position: absolute; border: 2px solid #fff; border-radius: 7px;
-  box-shadow: 0 0 0 200vmax #182334a8, 0 0 22px #ffffffa0;
+  box-shadow: 0 0 0 200vmax #18233494, 0 0 22px #ffffffa0;
 }
 .guide-card {
   position: absolute; width: min(23rem, calc(100% - 24px)); border-radius: 10px;
-  display: flex; flex-direction: column; max-height: calc(100dvh - 24px);
+  display: flex; flex-direction: column; max-height: calc(100dvh - 24px); pointer-events: auto;
   background: var(--surface); box-shadow: 0 12px 32px #15243650;
 }
 .guide-content { position: relative; min-height: 0; padding: 16px 16px 0; max-height: 50dvh; overflow: auto; }
@@ -169,6 +169,7 @@ footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px 16p
 #guide-title { margin: 0; font-size: 1.125rem; line-height: 1.4; }
 #guide-title:focus { outline: none; }
 #guide-description { margin: 8px 0 14px; font-size: .9375rem; line-height: 1.65; }
+#guide-description.guide-feedback { color: var(--green); }
 .guide-actions { position: relative; flex: none; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; padding: 0 16px 16px; }
 .guide-actions button { min-height: 44px; }
 .guide-next {

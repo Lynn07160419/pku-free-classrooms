@@ -35,7 +35,7 @@ async function openNew(page,title){await page.locator('#add-course').click();awa
 async function flag(page,id,value){await page.locator(`[data-choice-for="${id}"] [data-value="${value}"]`).click();}
 async function pickPeriods(page,start,end,touch=false){
  const pick=async i=>{const button=page.locator(`#period-choices [data-period="${i}"]`);if(touch)await button.tap();else await button.click();};
- await pick(start);assert(await page.locator('#save-course').isDisabled());assert.equal(await page.locator(`#period-choices [data-period="${start}"] small`).innerText(),'开始');
+ await pick(start);assert.equal(await page.locator(`#period-choices [data-period="${start}"] small`).innerText(),'起止');
  await pick(end);
  assert.deepEqual(await page.locator('#period-choices [aria-pressed="true"]').evaluateAll(buttons=>buttons.map(b=>Number(b.dataset.period))),Array.from({length:Math.abs(end-start)+1},(_,i)=>Math.min(start,end)+i));
  assert.deepEqual(await page.locator('#period-choices .period-edge').allTextContents(),start===end?['起止']:['开始','结束']);
@@ -57,11 +57,12 @@ async function courses(page){return (await request(page,'/api/me/courses')).cour
   await page.locator('#add-course').click();await blankForm(page);await chooseOptions(page);assert(await page.locator('#course-room').evaluate(e=>e.required));assert(await page.locator('#save-course').isDisabled());
   await page.locator('#course-room').fill('   ');await page.locator('#course-title').click();assert.equal(await page.locator('#room-error').innerText(),'请填写教室号');assert(await page.locator('#save-course').isDisabled());
   await page.locator('#course-room').fill('203');await ready(page);await page.locator('#course-dialog .close-dialog').first().click();
-  // Two direct presses select the inclusive interval, without a dropdown or confirmation.
+  // The first press selects one period and a second extends the interval.
   await openNew(page,'节次选择');assert(await page.locator('#custom-times').isHidden());assert(await page.locator('#course-start').isDisabled());
   assert.equal(await page.locator('#course-start').inputValue(),'10:10');assert.equal(await page.locator('#course-end').inputValue(),'12:00');
   assert.equal(await page.locator('#weekdays').evaluate(e=>e.closest('section').getAttribute('aria-labelledby')),'course-time-title');
-  await page.locator('#period-choices [data-period="2"]').click();await page.locator('#course-title').fill('节次选择');await page.waitForTimeout(450);assert(await page.locator('#save-course').isDisabled());
+  await page.locator('#period-choices [data-period="2"]').click();await ready(page);
+  assert.equal(await page.locator('#course-end').inputValue(),'11:00');
   await page.locator('#period-choices [data-period="3"]').click();await ready(page);
   const periodTimes=[['08:00','08:50'],['09:00','09:50'],['10:10','11:00'],['11:10','12:00'],['13:00','13:50'],['14:00','14:50'],['15:10','16:00'],['16:10','17:00'],['17:10','18:00'],['18:40','19:30'],['19:40','20:30'],['20:40','21:30']];
   for(let i=0;i<12;i++){

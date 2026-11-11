@@ -1,6 +1,6 @@
 // Mock public APIs only. Safe against deployed static assets without account access.
 const {returningPage}=require('./returning-visitor.cjs');
-const {selectQueryBuilding:building,selectQueryFloor:floor,openQueryFilters:filters}=require('./experience-controls.cjs');
+const {selectQueryBuilding:building,selectQueryFloor:floor}=require('./experience-controls.cjs');
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
 const base=process.env.PKU_SITE_URL||'http://127.0.0.1:8794';
 const output=process.env.PKU_TIMELINE_QA_DIR||'.runtime/vertical-classrooms/qa';
@@ -52,7 +52,8 @@ async function disclosure(page,width){
  await board.evaluate(el=>el.scrollIntoView({block:'start'}));
  const top=await page.evaluate(()=>scrollY);await page.mouse.move(width-50,200);await page.mouse.wheel(0,160);
  await page.waitForFunction(y=>scrollY>y,top);await singleScroll();
- assert(Math.abs((await page.locator('.ruler-scroll').boundingBox()).y)<2);
+ const navOffset=width<=760?(await page.locator('body > header').boundingBox()).height:0;
+ assert(Math.abs((await page.locator('.ruler-scroll').boundingBox()).y-navOffset)<2);
  const scroller=page.locator('.room-scroll');
  if(await scroller.evaluate(el=>el.scrollWidth>el.clientWidth)){
   await scroller.evaluate(el=>{el.scrollLeft=48;});
@@ -138,7 +139,8 @@ async function crosshair(page,width){
    await page.waitForFunction(()=>document.querySelector('.ruler-scroll').scrollLeft===document.querySelector('.room-scroll').scrollLeft);
    const frame=await board.boundingBox(),header=await board.locator('.room-meta').first().boundingBox(),axis=await board.locator('.time-ruler').boundingBox();
    assert(Math.abs(header.x-frame.x)<2,'Room labels stay visible while scrolling time');
-   assert(Math.abs(axis.y)<2,'The time header stays visible while the page scrolls');
+   const navOffset=width<=760?(await page.locator('body > header').boundingBox()).height:0;
+   assert(Math.abs(axis.y-navOffset)<2,'The time header stays visible below the sticky navigation');
    await geometry(page);
    if([1440,393,320].includes(width))await page.screenshot({path:`${output}/horizontal-${width}.png`});
   }
@@ -150,12 +152,12 @@ async function crosshair(page,width){
   await floor(page,'1');await page.locator('#date').selectOption('2026-09-29');await geometry(page);
   await page.locator('#range-mode').click();await page.locator('#start').fill('13:00');await page.locator('#end').fill('18:00');await geometry(page);
   assert(await page.locator('.query-range').first().isVisible());
-  await filters(page);assert(await page.locator('#transfer-options').isVisible());assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  assert(await page.locator('#plans #transfer-options').isVisible());assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.screenshot({path:`${output}/controls-1440.png`});
   await page.locator('#refresh').click();await page.waitForFunction(()=>document.querySelector('#refresh').textContent==='已刷新');await geometry(page);
   assert.equal(await page.locator('[data-floor="1"]').getAttribute('aria-pressed'),'true');
-  await page.locator('#start').fill('23:00');await page.locator('#end').fill('23:30');await filters(page);await page.locator('#only-free').check();assert.equal(await page.locator('.room-board').count(),0);
-  await page.locator('#only-free').uncheck();await page.locator('#filter-disclosure summary').click();await geometry(page);
+  await page.locator('#start').fill('23:00');await page.locator('#end').fill('23:30');await page.locator('#only-free').check();assert.equal(await page.locator('.room-board').count(),0);
+  await page.locator('#only-free').uncheck();await geometry(page);
   await page.locator('#end').fill('22:00');assert.equal(await page.locator('.room-board').count(),0);
   await page.locator('#start').fill('13:00');await page.locator('#end').fill('18:00');await geometry(page);
   await page.setViewportSize({width:393,height:852});await page.addStyleTag({content:':root{font-size:200%}'});

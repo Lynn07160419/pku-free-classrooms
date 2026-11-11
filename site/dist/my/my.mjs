@@ -157,6 +157,7 @@ function renderCalendar() {
   syncPickers();
   $('agenda-view').setAttribute('aria-pressed',String(view==='agenda'));
   $('week-view').setAttribute('aria-pressed',String(view==='week'));
+  $('schedule-legend').hidden=view!=='week';
   const first=addDays(selectedDate,-weekday(selectedDate)),now=beijingNow(),today=now.date;
   const todayButton=$('today');
   todayButton.textContent=selectedDate===today?'现在':'今天';
@@ -469,6 +470,12 @@ function setAuthBusy(busy) {
 
 for(const button of authSwitches)button.onclick=()=>{
   changeAuth(button.dataset.auth);
+  if(authMode==='recover'){
+    const username=$('username');
+    if(username.validity.valid)authForm.requestSubmit();
+    else username.focus();
+    return;
+  }
   $('auth-title').focus({preventScroll:true});
 };
 $('auth-back').onclick=()=>{
@@ -547,7 +554,7 @@ $('account-dialog').addEventListener('close',()=>{
 });
 $('account-button').onclick=()=>{$('account-title').textContent=session.user.username;$('account-notice').textContent='';$('account-dialog').showModal();};
 function showRequestedAccount(){
-  if(!accountRequested||!session.user||document.querySelector('dialog[open]'))return;
+  if(!accountRequested||!session.user||document.querySelector('dialog[open]:not(.guide-dialog)'))return;
   accountRequested=false;$('account-button').click();
   const url=new URL(location.href);url.searchParams.delete('account');history.replaceState(null,'',url);
 }
@@ -613,19 +620,20 @@ function timeFields(){
   $('toggle-custom-time').textContent=customTime?'按节次选择':'自定义时间';
   $('toggle-custom-time').setAttribute('aria-expanded',String(customTime));
   if(customTime){syncPickers();return;}
-  const start=periodAnchor??periodStart,end=periodAnchor??periodEnd,pending=periodAnchor!==null;
+  const start=periodStart,end=periodEnd,extending=periodAnchor!==null;
   for(const button of $('period-choices').children){
     const i=Number(button.dataset.period),p=editorPeriods[i],selected=start!==null&&end!==null&&i>=start&&i<=end;
     button.setAttribute('aria-pressed',String(selected));
     button.classList.toggle('range-start',i===start);button.classList.toggle('range-end',i===end);
-    const edge=i===start&&i===end?(pending?'开始':'起止'):i===start?'开始':i===end?'结束':'';
-    button.querySelector('small').textContent=edge||(pending?p.end:p.start);
+    const edge=i===start&&i===end?'起止':i===start?'开始':i===end?'结束':'';
+    button.querySelector('small').textContent=edge||(extending?p.end:p.start);
     button.querySelector('small').classList.toggle('period-edge',!!edge);
-    button.setAttribute('aria-label',`第${p.period}节，${p.start}–${p.end}，${edge?edge+'，':''}${pending?'选择结束节次':'选择开始节次'}`);
+    button.setAttribute('aria-label',`第${p.period}节，${p.start}–${p.end}${edge?'，'+edge:''}`);
   }
   $('period-selection').parentElement.hidden=false;
-  $('period-selection').textContent=start===null?'点选开始节次，再点选结束节次':pending?`第${editorPeriods[start].period}节起 ${editorPeriods[start].start}`:`第${editorPeriods[start].period}${end===start?'':'–'+editorPeriods[end].period}节 ${editorPeriods[start].start}–${editorPeriods[end].end}`;
-  if(!pending){$('course-start').value=start===null?'':editorPeriods[start].start;$('course-end').value=end===null?'':editorPeriods[end].end;}
+  $('period-selection').textContent=start===null?'单节课点一次，多节连上时点首尾两节':`第${editorPeriods[start].period}${end===start?'':'–'+editorPeriods[end].period}节 ${editorPeriods[start].start}–${editorPeriods[end].end}${extending?'，可再选一节延长':''}`;
+  $('course-start').value=start===null?'':editorPeriods[start].start;
+  $('course-end').value=end===null?'':editorPeriods[end].end;
   syncPickers();
 }
 function openTimeFields(c){
@@ -642,10 +650,10 @@ function openTimeFields(c){
 $('period-choices').onclick=e=>{
   const button=e.target.closest('[data-period]');if(!button||customTime)return;
   const chosen=Number(button.dataset.period);
-  if(periodAnchor===null)periodAnchor=chosen;
+  if(periodAnchor===null){periodStart=chosen;periodEnd=chosen;periodAnchor=chosen;}
   else{periodStart=Math.min(periodAnchor,chosen);periodEnd=Math.max(periodAnchor,chosen);periodAnchor=null;}
   timeFields();
-  if(periodAnchor===null)customTimeDraft={start:$('course-start').value,end:$('course-end').value};
+  customTimeDraft={start:$('course-start').value,end:$('course-end').value};
   schedulePreview();
 };
 $('toggle-custom-time').onclick=()=>{
@@ -743,7 +751,7 @@ function formCourse(){
 function courseFormReady(){
   if(!occurrenceDateEdit()&&!['started','scheduled'].includes($('start-status').value))return false;
   if(!chosenBuilding||Object.hasOwn(locations,chosenBuilding)&&!$('course-room').value.trim()||chosenBuilding==='其他地点'&&!$('course-place').value.trim())return false;
-  if(!customTime&&(periodAnchor!==null||periodStart===null||periodEnd===null))return false;
+  if(!customTime&&(periodStart===null||periodEnd===null))return false;
   if(!$('course-start').value||!$('course-end').value||$('course-end').value<=$('course-start').value)return false;
   if([...$('course-form').querySelectorAll('input,select')].some(el=>!el.disabled&&!el.validity.valid))return false;
   if(!$('weekly-fields').hidden&&!$('weekdays').querySelector('input:checked'))return false;

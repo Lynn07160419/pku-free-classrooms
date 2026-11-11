@@ -14,17 +14,16 @@ let resultView=readView('classrooms',['list','timeline'],compactViewport.matches
 const modeLinks={now:$('now-mode'),range:$('range-mode')};
 const defaultTitle=document.title;
 const modeFromURL=()=>new URLSearchParams(location.search).get('mode')==='range'?'range':'now';
-const queryDisclosures=[$('building-selector'),$('filter-disclosure')];
+const buildingSelector=$('building-selector');
 document.addEventListener('click',event=>{
   if(event.target.closest?.('.field-picker'))return;
-  for(const panel of queryDisclosures)if(panel.open&&!panel.contains(event.target))panel.open=false;
+  if(buildingSelector.open&&!buildingSelector.contains(event.target))buildingSelector.open=false;
 },{capture:true});
 document.addEventListener('keydown',event=>{
-  if(event.key!=='Escape'||event.defaultPrevented)return;
-  for(const panel of queryDisclosures)if(panel.open){
-    panel.open=false;
-    panel.querySelector('summary').focus();
-  }
+  if(event.key!=='Escape'||event.defaultPrevented||!buildingSelector.open)return;
+  event.preventDefault();
+  buildingSelector.open=false;
+  buildingSelector.querySelector('summary').focus();
 });
 for(const button of document.querySelectorAll('[data-result-view]'))button.onclick=()=>{
   resultView=button.dataset.resultView;saveView('classrooms',resultView);render();
@@ -224,19 +223,43 @@ function visibleRoomOrder(a,b,o){
   }
   return String(a.room).localeCompare(String(b.room),'zh-CN',{numeric:true});
 }
+function renderPlans(plans,availableCount,range){
+  $('plans').hidden=!range;
+  $('transfer-link').hidden=!range||(!plans.length&&availableCount>0);
+  if(!range){
+    $('plan-results').replaceChildren();
+    return;
+  }
+  $('transfer-link').textContent=plans.length?'查看换教室方案':'调整换教室预留';
+  const message=plans.length
+    ? (availableCount?'':'没有全程空闲的教室，可按以下方案中途换教室。')
+    : (availableCount?'当前预留时间下未找到换教室方案。':'没有全程空闲的教室，也未找到换教室方案。可缩短时段或换个地点。');
+  const cards=plans.map(plan=>{
+    const steps=plan.sessions.map((session,index)=>{
+      const walk=index?`<div class="walk-step">${clock(plan.sessions[index-1].end)}–${clock(session.start)}<br>换教室</div>`:'';
+      return `${walk}<div class="plan-step">
+        <strong>${clock(session.start)}–${clock(session.end)}</strong><small>${esc(plan.building)} ${esc(session.room.room)}</small>
+      </div>`;
+    }).join('');
+    return `<article class="plan">
+      <h3>${esc(plan.building)}${plan.sameFloor?'同层':'同楼'}换教室</h3>
+      <p>换 ${plan.changes} 次 途中共 ${plan.walkingMinutes} 分钟${plan.sameFloor?'':' 楼层尚未核实'}</p>
+      <div class="plan-steps">${steps}</div>
+    </article>`;
+  }).join('');
+  $('plan-results').innerHTML=(message?`<p class="range-note">${message}</p>`:'')+cards;
+}
 function render(){syncPickers();
 for(const button of document.querySelectorAll('[data-result-view]'))button.setAttribute('aria-pressed',String(button.dataset.resultView===resultView));
 document.body.dataset.classroomView=resultView;
-const filterCount=Number($('only-free').checked)+Number(mode==='range'&&$('transfer').value!=='5');
-$('filter-label').textContent=filterCount?`筛选 ${filterCount}`:'筛选';
 $('back-to-now').hidden=mode!=='now'||live;
 $('end-required').textContent='';
 if(!data)return;syncBuildingButtons();
 if(mode==='range'&&!$('end').value){
   timelineHover?.destroy();timelineHover=null;rulerObserver.disconnect();
   syncFloors(roomsFor(data.snapshot,data.config,$('date').value,true).filter(r=>r.building===$('building').value),$('building').value);
-  $('form-error').textContent='';$('plans').innerHTML='';lastResult=null;
-  for(const id of ['timeline-legend','building-hours','building-count','transfer-link'])$(id).hidden=true;
+  $('form-error').textContent='';renderPlans([],0,false);lastResult=null;
+  for(const id of ['timeline-legend','building-hours','building-count'])$(id).hidden=true;
   $('results').innerHTML='';$('end-required').textContent='请选择结束时间';
   if(position)$('location-status').textContent='教学楼已按距离由近到远排列。';
   return;
@@ -246,22 +269,21 @@ const access=buildingRooms[0]?.access;
 $('building-hours').hidden=!access;$('building-count').hidden=!access;
 $('building-hours').textContent=access?(access.hours?`开放 ${access.hours.open}–${access.hours.close}`:access.kind==='override'?'临时封楼':'开放时间待核实')+(position&&distances.get(o.building)!=null?` 直线约 ${formatDistance(distances.get(o.building))}`:''):'';
 $('building-count').textContent=`${available.length} / ${rooms.length} 间可用`;
-$('only-free-label').textContent=o.end===null?'只看可用':'只看全程可用';
-$('transfer-link').hidden=!plans.length;$('transfer-link').textContent=`换教室方案 ${plans.length}`;
-$('plans').innerHTML=(plans.length?'<h2 class="range-note">换教室方案</h2>':'')+plans.map((p,i)=>`<article class="plan"><h3>方案 ${i+1} ${esc(p.building)}${p.sameFloor?'同层':'同楼'}换教室</h3><p>换 ${p.changes} 次 途中共 ${p.walkingMinutes} 分钟${p.sameFloor?'':' 楼层尚未核实'}</p><div class="plan-steps">${p.sessions.map((s,j)=>`${j?`<div class="walk-step">${clock(p.sessions[j-1].end)}–${clock(s.start)}<br>换教室</div>`:''}<div class="plan-step"><strong>${clock(s.start)}–${clock(s.end)}</strong><small>${esc(p.building)} ${esc(s.room.room)}</small></div>`).join('')}</div></article>`).join('');
-if(o.end!==null&&!available.length)$('plans').insertAdjacentHTML('afterbegin',`<p class="range-note">${plans.length?'没有全程空闲的教室，可按以下方案中途换教室。':(selectedFloor?'所选楼层内没有全程空闲的教室，也未找到可行的切换方案。试试其他楼层或缩短时间。':'没有覆盖全程的教室，也未找到可行的同楼切换方案。试试缩短时间或选择其他教学楼。')}</p>`);
+renderPlans(plans,available.length,o.end!==null);
 const scale=timelineScale(data.snapshot.periods,rooms);
-const visible=rooms.filter(r=>!$('only-free').checked||qualifies(r)).sort((a,b)=>visibleRoomOrder(a,b,o));
+const onlyFree=$('only-free').checked;
+const visible=(onlyFree?available:rooms).sort((a,b)=>visibleRoomOrder(a,b,o));
+const emptyRooms=onlyFree?'没有符合条件的教室。取消勾选可查看其他教室。':'没有符合条件的教室。可切换教学楼或楼层。';
 if(resultView==='list'){
   timelineHover?.destroy();timelineHover=null;rulerObserver.disconnect();rulerScale=null;
   $('timeline-legend').hidden=true;
-  $('results').innerHTML=visible.length?`<article class="building" aria-label="${esc(o.building)}教室"><div class="room-summary-list" id="room-list" data-timetable-building="${esc(o.building)}">${visible.map(r=>listRoomHTML(r,o)).join('')}</div><button type="button" class="room-toggle" aria-expanded="false" aria-controls="room-list"></button></article>`:'<div class="empty">没有符合条件的教室。可调整筛选或切换教学楼。</div>';
+  $('results').innerHTML=visible.length?`<article class="building" aria-label="${esc(o.building)}教室"><div class="room-summary-list" id="room-list" data-timetable-building="${esc(o.building)}">${visible.map(r=>listRoomHTML(r,o)).join('')}</div><button type="button" class="room-toggle" aria-expanded="false" aria-controls="room-list"></button></article>`:`<div class="empty">${emptyRooms}</div>`;
   const board=$('results').querySelector('[data-timetable-building]');if(board)syncRoomVisibility(board);
 }else{
-$('results').innerHTML=visible.length?`<article class="building" aria-label="${esc(o.building)}教室"><div class="room-board" data-timetable-building="${esc(o.building)}"><div class="ruler-scroll">${rulerHTML(scale)}</div><div class="room-scroll" tabindex="0" aria-label="${esc(o.building)}教室时间表，可左右浏览时间"><div class="room-list" id="room-list"><div class="timeline-highlight" aria-hidden="true"></div>${visible.map(r=>roomHTML(r,o,scale)).join('')}</div></div></div><button type="button" class="room-toggle" aria-expanded="false" aria-controls="room-list"></button></article>`:'<div class="empty">没有符合条件的教室。取消“只看可用”可查看全部课表。</div>';syncRuler(scale);
+$('results').innerHTML=visible.length?`<article class="building" aria-label="${esc(o.building)}教室"><div class="room-board" data-timetable-building="${esc(o.building)}"><div class="ruler-scroll">${rulerHTML(scale)}</div><div class="room-scroll" tabindex="0" aria-label="${esc(o.building)}教室时间表，可左右浏览时间"><div class="room-list" id="room-list"><div class="timeline-highlight" aria-hidden="true"></div>${visible.map(r=>roomHTML(r,o,scale)).join('')}</div></div></div><button type="button" class="room-toggle" aria-expanded="false" aria-controls="room-list"></button></article>`:`<div class="empty">${emptyRooms}</div>`;syncRuler(scale);
 }
 
-}catch(e){timelineHover?.destroy();timelineHover=null;rulerObserver.disconnect();$('timeline-legend').hidden=true;$('building-hours').hidden=true;$('building-count').hidden=true;const missing=!data.snapshot.queries.some(q=>q.date===$('date').value);$('form-error').textContent=missing?'':e.message;$('transfer-link').hidden=true;$('results').innerHTML=missing?'<div class="empty">这一天暂无完整课表，请选择其他日期。</div>':'';$('plans').innerHTML='';lastResult=null;if(position)$('location-status').textContent='';}}
+}catch(e){timelineHover?.destroy();timelineHover=null;rulerObserver.disconnect();$('timeline-legend').hidden=true;$('building-hours').hidden=true;$('building-count').hidden=true;const missing=!data.snapshot.queries.some(q=>q.date===$('date').value);$('form-error').textContent=missing?'':e.message;$('results').innerHTML=missing?'<div class="empty">这一天暂无完整课表，请选择其他日期。</div>':'';renderPlans([],0,false);lastResult=null;if(position)$('location-status').textContent='';}}
 function setMode(value){
   const range=value==='range',enteringRange=range&&mode!=='range';
   mode=value;
@@ -278,8 +300,7 @@ function setMode(value){
   $('end-label').hidden=!range;
   $('end').required=range;
   if(enteringRange&&$('start').value&&$('end').value<=$('start').value)$('end').value='';
-  $('transfer-label').hidden=!range;
-  $('transfer-options').hidden=!range;
+  $('only-free-label').textContent=range?'只看全程可用':'只看可用';
   if(live&&data){
     const now=beijingNow();
     if(![...$('date').options].some(o=>o.value===now.date))$('date').add(new Option('今天 '+now.date.slice(5).replace('-','/'),now.date));

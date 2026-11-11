@@ -18,12 +18,15 @@ async function logout(page) {
   await page.locator('#auth').waitFor({state: 'visible'});
 }
 
-async function showQuestion(page, username, question) {
+async function showQuestion(page, username, question, prefilled) {
+  await page.locator('#username').fill(prefilled ? username : '');
   await page.getByRole('button', {name: '找回密码', exact: true}).click();
-  await page.locator('#username').fill(username);
-  assert(await page.locator('#auth-password').isHidden());
-  await page.getByRole('button', {name: '查看密保问题', exact: true}).click();
+  if (!prefilled) {
+    await page.locator('#username').fill(username);
+    await page.getByRole('button', {name: '查看密保问题', exact: true}).click();
+  }
   await page.locator('#recovery-answer').waitFor();
+  assert(await page.locator('#auth-password').isHidden());
   assert.equal(await page.locator('#recovery-question').innerText(), question);
   assert(await page.locator('#auth-confirm-password').isHidden());
 }
@@ -75,7 +78,7 @@ async function checkFlow(browser, width) {
     assert(saved.ok());
 
     await logout(page);
-    await showQuestion(page, username, question);
+    await showQuestion(page, username, question, mobile);
     if (width === 390) await capture(page, 'mobile-answer.png');
     await page.locator('#recovery-answer').fill('错误');
     await page.getByRole('button', {name: '验证答案', exact: true}).click();

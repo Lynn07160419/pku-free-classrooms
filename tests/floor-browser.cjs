@@ -1,5 +1,5 @@
 const {returningPage}=require('./returning-visitor.cjs');
-const {openQueryLocation:location,selectQueryBuilding:building,selectQueryFloor:floor,openQueryFilters:filters}=require('./experience-controls.cjs');
+const {openQueryLocation:location,selectQueryBuilding:building,selectQueryFloor:floor}=require('./experience-controls.cjs');
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -20,7 +20,7 @@ const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_10
  assert.equal(await page.locator('[data-floor="2"]').getAttribute('aria-pressed'),'true');
  assert((await page.locator('.room-name').allTextContents()).every(x=>x.startsWith('2')));
  assert.equal(await page.locator('.room').count(),10);
- await filters(page);await page.locator('#only-free').check();assert((await page.locator('.room-name').allTextContents()).every(x=>x.startsWith('2')));await page.locator('#only-free').uncheck();
+ await page.locator('#only-free').check();assert((await page.locator('.room-name').allTextContents()).every(x=>x.startsWith('2')));await page.locator('#only-free').uncheck();
  await page.locator('#date').selectOption('2026-09-29');assert.equal(await page.locator('[data-floor="2"]').getAttribute('aria-pressed'),'true');
  await page.route('**/api/refresh',r=>r.fulfill({status:200,contentType:'application/json',body:'{"success":true}'}));
  await page.locator('#refresh').click();await page.waitForFunction(()=>!document.getElementById('refresh').disabled);assert.equal(await page.locator('[data-floor="2"]').getAttribute('aria-pressed'),'true');

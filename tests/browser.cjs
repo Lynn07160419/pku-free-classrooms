@@ -1,6 +1,6 @@
 // Run with NODE_PATH pointing to a Playwright installation; uses installed Chrome.
 const {returningPage}=require('./returning-visitor.cjs');
-const {selectQueryBuilding:building,openQueryLocation:location,openQueryFilters:filters}=require('./experience-controls.cjs');
+const {selectQueryBuilding:building,openQueryLocation:location}=require('./experience-controls.cjs');
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -21,7 +21,7 @@ const fs=require('node:fs');
  assert.equal(await page.locator('.plan').count(),1);
  assert.match(await page.locator('.plan').innerText(),/换 1 次/);assert.match(await page.locator('.plan').innerText(),/15:10–15:15/);
  await page.screenshot({path:'/tmp/pku-plan.png'});
- await filters(page);await page.locator('#only-free').check();assert.equal(await page.locator('.room').count(),0);assert.equal(await page.locator('.plan').count(),1);
+ await page.locator('#only-free').check();assert.equal(await page.locator('.room').count(),0);assert.equal(await page.locator('.plan').count(),1);
  await page.locator('#only-free').uncheck();await building(page,'理教');
  assert((await page.locator('.status.free').count())>0);assert((await page.locator('.plan').count())>0);
  await building(page,'国关');await location(page);assert.match(await page.locator('#building-hours').innerText(),/07:30–22:00/);

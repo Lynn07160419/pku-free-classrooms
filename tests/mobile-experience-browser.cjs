@@ -47,7 +47,7 @@ async function controlPositions(page,selectors){
   try {for(const width of [390,320,768,1440]){
     const {context,page,state,errors}=await setup(browser,width);
     await page.goto(base+'/');await page.locator('[data-timetable-building]').waitFor();await noOverflow(page);
-    const visibleControls=page.locator('.query-panel button:visible,.query-panel summary:visible,.results-toolbar button:visible,.results-toolbar summary:visible');
+    const visibleControls=page.locator('.query-panel button:visible,.query-panel summary:visible,.results-toolbar button:visible,.results-toolbar input:visible');
     assert.equal(await visibleControls.count(),7,'Mode selection belongs in the main navigation');
     assert.equal(await page.locator('.site-nav a:visible').count(),3);
     assert.equal(await page.locator('#building-choices button:visible,#floor-choices button:visible').count(),0);
@@ -59,6 +59,10 @@ async function controlPositions(page,selectors){
       assert.equal(await page.locator('.room-result:visible').count(),6);
       await page.screenshot({path:`${out}/classrooms-${width}.png`,fullPage:true});
       await page.locator('.room-toggle').click();assert((await page.locator('.room-result:visible').count())>6);
+      const navTop=(await page.locator('.site-nav').boundingBox()).y;
+      await page.evaluate(()=>scrollTo(0,300));
+      assert(await page.evaluate(()=>scrollY>0));
+      assert.equal((await page.locator('.site-nav').boundingBox()).y,navTop);
       await page.locator('.room-toggle').click();
       await page.locator('#locate').click();await page.locator('#locate-label').filter({hasText:'重新定位'}).waitFor();
       await page.locator('#building-selector summary').click();assert.equal(await page.locator('#building-choices button:visible').count(),10);
@@ -69,16 +73,18 @@ async function controlPositions(page,selectors){
       assert.equal(await page.locator('#building-selector').getAttribute('open'),null);
       await page.locator('#building-selector summary').click();
       await page.locator('#building-selector [data-floor=""]').click();
-      await page.locator('#filter-disclosure summary').click();await page.locator('#only-free').check();
-      assert.match(await page.locator('#filter-label').innerText(),/1/);
+      await page.locator('#only-free-control').click();
+      assert(await page.locator('#only-free').isChecked());
       assert((await page.locator('.room-result').evaluateAll(es=>es.map(e=>e.dataset.status))).every(x=>x==='free'));
-      await page.locator('#only-free').uncheck();await page.locator('#filter-disclosure summary').click();
+      await page.locator('#only-free').uncheck();
     }
-    const resultControls=['.result-views','#filter-disclosure > summary'];
+    const resultControls=['.result-views','#only-free-control'];
     const resultPositions=await controlPositions(page,resultControls);
     await page.locator('[data-result-view="list"]').click();
+    assert(await page.locator('#timeline-legend').isHidden());
     assert.deepEqual(await controlPositions(page,resultControls),resultPositions);
     await page.locator('[data-result-view="timeline"]').click();await page.locator('.room-board').waitFor();
+    assert(await page.locator('.result-availability #timeline-legend').isVisible());
     assert.deepEqual(await controlPositions(page,resultControls),resultPositions,'The legend must not shift the view or filter controls');
     await page.reload();assert.equal(await page.locator('[data-result-view="timeline"]').getAttribute('aria-pressed'),'true');
     if(width===390){
@@ -95,9 +101,9 @@ async function controlPositions(page,selectors){
     assert.equal(await page.locator('#start').inputValue(),'14:00');assert.equal(await page.locator('#end').inputValue(),'15:00');
     await page.locator('[data-result-view="list"]').click();
     await page.locator('#start').fill('23:00');await page.locator('#end').fill('23:30');
-    await page.locator('#filter-disclosure summary').click();
+    assert.equal(await page.locator('#only-free-label').innerText(),'只看全程可用');
     await page.locator('#only-free').check();assert.match(await page.locator('#results').innerText(),/没有符合条件的教室/);
-    await page.locator('#only-free').uncheck();await page.locator('#filter-disclosure summary').click();
+    await page.locator('#only-free').uncheck();
     await page.locator('#now-mode').click();
     if(width===390){
       await page.locator('.account-link').click();await page.locator('#account-dialog').waitFor({state:'visible'});
@@ -122,6 +128,7 @@ async function controlPositions(page,selectors){
     const calendarControls=['.view-controls','#today','#add-course'];
     const calendarPositions=await controlPositions(page,calendarControls);
     await page.locator('#week-view').click();assert.equal(await page.locator('.day-column').count(),7);await noOverflow(page);
+    assert(await page.locator('#schedule-legend').isVisible());
     assert.deepEqual(await controlPositions(page,calendarControls),calendarPositions,'Switching to week view must not move toolbar buttons');
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     const density=await page.evaluate(()=>{
@@ -142,7 +149,7 @@ async function controlPositions(page,selectors){
     assert.equal(await page.locator('#recurrence-details').getAttribute('open'),null);
     await page.screenshot({path:`${out}/course-${width}.png`,fullPage:true});
     await page.locator('[data-choice-for="start-status"] [data-value="started"]').click();
-    await page.locator('#weekdays input[value="1"]').check();await page.locator('[data-period="0"]').click();await page.locator('[data-period="1"]').click();
+    await page.locator('#weekdays input[value="1"]').check();await page.locator('[data-period="0"]').click();
     await page.locator('#weekdays input[value="3"]').check();assert.match(await page.locator('#recurrence-description').innerText(),/2 次/);
     await page.locator('#weekdays input[value="3"]').uncheck();
     await page.locator('#course-place-selector summary').click();await page.locator('[data-building="邱德拔"]').click();
@@ -151,6 +158,7 @@ async function controlPositions(page,selectors){
     state.failSave=true;await page.locator('#save-course').click();await page.locator('#course-error').filter({hasText:'保存失败'}).waitFor();
     state.failSave=false;await page.locator('#save-course').click();await page.locator('#course-dialog').waitFor({state:'hidden'});
     assert.equal(state.saved.length,1);assert.equal(state.saved[0].recurrence.freq,'weekly');assert.equal(state.saved[0].recurrence.interval,1);assert.equal(state.saved[0].room,'');
+    assert.equal(state.saved[0].start_time,'08:00');assert.equal(state.saved[0].end_time,'08:50');
     state.missing=true;await page.locator('#refresh-classrooms').click();await page.locator('#calendar-data-status').filter({hasText:'当天暂无教室数据'}).waitFor();
     assert.equal(await page.locator('.agenda-study').count(),0);
     if(width<=760){
