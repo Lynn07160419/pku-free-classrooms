@@ -30,12 +30,14 @@
   <p id="notice" class="error" role="status" aria-live="polite"></p>
   <div id="calendar-loading" class="calendar-loading" role="status" aria-busy="true" hidden><span id="calendar-loading-message">正在读取课表…</span><button id="calendar-retry" type="button" class="text-button" hidden>重试</button></div>
   <section id="auth" class="auth-section" hidden>
-    <h1>我的课表</h1>
-    <div class="mode-tabs auth-tabs" role="group" aria-label="账号操作"><button type="button" data-auth="login" class="active">登录</button><button type="button" data-auth="register">注册</button><button type="button" data-auth="recover">找回密码</button></div>
+    <h1 id="auth-title" tabindex="-1">登录我的课表</h1>
     <form id="auth-form" class="stack">
       <fieldset id="auth-fields" class="stack">
         <label>用户名<input id="username" name="username" autocomplete="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_\-]+" autocapitalize="none" spellcheck="false" placeholder="3–32 位字母、数字、_ 或 -"></label>
-        <label><span id="auth-password-title">密码</span><input id="auth-password" name="password" type="password" autocomplete="current-password" minlength="10" maxlength="128" required placeholder="至少 10 个字符"></label>
+        <div id="auth-password-field">
+          <div class="auth-password-heading"><label id="auth-password-title" for="auth-password">密码</label><button type="button" class="text-button" data-auth="recover">找回密码</button></div>
+          <input id="auth-password" name="password" type="password" autocomplete="current-password" minlength="10" maxlength="128" required placeholder="至少 10 个字符">
+        </div>
         <fieldset id="register-recovery-fields" class="stack" hidden disabled></fieldset>
         <fieldset id="recovery-challenge" class="stack" hidden disabled>
           <p id="recovery-question"></p>
@@ -48,6 +50,8 @@
       <div class="auth-actions">
         <button class="primary" id="auth-submit">登录</button>
         <button type="button" class="quiet" id="auth-back" hidden>返回用户名</button>
+        <button type="button" class="text-button" data-auth="register">创建账号</button>
+        <button type="button" class="text-button" data-auth="login" hidden>返回登录</button>
       </div>
     </form>
   </section>
@@ -101,7 +105,14 @@
     <section class="course-section" aria-labelledby="course-place-title">
       <h3 id="course-place-title">上课地点</h3>
       <div class="course-fields">
-      <details id="course-place-selector" class="course-place-selector"><summary><span id="chosen-place">选择上课地点</span><span id="course-place-action" class="disclosure-action" hidden>更换</span></summary><div id="place-choices" class="place-choices" role="group" aria-label="上课地点"></div></details>
+      <details id="course-place-selector" class="course-place-selector">
+        <summary><span id="chosen-place">选择上课地点</span><span id="course-place-action" class="disclosure-action" hidden>更换</span></summary>
+        <div id="place-choices" class="place-groups">
+          <div class="place-choice-group"><span id="course-buildings-title" class="field-label">教学楼</span><div id="course-buildings" class="place-choices" role="group" aria-labelledby="course-buildings-title"></div></div>
+          <div class="place-choice-group"><span id="course-sports-title" class="field-label">体育场馆</span><div id="course-sports" class="place-choices" role="group" aria-labelledby="course-sports-title"></div></div>
+          <div class="place-choices place-other"><button type="button" data-building="其他地点">其他地点</button></div>
+        </div>
+      </details>
       <div class="course-place-heading"><label class="room-inline"><span id="room-label">教室号</span><span class="room-input"><input id="course-room" maxlength="30" placeholder="必填，如203" required pattern=".*\S.*" aria-describedby="room-error"><small id="room-error" class="field-error" role="status"></small></span></label></div>
       <div id="custom-location" class="form-row" hidden><label>其他地点<input id="course-place" maxlength="100" placeholder="如：理科五号楼"></label><label>参照教学楼 <small>选填</small><span class="field-help">用于估算自习距离</span><select id="reference-building"><option value="">选附近的楼</option></select></label></div>
       </div>
@@ -155,19 +166,28 @@
 
 <dialog id="account-dialog" aria-labelledby="account-title">
   <div class="dialog-heading"><h2 id="account-title">账号</h2><button type="button" class="quiet close-dialog" aria-label="关闭账号设置">×</button></div>
-  <form id="password-form" class="stack"><h3>修改密码</h3><label>当前密码<input name="password" type="password" autocomplete="current-password" required minlength="10" maxlength="128"></label><label>新密码<input name="new_password" type="password" autocomplete="new-password" required minlength="10" maxlength="128"></label><button class="primary">保存新密码</button></form>
-  <details id="security-settings">
-    <summary id="security-settings-title">设置密保</summary>
-    <form id="security-form" class="stack">
-      <label>当前密码<input name="password" type="password" autocomplete="current-password" required minlength="10" maxlength="128"></label>
-      <fieldset id="account-recovery-fields" class="stack"></fieldset>
-      <p id="security-error" class="error" role="alert"></p>
-      <p id="security-status" class="muted" role="status"></p>
-      <button type="submit" class="primary">保存密保</button>
-    </form>
-  </details>
-  <p id="account-notice" class="error" role="status"></p><button type="button" id="logout" class="quiet">退出登录</button>
-  <details id="delete-account"><summary>删除账号</summary><form id="delete-form" class="stack"><p>账号和全部个人课程将永久删除。</p><label>确认当前密码<input name="password" type="password" autocomplete="current-password" required minlength="10" maxlength="128"></label><label class="check-line"><input type="checkbox" required>确认删除账号及全部课程</label><button class="quiet danger">删除账号</button></form></details>
+  <section class="account-settings" aria-labelledby="account-security-title">
+    <h3 id="account-security-title">账号安全</h3>
+    <details id="password-settings" name="account-setting">
+      <summary>修改密码</summary>
+      <form id="password-form" class="stack"><label>当前密码<input name="password" type="password" autocomplete="current-password" required minlength="10" maxlength="128"></label><label>新密码<input name="new_password" type="password" autocomplete="new-password" required minlength="10" maxlength="128"></label><button class="primary">保存新密码</button></form>
+    </details>
+    <details id="security-settings" name="account-setting">
+      <summary id="security-settings-title">设置密保</summary>
+      <form id="security-form" class="stack">
+        <label>当前密码<input name="password" type="password" autocomplete="current-password" required minlength="10" maxlength="128"></label>
+        <fieldset id="account-recovery-fields" class="stack"></fieldset>
+        <p id="security-error" class="error" role="alert"></p>
+        <p id="security-status" class="muted" role="status"></p>
+        <button type="submit" class="primary">保存密保</button>
+      </form>
+    </details>
+  </section>
+  <p id="account-notice" class="error" role="status"></p>
+  <div class="account-actions">
+    <button type="button" id="logout" class="quiet">退出登录</button>
+    <details id="delete-account" name="account-setting"><summary>删除账号</summary><form id="delete-form" class="stack"><p>账号和全部个人课程将永久删除。</p><label>确认当前密码<input name="password" type="password" autocomplete="current-password" required minlength="10" maxlength="128"></label><label class="check-line"><input type="checkbox" required>确认删除账号及全部课程</label><button class="quiet danger">删除账号</button></form></details>
+  </div>
 </dialog>
 <script type="module" src="/my/my.mjs"></script>
 </body></html>

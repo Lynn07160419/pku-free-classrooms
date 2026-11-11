@@ -1,5 +1,5 @@
 const {returningPage}=require('./returning-visitor.cjs');
-const {selectQueryBuilding,openQueryFilters}=require('./experience-controls.cjs');
+const {selectQueryBuilding,selectQueryFloor}=require('./experience-controls.cjs');
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -18,7 +18,7 @@ const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_10
    await page.goto(base+'/');await page.waitForSelector('.room');
    assert.equal(await page.locator('#refresh').innerText(),'更新课表');
    await page.locator('#range-mode').click();await page.locator('#start').fill('11:40');await page.locator('#end').fill('18:00');
-   await selectQueryBuilding(page,'一教');await openQueryFilters(page);await page.locator('[data-floor="1"]').click();
+   await selectQueryBuilding(page,'一教');await selectQueryFloor(page,'1');
    const before=await page.locator('#results').innerHTML();
    await page.locator('#refresh').click();await page.waitForFunction(()=>document.querySelector('#refresh').textContent==='等待扩展…');
    assert(await page.locator('#refresh').isDisabled());
@@ -53,7 +53,7 @@ const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_10
    await page.reload();await page.waitForSelector('.room');
    assert.equal(await page.locator('#refresh').innerText(),'刷新数据');
    await page.locator('#range-mode').click();await page.locator('#start').fill('11:40');await page.locator('#end').fill('18:00');
-   await selectQueryBuilding(page,'一教');await openQueryFilters(page);await page.locator('[data-floor="1"]').click();
+   await selectQueryBuilding(page,'一教');await selectQueryFloor(page,'1');
    const requestCount=refreshes;
    responseMode='hold';publicPayload.snapshot.fetched_at='2026-09-28T11:41:00+08:00';
    for(const query of publicPayload.snapshot.queries)for(const room of query.rows)room.cap=73;

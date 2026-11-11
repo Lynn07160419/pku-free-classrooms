@@ -2,7 +2,9 @@
 .muted { color: var(--muted); line-height: 1.65; }
 .small, small { font-size: .8125rem; }
 .auth-section { max-width: 430px; margin: 32px auto 70px; }
-.auth-tabs { margin-top: 24px; }
+.auth-section h1 { margin-bottom: 24px; }
+.auth-password-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
+.auth-password-heading .text-button, .auth-actions .text-button { color: var(--red); font-size: .875rem; }
 .stack { display: grid; gap: 17px; }
 .stack label, dialog > label, .form-row > label { display: block; font-size: .875rem; min-width: 0; }
 .stack input:not([type=checkbox]), dialog input:not([type=checkbox]), dialog select, textarea {
@@ -16,7 +18,7 @@
 .stack label > small { margin-left: 4px; }
 .stack fieldset, #auth-fields { margin: 0; }
 .auth-actions { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
-.auth-actions .quiet { min-height: 44px; }
+.auth-actions .quiet, .auth-actions .text-button { min-height: 44px; }
 #auth-status:empty, #security-status:empty { display: none; }
 #recovery-question { font-size: 1.125rem; font-weight: 600; overflow-wrap: anywhere; }
 .recovery-help { font-size: .875rem; }
@@ -32,8 +34,8 @@
 .date-jump input { font: inherit; color: inherit; border: 0; background: transparent; min-width: 0; max-width: 150px; min-height: 40px; }
 .study-tools { display: flex; justify-content: flex-end; margin-top: 12px; }
 .study-tools button { min-height: 40px; flex-shrink: 0; }
-dialog { color: inherit; width: 600px; max-width: calc(100vw - 24px); max-height: calc(100dvh - 32px); border: 0; border-radius: 10px; padding: 24px; box-shadow: 0 12px 80px #172d4330; overflow: auto; background: white; }
-dialog::backdrop { background: #18233466; }
+dialog { color: inherit; width: 600px; max-width: calc(100vw - 24px); max-height: calc(100dvh - 32px); border: 0; border-radius: 10px; padding: 24px; box-shadow: 0 12px 48px #172d4324; overflow: auto; background: white; }
+dialog::backdrop { background: #18233452; }
 .dialog-heading { margin-bottom: 22px; }
 .dialog-heading .quiet { font-size: 1.5rem; line-height: 1; }
 .form-actions { justify-content: flex-end; margin-top: 8px; flex-wrap: wrap; }
@@ -43,11 +45,18 @@ legend { font-size: .875rem; margin-bottom: 8px; }
 .weekday-inputs input, .check-line input { accent-color: var(--red); width: 17px; height: 17px; }
 .check-line { display: flex !important; align-items: center; gap: 8px; }
 #event-description { white-space: pre-line; line-height: 1.8; }
-#account-dialog h3 { font-size: 1rem; }
-#account-notice { margin: 16px 0; }
-#security-settings { margin-top: 16px; }
-#security-settings-title { cursor: pointer; color: var(--red); width: fit-content; padding-block: 12px; }
-#security-form { margin-top: 8px; }
+#account-dialog { width: 34rem; }
+#account-notice { margin: 12px 0; }
+.account-settings h3 { margin: 0 0 4px; color: var(--muted); font-size: .875rem; font-weight: 500; }
+.account-settings details { border-bottom: 1px solid var(--line); }
+.account-settings summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.account-settings summary::after { content: ''; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
+.account-settings details[open] > summary { color: var(--red); }
+.account-settings form { padding: 8px 0 16px; }
+.account-actions { display: flex; align-items: start; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; margin-top: 12px; }
+#logout { padding-inline: 0; min-height: 44px; }
+#delete-account[open] { flex-basis: 100%; }
+#delete-account > summary { display: flex; align-items: center; min-height: 44px; color: #ae2632; font-size: .875rem; }
 #course-error:empty, #course-validation:empty { display: none; }
 #reload-course { text-align: left; color: var(--red); }
 @media (max-width: 760px) {

@@ -11,22 +11,32 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 let refreshing=false,refreshReset;
 let data,mode='now',live=true,lastResult,position=null,selectedFloor='';
 let resultView=readView('classrooms',['list','timeline'],compactViewport.matches?'list':'timeline');
-function queryLayout(){
-  $('building-selector').open=!compactViewport.matches;
-  $('filter-disclosure').open=!compactViewport.matches;
-}
-queryLayout();
-document.addEventListener('click',event=>{if(compactViewport.matches)for(const id of ['building-selector','filter-disclosure']){const panel=$(id);if(panel.open&&!panel.contains(event.target))panel.open=false;}});
-document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!event.defaultPrevented)for(const id of ['building-selector','filter-disclosure']){const panel=$(id);if(compactViewport.matches&&panel.open){panel.open=false;panel.querySelector('summary').focus();}}});
+const queryDisclosures=[$('building-selector'),$('filter-disclosure')];
+document.addEventListener('click',event=>{
+  if(event.target.closest?.('.field-picker'))return;
+  for(const panel of queryDisclosures)if(panel.open&&!panel.contains(event.target))panel.open=false;
+},{capture:true});
+document.addEventListener('keydown',event=>{
+  if(event.key!=='Escape'||event.defaultPrevented)return;
+  for(const panel of queryDisclosures)if(panel.open){
+    panel.open=false;
+    panel.querySelector('summary').focus();
+  }
+});
 for(const button of document.querySelectorAll('[data-result-view]'))button.onclick=()=>{
   resultView=button.dataset.resultView;saveView('classrooms',resultView);render();
 };
 compactViewport.addEventListener('change',()=>{
-  resultView=readView('classrooms',['list','timeline'],compactViewport.matches?'list':'timeline');queryLayout();render();
+  resultView=readView('classrooms',['list','timeline'],compactViewport.matches?'list':'timeline');
+  render();
 });
 const refreshLabel=()=>data&&data.sync_mode!=='mobile'?'更新课表':'刷新数据';
 const buildingNames=()=>[...new Set(data.snapshot.queries.map(q=>q.building))];
-function selectBuilding(name){if($('building').value!==name)selectedFloor='';$('building').value=name;if(compactViewport.matches)$('building-selector').open=false;render();}
+function selectBuilding(name){
+  if($('building').value!==name)selectedFloor='';
+  $('building').value=name;
+  render();
+}
 function syncBuildingButtons(){
   const choices=$('building-choices'),names=buildingNames();
   const ranked=position?rankBuildings(names,position):names.map(building=>({building,distance:null}));
@@ -54,9 +64,16 @@ function syncBuildingButtons(){
 function syncFloors(rooms,building){
   const picker=$('floor-picker'),choices=$('floor-choices');
   picker.hidden=!building;
-  if(!building){selectedFloor='';choices.innerHTML='';delete choices.dataset.signature;return;}
+  if(!building){
+    selectedFloor='';
+    $('floor-current').textContent='';
+    choices.replaceChildren();
+    delete choices.dataset.signature;
+    return;
+  }
   const keys=floorOptions(rooms,data.config);
   if(selectedFloor&&!keys.includes(selectedFloor))selectedFloor='';
+  $('floor-current').textContent=selectedFloor?floorLabel(selectedFloor):'全部楼层';
   const signature=JSON.stringify([building,keys]);
   if(choices.dataset.signature!==signature){
     choices.innerHTML=['',...keys].map(key=>`<button type="button" class="building-choice" data-floor="${esc(key)}" aria-pressed="false">${key?esc(floorLabel(key)):'全部楼层'}</button>`).join('');
@@ -207,23 +224,23 @@ function visibleRoomOrder(a,b,o){
 function render(){syncPickers();
 for(const button of document.querySelectorAll('[data-result-view]'))button.setAttribute('aria-pressed',String(button.dataset.resultView===resultView));
 document.body.dataset.classroomView=resultView;
-const filterCount=Number(!!selectedFloor)+Number($('only-free').checked)+Number(mode==='range'&&$('transfer').value!=='5');
+const filterCount=Number($('only-free').checked)+Number(mode==='range'&&$('transfer').value!=='5');
 $('filter-label').textContent=filterCount?`筛选 ${filterCount}`:'筛选';
+$('back-to-now').hidden=mode!=='now'||live;
 $('end-required').textContent='';
 if(!data)return;syncBuildingButtons();
 if(mode==='range'&&!$('end').value){
   timelineHover?.destroy();timelineHover=null;rulerObserver.disconnect();
   syncFloors(roomsFor(data.snapshot,data.config,$('date').value,true).filter(r=>r.building===$('building').value),$('building').value);
   $('form-error').textContent='';$('plans').innerHTML='';lastResult=null;
-  for(const id of ['timeline-legend','building-summary','building-count','transfer-link'])$(id).hidden=true;
+  for(const id of ['timeline-legend','building-hours','building-count','transfer-link'])$(id).hidden=true;
   $('results').innerHTML='';$('end-required').textContent='请选择结束时间';
   if(position)$('location-status').textContent='教学楼已按距离由近到远排列。';
   return;
 }
 try{const o=options();const allRooms=roomsFor(data.snapshot,data.config,o.date,o.estimate),buildingRooms=allRooms.filter(r=>r.building===o.building);syncFloors(buildingRooms,o.building);valid(o);$('form-error').textContent='';const rooms=buildingRooms.filter(r=>!selectedFloor||floorInfo(r,data.config).key===selectedFloor);const qualifies=r=>qualifiesAt(r,o);const available=rooms.filter(qualifies);const ranking=locationSummary(allRooms,qualifies),distances=new Map(ranking.map(r=>[r.building,r.distance]));const plans=o.end!==null?planTransfers(rooms,o.start,o.end,o.buffer):[];lastResult={floor:selectedFloor||null,date:o.date,start:clock(o.start),end:o.end===null?null:clock(o.end),available:available.map(r=>({building:r.building,room:r.room,windows:r.windows.map(w=>w.map(clock))})),plans:plans.map(p=>({building:p.building,changes:p.changes,sessions:p.sessions.map(s=>({room:s.room.room,start:clock(s.start),end:clock(s.end)}))}))};
 const access=buildingRooms[0]?.access;
-$('building-summary').hidden=!access;$('building-count').hidden=!access;
-$('building-name').textContent=o.building;
+$('building-hours').hidden=!access;$('building-count').hidden=!access;
 $('building-hours').textContent=access?(access.hours?`开放 ${access.hours.open}–${access.hours.close}`:access.kind==='override'?'临时封楼':'开放时间待核实')+(position&&distances.get(o.building)!=null?` 直线约 ${formatDistance(distances.get(o.building))}`:''):'';
 $('building-count').textContent=`${available.length} / ${rooms.length} 间可用`;
 $('only-free-label').textContent=o.end===null?'只看可用':'只看全程可用';
@@ -241,8 +258,27 @@ if(resultView==='list'){
 $('results').innerHTML=visible.length?`<article class="building" aria-label="${esc(o.building)}教室"><div class="room-board" data-timetable-building="${esc(o.building)}"><div class="ruler-scroll">${rulerHTML(scale)}</div><div class="room-scroll" tabindex="0" aria-label="${esc(o.building)}教室时间表，可左右浏览时间"><div class="room-list" id="room-list"><div class="timeline-highlight" aria-hidden="true"></div>${visible.map(r=>roomHTML(r,o,scale)).join('')}</div></div></div><button type="button" class="room-toggle" aria-expanded="false" aria-controls="room-list"></button></article>`:'<div class="empty">没有符合条件的教室。取消“只看可用”可查看全部课表。</div>';syncRuler(scale);
 }
 
-}catch(e){timelineHover?.destroy();timelineHover=null;rulerObserver.disconnect();$('timeline-legend').hidden=true;$('building-summary').hidden=true;$('building-count').hidden=true;const missing=!data.snapshot.queries.some(q=>q.date===$('date').value);$('form-error').textContent=missing?'':e.message;$('transfer-link').hidden=true;$('results').innerHTML=missing?'<div class="empty">这一天暂无完整课表，请选择其他日期。</div>':'';$('plans').innerHTML='';lastResult=null;if(position)$('location-status').textContent='';}}
-function setMode(value){const enteringRange=value==='range'&&mode!=='range';mode=value;live=value==='now';$('now-mode').classList.toggle('active',live);$('range-mode').classList.toggle('active',!live);$('now-mode').setAttribute('aria-pressed',String(live));$('range-mode').setAttribute('aria-pressed',String(!live));$('start-caption').textContent=live?'时间':'从';$('back-to-now').hidden=!live;$('end-label').hidden=live;$('end').required=!live;if(enteringRange&&$('start').value&&$('end').value<=$('start').value)$('end').value='';$('transfer-label').hidden=live;$('transfer-options').hidden=live;if(live){const now=beijingNow();if(![...$('date').options].some(o=>o.value===now.date))$('date').add(new Option('今天 '+now.date.slice(5).replace('-','/'),now.date));$('date').value=now.date;$('start').value=now.time;}render();}
+}catch(e){timelineHover?.destroy();timelineHover=null;rulerObserver.disconnect();$('timeline-legend').hidden=true;$('building-hours').hidden=true;$('building-count').hidden=true;const missing=!data.snapshot.queries.some(q=>q.date===$('date').value);$('form-error').textContent=missing?'':e.message;$('transfer-link').hidden=true;$('results').innerHTML=missing?'<div class="empty">这一天暂无完整课表，请选择其他日期。</div>':'';$('plans').innerHTML='';lastResult=null;if(position)$('location-status').textContent='';}}
+function setMode(value){
+  const range=value==='range',enteringRange=range&&mode!=='range';
+  mode=value;
+  live=!range;
+  $('range-mode').hidden=range;
+  $('now-mode').hidden=!range;
+  $('start-caption').textContent=range?'开始时间':'时间';
+  $('end-label').hidden=!range;
+  $('end').required=range;
+  if(enteringRange&&$('start').value&&$('end').value<=$('start').value)$('end').value='';
+  $('transfer-label').hidden=!range;
+  $('transfer-options').hidden=!range;
+  if(live){
+    const now=beijingNow();
+    if(![...$('date').options].some(o=>o.value===now.date))$('date').add(new Option('今天 '+now.date.slice(5).replace('-','/'),now.date));
+    $('date').value=now.date;
+    $('start').value=now.time;
+  }
+  render();
+}
 async function load(preserve=false){$('query-form').setAttribute('aria-busy','true');const saved=preserve?{date:$('date').value,start:$('start').value,building:$('building').value}:null;try{const response=await fetch('/api/data',{cache:'no-store',signal:AbortSignal.timeout(15000)});if(!response.ok)throw Error('暂时无法读取课表，请稍后重试。');data=await response.json();syncStatus(data.collector);if(!refreshing)$('refresh').textContent=refreshLabel();$('refresh').title=data.sync_mode==='mobile'?'读取最新数据':'更新课表';const dates=[...new Set(data.snapshot.queries.map(q=>q.date))],now=beijingNow();const labels=['今天','明天','后天'],windowDates=labels.map((_,i)=>new Date(Date.parse(now.date+'T00:00:00Z')+i*86400000).toISOString().slice(0,10));$('date').innerHTML=[...new Set([...windowDates,...dates])].sort().map(d=>{const diff=Math.round((Date.parse(d)-Date.parse(now.date))/86400000);return `<option value="${d}">${labels[diff]?labels[diff]+' '+d.slice(5).replace('-','/'):d}${dates.includes(d)?'':' 暂无数据'}</option>`;}).join('');$('date').value=now.date;$('start').value=now.time;const names=buildingNames(),chosen=saved?.building||$('building').value;$('building').value=names.includes(chosen)?chosen:names[0]||'';if(saved){if([...$('date').options].some(x=>x.value===saved.date))$('date').value=saved.date;$('start').value=saved.start;}else if(mode==='range'&&$('end').value<=$('start').value)$('end').value='';render();return true;}catch(e){const message=e.name==='TimeoutError'?'读取课表超时，请重试。':e.message;if(data){$('form-error').textContent=message;}else{$('results').innerHTML=`<div class="empty">${esc(message)} <button id="retry">重试</button></div>`;$('retry')?.addEventListener('click',()=>void load());}return false;}finally{$('query-form').removeAttribute('aria-busy');}}
 $('query-form').addEventListener('submit',e=>{
   e.preventDefault();
@@ -250,9 +286,24 @@ $('query-form').addEventListener('submit',e=>{
   const target=$('form-error').textContent?$('form-error'):$('results');
   target.focus({preventScroll:true});
   target.scrollIntoView({behavior:'instant',block:'start'});
-});$('back-to-now').addEventListener('click',()=>setMode('now'));$('now-mode').addEventListener('click',()=>setMode('now'));$('range-mode').addEventListener('click',()=>setMode('range'));
+});
+for(const id of ['back-to-now','now-mode'])$(id).addEventListener('click',()=>{
+  setMode('now');
+  $('range-mode').focus({preventScroll:true});
+});
+$('range-mode').addEventListener('click',()=>{
+  setMode('range');
+  $('end-label').querySelector('.web-trigger')?.focus({preventScroll:true});
+});
 for(const id of ['date','start','end','transfer','only-free'])$(id).addEventListener('change',()=>{if(['date','start'].includes(id))live=false;render();});
-$('floor-choices').addEventListener('click',e=>{const b=e.target.closest('[data-floor]');if(b){selectedFloor=b.dataset.floor;render();}});
+$('floor-choices').addEventListener('click',event=>{
+  const button=event.target.closest('[data-floor]');
+  if(!button)return;
+  selectedFloor=button.dataset.floor;
+  render();
+  $('building-selector').open=false;
+  $('building-selector').querySelector('summary').focus({preventScroll:true});
+});
 $('building-choices').addEventListener('click',e=>{const b=e.target.closest('[data-choose]');if(b)selectBuilding(b.dataset.choose);});
 $('location-status').addEventListener('click',e=>{const b=e.target.closest('[data-nearest]');if(b)selectBuilding(b.dataset.nearest);});
 $('clear-location').addEventListener('click',()=>{position=null;$('location-status').textContent='';$('clear-location').hidden=true;$('locate-label').textContent='离我最近';render();});

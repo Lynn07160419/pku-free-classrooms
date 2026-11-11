@@ -1,5 +1,6 @@
 // Public APIs are mocked; exercises the deployed UI without personal accounts.
 const {returningContext}=require('./returning-visitor.cjs');
+const {selectQueryBuilding}=require('./experience-controls.cjs');
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
 const base=process.env.PKU_SITE_URL||'http://127.0.0.1:8794';
 const output=process.env.PKU_LABEL_QA_DIR||'.runtime/sparse-ticks/labels-qa';
@@ -71,7 +72,7 @@ async function touchGesture(page,context,start,axis='y'){
   p=await pointFor(page,540,590);await page.mouse.move(p.x,p.y);await selection(page,[540,590]);await spaced(page);
   assert(!(await visible(page)).includes(610),'The nearby 10:10 anchor yields to the precise endpoints');
   await page.mouse.move(1,1);await page.locator('.has-crosshair').waitFor({state:'detached'});await baseline(page);await enlarged.evaluate(el=>el.remove());
-  for(const name of await page.locator('[data-choose]').evaluateAll(es=>es.map(e=>e.dataset.choose))){await page.locator(`[data-choose="${name}"]`).click();await baseline(page);}
+  for(const name of await page.locator('[data-choose]').evaluateAll(es=>es.map(e=>e.dataset.choose))){await selectQueryBuilding(page,name);await baseline(page);}
   await context.close();
   for(const width of [393,320]){
    const {page,context}=await setup(browser,width,true);await baseline(page);const board=page.locator('.room-board'),original=await shape(page);
@@ -100,7 +101,7 @@ async function touchGesture(page,context,start,axis='y'){
    await send('pointerdown');await send('pointermove',6,6);await send('pointerup',6,6);assert.equal(await page.locator('.has-crosshair').count(),0);
    await send('pointerdown');await page.evaluate(()=>window.scrollBy(0,10));await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));await send('pointerup');assert.equal(await page.locator('.has-crosshair').count(),0);
    p=await pointFor(page,530,540);await page.touchscreen.tap(p.x,p.y);await selection(page,[530,540]);
-   await page.locator('#building-selector summary').tap();await page.locator('[data-choose="二教"]').tap();assert.equal(await page.locator('.has-crosshair').count(),0);await baseline(page);
+   await page.locator('#building-selector summary').tap();await page.locator('[data-choose="二教"]').tap();await page.locator('#building-selector summary').tap();assert.equal(await page.locator('.has-crosshair').count(),0);await baseline(page);
    await page.addStyleTag({content:':root{font-size:200%}'});
    await page.waitForFunction(()=>parseFloat(document.querySelector('.ruler-tick:nth-child(2)').style.left)>=80);await baseline(page);
    p=await pointFor(page,530,540,0);await page.touchscreen.tap(p.x,p.y);await selection(page,[530,540]);await spaced(page);

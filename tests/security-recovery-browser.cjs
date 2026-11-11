@@ -44,7 +44,7 @@ async function checkFlow(browser, width) {
     page.on('pageerror', error => pageErrors.push(error.message));
     await page.clock.install({time: new Date('2026-11-05T09:00:00+08:00')});
     await page.goto(origin + '/my/');
-    await page.getByRole('button', {name: '注册', exact: true}).click();
+    await page.locator('[data-auth="register"]').click();
     const fields = page.locator('#register-recovery-fields');
     await fields.getByRole('button', {name: /^密保问题/}).click();
     assert.deepEqual(await page.getByRole('option').allTextContents(), options);

@@ -7,11 +7,18 @@ async function showRecurrence(page) {
   if(await page.locator('#recurrence-details').getAttribute('open')===null)await page.locator('#recurrence-details summary').click();
 }
 async function selectQueryBuilding(page,name){
-  const choice=page.locator(`[data-choose="${name}"]`);
-  if(!await choice.isVisible())await page.locator('#building-selector summary').click();
-  await choice.click();
+  await openQueryLocation(page);
+  await page.locator(`[data-choose="${name}"]`).click();
+  await page.locator('#building-selector summary').click();
+}
+async function openQueryLocation(page){
+  if(await page.locator('#building-selector').getAttribute('open')===null)await page.locator('#building-selector summary').click();
+}
+async function selectQueryFloor(page,floor){
+  await openQueryLocation(page);
+  await page.locator(`[data-floor="${floor}"]`).click();
 }
 async function openQueryFilters(page){
   if(await page.locator('#filter-disclosure').getAttribute('open')===null)await page.locator('#filter-disclosure summary').click();
 }
-module.exports={clickPlace,showRecurrence,selectQueryBuilding,openQueryFilters};
+module.exports={clickPlace,showRecurrence,selectQueryBuilding,openQueryLocation,selectQueryFloor,openQueryFilters};

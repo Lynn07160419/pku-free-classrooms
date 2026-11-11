@@ -1,5 +1,6 @@
 // Run with NODE_PATH pointing to a Playwright installation; uses installed Chrome.
 const {returningPage}=require('./returning-visitor.cjs');
+const {selectQueryBuilding:building,openQueryLocation:location,openQueryFilters:filters}=require('./experience-controls.cjs');
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -15,18 +16,19 @@ const fs=require('node:fs');
  await page.locator('#start').fill('10:15');await page.locator('#start').dispatchEvent('change');
  const firstRoom=page.locator('.building').first().locator('.room').filter({has:page.locator('.room-name',{hasText:/^101/})});
  assert.match(await firstRoom.innerText(),/当前占用/);assert.match(await firstRoom.innerText(),/12:00 后可用，至 15:10/);
- await page.locator('#range-mode').click();await page.locator('[data-choose="一教"]').click();
+ await page.locator('#range-mode').click();await building(page,'一教');
  await page.locator('#start').fill('13:00');await page.locator('#end').fill('18:00');
  assert.equal(await page.locator('.plan').count(),1);
  assert.match(await page.locator('.plan').innerText(),/换 1 次/);assert.match(await page.locator('.plan').innerText(),/15:10–15:15/);
  await page.screenshot({path:'/tmp/pku-plan.png'});
- await page.locator('#only-free').check();assert.equal(await page.locator('.room').count(),0);assert.equal(await page.locator('.plan').count(),1);
- await page.locator('#only-free').uncheck();await page.locator('[data-choose="理教"]').click();
+ await filters(page);await page.locator('#only-free').check();assert.equal(await page.locator('.room').count(),0);assert.equal(await page.locator('.plan').count(),1);
+ await page.locator('#only-free').uncheck();await building(page,'理教');
  assert((await page.locator('.status.free').count())>0);assert((await page.locator('.plan').count())>0);
- await page.locator('[data-choose="国关"]').click();assert.match(await page.locator('#building-summary').innerText(),/07:30–22:00/);
+ await building(page,'国关');await location(page);assert.match(await page.locator('#building-hours').innerText(),/07:30–22:00/);
+ await page.locator('#building-selector summary').click();
  await page.locator('#date').selectOption('2026-09-29');assert.equal(await page.locator('#date').inputValue(),'2026-09-29');
  await page.locator('#end').fill('12:00');assert.match(await page.locator('#form-error').innerText(),/结束时间须晚于/);assert.equal(await page.locator('.room').count(),0);
- await page.locator('#end').fill('18:00');await page.locator('#date').selectOption('2026-09-28');await page.locator('[data-choose="一教"]').click();
+ await page.locator('#end').fill('18:00');await page.locator('#date').selectOption('2026-09-28');await building(page,'一教');
  await page.locator('#now-mode').click();
  // A failed refresh must leave the existing data and queries usable.
  await page.route('**/api/refresh',route=>route.fulfill({status:502,contentType:'application/json',body:JSON.stringify({error:'测试：上游暂时不可用'})}));

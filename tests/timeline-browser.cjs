@@ -1,5 +1,6 @@
 // Mock public APIs only. Safe against deployed static assets without account access.
 const {returningPage}=require('./returning-visitor.cjs');
+const {selectQueryBuilding:building,selectQueryFloor:floor,openQueryFilters:filters}=require('./experience-controls.cjs');
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
 const base=process.env.PKU_SITE_URL||'http://127.0.0.1:8794';
 const output=process.env.PKU_TIMELINE_QA_DIR||'.runtime/vertical-classrooms/qa';
@@ -67,7 +68,7 @@ async function disclosure(page,width){
 }
 async function crosshair(page,width){
  await page.setViewportSize({width,height:760});
- await page.waitForFunction(width=>document.querySelector('#building-selector').open===(width>760),width);
+ await page.waitForFunction(()=>!document.querySelector('#building-selector').open);
  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
  const board=page.locator('.room-board');
  if(await page.locator('.room-toggle').getAttribute('aria-expanded')==='false')await page.locator('.room-toggle').click();
@@ -129,8 +130,8 @@ async function crosshair(page,width){
   for(const width of [1440,1024,768,393,320])await disclosure(page,width);
   for(const width of [1440,393])await crosshair(page,width);
   for(const width of [1440,1024,768,393,320]){
-   await page.setViewportSize({width,height:900});await page.waitForFunction(width=>document.querySelector('#building-selector').open===(width>760),width);await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));await geometry(page);
-   if(width>=1440){const centers=await page.locator('#floor-picker,.only-free').evaluateAll(es=>es.map(e=>{const r=e.getBoundingClientRect();return r.y+r.height/2;}));assert(Math.max(...centers)-Math.min(...centers)<2,'Floor and availability filters share a row');}
+   await page.setViewportSize({width,height:900});await page.waitForFunction(()=>!document.querySelector('#building-selector').open);await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));await geometry(page);
+   if(width>=1440)assert(await page.locator('#floor-picker').isHidden(),'Floor options stay collapsed on desktop');
 
    const board=page.locator('.room-board').first();
    await board.evaluate(el=>{window.scrollTo(0,el.getBoundingClientRect().top+scrollY+240);el.querySelector('.room-scroll').scrollLeft=250;});
@@ -142,19 +143,19 @@ async function crosshair(page,width){
    if([1440,393,320].includes(width))await page.screenshot({path:`${output}/horizontal-${width}.png`});
   }
   await page.setViewportSize({width:1440,height:1000});
-  await page.locator('[data-choose="二教"]').click();await geometry(page);
+  await building(page,'二教');await geometry(page);
   assert(await page.locator('[data-timetable-building="二教"] .room').count()>6);
-  await page.locator('[data-choose="二教"]').click();await geometry(page);
+  await building(page,'二教');await geometry(page);
   const ticks=await page.locator('.ruler-tick').evaluateAll(ts=>ts.map(t=>Number(t.dataset.time)));assert.equal(ticks[0],450);assert.equal(ticks.at(-1),1320);
-  await page.locator('[data-floor="1"]').click();await page.locator('#date').selectOption('2026-09-29');await geometry(page);
+  await floor(page,'1');await page.locator('#date').selectOption('2026-09-29');await geometry(page);
   await page.locator('#range-mode').click();await page.locator('#start').fill('13:00');await page.locator('#end').fill('18:00');await geometry(page);
   assert(await page.locator('.query-range').first().isVisible());
-  assert(await page.locator('#transfer-options').isVisible());assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await filters(page);assert(await page.locator('#transfer-options').isVisible());assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.screenshot({path:`${output}/controls-1440.png`});
   await page.locator('#refresh').click();await page.waitForFunction(()=>document.querySelector('#refresh').textContent==='已刷新');await geometry(page);
   assert.equal(await page.locator('[data-floor="1"]').getAttribute('aria-pressed'),'true');
-  await page.locator('#start').fill('23:00');await page.locator('#end').fill('23:30');await page.locator('#only-free').check();assert.equal(await page.locator('.room-board').count(),0);
-  await page.locator('#only-free').uncheck();await geometry(page);
+  await page.locator('#start').fill('23:00');await page.locator('#end').fill('23:30');await filters(page);await page.locator('#only-free').check();assert.equal(await page.locator('.room-board').count(),0);
+  await page.locator('#only-free').uncheck();await page.locator('#filter-disclosure summary').click();await geometry(page);
   await page.locator('#end').fill('22:00');assert.equal(await page.locator('.room-board').count(),0);
   await page.locator('#start').fill('13:00');await page.locator('#end').fill('18:00');await geometry(page);
   await page.setViewportSize({width:393,height:852});await page.addStyleTag({content:':root{font-size:200%}'});

@@ -158,6 +158,10 @@ function renderCalendar() {
   $('agenda-view').setAttribute('aria-pressed',String(view==='agenda'));
   $('week-view').setAttribute('aria-pressed',String(view==='week'));
   const first=addDays(selectedDate,-weekday(selectedDate)),now=beijingNow(),today=now.date;
+  const todayButton=$('today');
+  todayButton.hidden=view==='agenda'&&selectedDate===today;
+  todayButton.textContent=selectedDate===today?'现在':'今天';
+  todayButton.setAttribute('aria-label',selectedDate===today?'定位到现在':'回到今天');
   const dates=Array.from({length:7},(_,i)=>addDays(first,i));
   $('schedule-content').classList.toggle('day-view',view!=='week');
   $('schedule-content').classList.toggle('agenda-view',view==='agenda');
@@ -397,7 +401,7 @@ $('proximity').onchange=async()=>{
   finally{$('proximity').disabled=false;}
 };
 
-const authForm=$('auth-form'), authTabs=[...document.querySelectorAll('[data-auth]')];
+const authForm=$('auth-form'),authSwitches=[...document.querySelectorAll('[data-auth]')];
 const registerRecovery=$('register-recovery-fields'), accountRecovery=$('account-recovery-fields');
 let authMode='login', recoveryStep='username', resetToken=null, authBusy=false;
 
@@ -422,7 +426,7 @@ function renderAuth() {
   const askName=!recovering||recoveryStep==='username';
   for(const [id,visible] of [['username',askName],['auth-password',!recovering||resetting],['auth-confirm-password',resetting]]){
     const input=$(id);
-    input.closest('label').hidden=!visible;
+    input.closest('label, #auth-password-field').hidden=!visible;
     input.disabled=!visible;
   }
   for(const [fields,visible] of [[registerRecovery,authMode==='register'],[$('recovery-challenge'),recovering&&recoveryStep==='answer']]){
@@ -430,16 +434,13 @@ function renderAuth() {
     fields.disabled=!visible;
   }
   $('auth-password-title').textContent=resetting?'新密码':'密码';
+  $('auth-title').textContent={login:'登录我的课表',register:'创建账号',recover:'找回密码'}[authMode];
   $('auth-password').autocomplete=authMode==='login'?'current-password':'new-password';
   $('auth-submit').textContent=recovering
     ? {username:'查看密保问题',answer:'验证答案',password:'重设密码'}[recoveryStep]
     : {login:'登录',register:'创建账号'}[authMode];
   $('auth-back').hidden=askName;
-  for(const button of authTabs){
-    const active=button.dataset.auth===authMode;
-    button.classList.toggle('active',active);
-    button.setAttribute('aria-pressed',String(active));
-  }
+  for(const button of authSwitches)button.hidden=button.dataset.auth==='login'?authMode==='login':authMode!=='login';
   syncPickers();
 }
 
@@ -459,10 +460,13 @@ function changeAuth(mode) {
 
 function setAuthBusy(busy) {
   authBusy=busy;
-  for(const control of [$('auth-fields'),$('auth-submit'),$('auth-back'),...authTabs])control.disabled=busy;
+  for(const control of [$('auth-fields'),$('auth-submit'),$('auth-back'),...authSwitches])control.disabled=busy;
 }
 
-for(const button of authTabs)button.onclick=()=>changeAuth(button.dataset.auth);
+for(const button of authSwitches)button.onclick=()=>{
+  changeAuth(button.dataset.auth);
+  $('auth-title').focus({preventScroll:true});
+};
 $('auth-back').onclick=()=>{
   changeAuth('recover');
   $('username').focus();
@@ -529,7 +533,9 @@ authForm.onsubmit=async event=>{
 for(const b of document.querySelectorAll('.close-dialog'))b.onclick=()=>b.closest('dialog').close();
 $('study-dialog').addEventListener('close',()=>{activeStudyKey=null;studyChoiceError='';$('preference-error').textContent='';});
 $('account-dialog').addEventListener('close',()=>{
-  $('security-settings').open=false;
+  for(const id of ['password-settings','security-settings','delete-account'])$(id).open=false;
+  $('password-form').reset();
+  $('delete-form').reset();
   $('security-form').reset();
   syncCustomQuestion(accountRecovery);
   $('security-error').textContent='';
@@ -573,7 +579,10 @@ for(const [id,action] of [['password-form','password'],['delete-form','delete']]
   finally{button.disabled=false;}
 };
 
-$('place-choices').innerHTML=[...Object.keys(courseLocations),'其他地点'].map(b=>`<button type="button" data-building="${b}">${b}</button>`).join('');
+for(const [id,sports] of [['course-buildings',false],['course-sports',true]]){
+  $(id).innerHTML=Object.keys(courseLocations).filter(name=>isSportsLocation(name)===sports)
+    .map(name=>`<button type="button" data-building="${esc(name)}">${esc(name)}</button>`).join('');
+}
 $('reference-building').insertAdjacentHTML('beforeend',Object.keys(locations).map(b=>`<option>${b}</option>`).join(''));
 $('weekdays').innerHTML=days.map((d,i)=>`<label><input type="checkbox" value="${i}" aria-label="星期${d}"><span>${d}</span></label>`).join('');
 $('month-weekday').innerHTML='<option value="" disabled>请选择</option>'+days.map((d,i)=>`<option value="${i}">星期${d}</option>`).join('');
@@ -584,7 +593,7 @@ function chooseBuilding(b){
   $('course-place-selector').open=false;
   document.querySelector('.course-place-heading').hidden=!b;
   $('course-room').disabled=!b;
-  for(const x of $('place-choices').children)x.setAttribute('aria-pressed',String(x.dataset.building===b));
+  for(const button of $('place-choices').querySelectorAll('[data-building]'))button.setAttribute('aria-pressed',String(button.dataset.building===b));
   $('custom-location').hidden=b!=='其他地点';$('course-place').required=b==='其他地点';
   const optionalRoom=isSportsLocation(b)||b==='其他地点',room=$('course-room');
   $('room-label').textContent=optionalRoom?'场地 / 房间':'教室号';

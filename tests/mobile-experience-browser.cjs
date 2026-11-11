@@ -41,6 +41,9 @@ async function noOverflow(page){assert(await page.evaluate(()=>document.document
   try {for(const width of [390,320,768,1440]){
     const {context,page,state,errors}=await setup(browser,width);
     await page.goto(base+'/');await page.locator('[data-timetable-building]').waitFor();await noOverflow(page);
+    const visibleControls=page.locator('.query-panel button:visible,.query-panel summary:visible,.results-toolbar button:visible,.results-toolbar summary:visible');
+    assert.equal(await visibleControls.count(),8,'First view shows only time, location and result controls');
+    assert.equal(await page.locator('#building-choices button:visible,#floor-choices button:visible').count(),0);
     if(width<=760){
       assert.equal(await page.locator('[data-result-view="list"]').getAttribute('aria-pressed'),'true');
       assert.equal(await page.locator('.room-result').first().getAttribute('data-status'),'free');
@@ -53,7 +56,12 @@ async function noOverflow(page){assert(await page.evaluate(()=>document.document
       await page.locator('#locate').click();await page.locator('#locate-label').filter({hasText:'重新定位'}).waitFor();
       await page.locator('#building-selector summary').click();assert.equal(await page.locator('#building-choices button:visible').count(),10);
       assert.equal(await page.locator('#building-choices button small').count(),10);
-      await page.locator('[data-choose="一教"]').click();assert.equal(await page.locator('#building-selector').getAttribute('open'),null);
+      await page.locator('[data-choose="一教"]').click();
+      await page.locator('#building-selector [data-floor="2"]').click();
+      assert.equal(await page.locator('#floor-current').innerText(),'2层');
+      assert.equal(await page.locator('#building-selector').getAttribute('open'),null);
+      await page.locator('#building-selector summary').click();
+      await page.locator('#building-selector [data-floor=""]').click();
       await page.locator('#filter-disclosure summary').click();await page.locator('#only-free').check();
       assert.match(await page.locator('#filter-label').innerText(),/1/);
       assert((await page.locator('.room-result').evaluateAll(es=>es.map(e=>e.dataset.status))).every(x=>x==='free'));
@@ -75,9 +83,9 @@ async function noOverflow(page){assert(await page.evaluate(()=>document.document
     assert.equal(await page.locator('#start').inputValue(),'14:00');assert.equal(await page.locator('#end').inputValue(),'15:00');
     await page.locator('[data-result-view="list"]').click();
     await page.locator('#start').fill('23:00');await page.locator('#end').fill('23:30');
-    if(width<=760)await page.locator('#filter-disclosure summary').click();
+    await page.locator('#filter-disclosure summary').click();
     await page.locator('#only-free').check();assert.match(await page.locator('#results').innerText(),/没有符合条件的教室/);
-    await page.locator('#only-free').uncheck();if(width<=760)await page.locator('#filter-disclosure summary').click();
+    await page.locator('#only-free').uncheck();await page.locator('#filter-disclosure summary').click();
     await page.locator('#now-mode').click();
     if(width===390){
       await page.locator('.account-link').click();await page.locator('#account-dialog').waitFor({state:'visible'});

@@ -1,6 +1,7 @@
 // Read-only deployment acceptance, against the real nginx and current server data.
 // NODE_PATH=<playwright installation> node tests/deployed-browser.cjs
 const {returningPage}=require('./returning-visitor.cjs');
+const {openQueryLocation}=require('./experience-controls.cjs');
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const base=process.env.PKU_SITE_URL||'https://39.96.206.228';
@@ -18,14 +19,15 @@ const base=process.env.PKU_SITE_URL||'https://39.96.206.228';
    assert(modules.length>0,'No modules requested');
    for(const m of modules){assert.equal(m.status,200,m.url);assert.match(m.type,/^(application|text)\/javascript\b/,m.url);}
    assert.deepEqual(errors,[],'Browser console must have no errors');
-   await page.waitForSelector('#building-choices button[data-choose="一教"]',{timeout:10000});
+   await page.waitForSelector('#building-choices button[data-choose="一教"]',{state:'attached',timeout:10000});
    const dateOptions=await page.locator('#date option').evaluateAll(options=>options.map(o=>({value:o.value,text:o.textContent})));
    for(const label of ['今天','明天','后天'])assert.equal(dateOptions.filter(o=>o.text.startsWith(label+' ')).length,1);
    // Older snapshots may also supply historical dates; the three-day window stays selectable.
    assert.equal(new Set(dateOptions.map(o=>o.value)).size,dateOptions.length);
    assert.equal(await page.locator('#building-choices button').count(),10);
-   assert(!(await page.locator('.primary').isDisabled()));
+   assert(await page.locator('#range-mode').isEnabled());
    assert(!/正在加载|正在读取/.test(await page.locator('#results').innerText()));
+   await openQueryLocation(page);
    await page.locator('#building-choices button[data-choose="一教"]').click();
    await page.waitForSelector('#floor-choices button[data-floor="1"]');
    assert.equal(await page.locator('#building').inputValue(),'一教');
