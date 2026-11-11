@@ -1,16 +1,21 @@
+const rangeNavigationStep = ['.site-nav a[href="/?mode=range"]', '安排一段自习时间', '在主导航点「安排一段时间」，选好日期、开始时间和结束时间，即可查看全程可用的教室。'];
+
 const classroomSteps = [
-  ['.query-controls', '选好自习时间', '默认查询此刻的空闲教室。修改日期和时间会自动更新结果，也可以点「安排一段时间」查全程可用的教室。'],
+  ['.query-controls', '选好自习时间', '打开「空闲教室」会查询此刻的空闲教室。修改日期和时间后，结果会自动更新。'],
+  rangeNavigationStep,
   ['.building-picker', '选择教学楼和楼层', '点开「地点」选择教学楼和楼层。点「离我最近」并允许定位后，教学楼会按距离从近到远排列。'],
   ['.results-toolbar', '查看可用教室', '列表优先显示可用教室。「筛选」里可以只看可用教室，也可以切到时间表查看全天，绿色可用、红色不可用。'],
   ['.site-nav a[href="/my/"]', '打开我的课表', '登录后可以记录课程，查看课间推荐的空闲教室。'],
 ];
 const timetableSteps = [
   ['#add-course', '添加课程', '填写上课时间和地点，可添加单次课程，也可设置按周等规则重复。点击课表里的课程可查看或修改。'],
-  ['.calendar-navigation', '切换日期和视图', '用日期和两侧按钮查看其他日子。「日程」查看当天安排，「周表」查看整周。'],
+  ['.calendar-navigation', '切换日期和视图', '用日期和两侧按钮查看其他日子。点「现在」可以跳到当前时间或接下来的安排。用「日程」「周表」切换视图。'],
   ['.agenda-study, .study-item, .view-controls', '在课间安排自习', '日程中的「推荐自习」和时间表中的绿色时段都可以点开，查看或更换教室，也可以调整偏好和筛选条件。'],
+  rangeNavigationStep,
 ];
 const signInSteps = [
   ['#auth-form', '登录后打开个人课表', '第一次使用可以创建账号。登录后可以添加课程、切换日程和周表，并在课间选择推荐教室。'],
+  rangeNavigationStep,
 ];
 
 const completionKey = 'xushi-guide:done';

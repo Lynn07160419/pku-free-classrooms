@@ -35,6 +35,12 @@ const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_10
   await page.locator('#range-mode').click();assert.equal(await page.locator('#end').inputValue(),'21:00');
   await page.locator('#now-mode').click();await page.locator('#start').fill('23:59');await page.locator('#range-mode').click();
   assert.equal(await page.locator('#end').inputValue(),'');assert.equal(await page.locator('#form-error').innerText(),'');
+  assert.equal(new URL(page.url()).searchParams.get('mode'),'range');
+  await page.goBack();await page.locator('#now-mode[aria-current="page"]').waitFor();
+  assert(await page.locator('#end-label').isHidden());
+  await page.goForward();await page.locator('#range-mode[aria-current="page"]').waitFor();
+  await page.reload();await page.locator('#range-mode[aria-current="page"]').waitFor();
+  assert(await page.locator('#end-label').isVisible());
   assert.deepEqual(errors,[]);await page.close();
  }
  // No active search control while data is unavailable.

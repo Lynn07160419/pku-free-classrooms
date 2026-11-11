@@ -20,21 +20,21 @@
     <img class="brand-logo" src="/assets/quna-zixi-house-book.svg" width="36" height="36" alt="" decoding="async">
     <strong class="brand-name">去哪儿自习</strong>
   </a>
-  <nav class="site-nav" aria-label="主导航"><a href="/" aria-current="page">空闲教室</a><a href="/my/">我的课表</a></nav>
+  <nav class="site-nav" aria-label="主导航">
+    <a id="now-mode" href="/" aria-current="page">空闲教室</a>
+    <a id="range-mode" href="/?mode=range">安排一段时间</a>
+    <a href="/my/">我的课表</a>
+  </nav>
   <div class="header-right"><a class="account-link" href="/my/?account=1">账号</a></div>
 </header>
 
-<main><h1 class="sr-only">空闲教室查询</h1>
+<main><h1 id="query-page-title" class="sr-only" tabindex="-1">空闲教室查询</h1>
 <section class="query-panel" aria-label="查询条件">
   <form id="query-form">
     <div class="query-controls" role="group" aria-labelledby="query-time-title">
       <div class="query-group-heading">
         <span id="query-time-title">自习时间</span>
-        <div class="query-time-actions">
-          <button id="back-to-now" class="text-button" type="button" hidden>回到此刻</button>
-          <button id="range-mode" class="text-button" type="button" aria-controls="end-label">安排一段时间</button>
-          <button id="now-mode" class="text-button" type="button" hidden>回到此刻</button>
-        </div>
+        <button id="back-to-now" class="text-button" type="button" hidden>回到此刻</button>
       </div>
       <div class="fields">
         <label><span class="sr-only">日期</span><select id="date" required></select></label>
@@ -69,10 +69,12 @@
 </section>
 <p id="sync-status" role="status" hidden></p>
 <div class="results-toolbar">
-  <span id="building-count" role="status" hidden></span>
-  <a id="transfer-link" class="text-button" href="#plans" hidden>换教室方案</a>
+  <div class="result-summary">
+    <span id="building-count" role="status" hidden></span>
+    <a id="transfer-link" class="text-button" href="#plans" hidden>换教室方案</a>
+  </div>
   <div class="result-actions">
-    <div class="result-views" role="group" aria-label="教室视图"><button type="button" data-result-view="list">列表</button><button type="button" data-result-view="timeline">时间表</button></div>
+    <div class="result-views segmented-control" role="group" aria-label="教室视图"><button type="button" data-result-view="list">列表</button><button type="button" data-result-view="timeline">时间表</button></div>
     <details id="filter-disclosure" class="filter-disclosure">
       <summary><span id="filter-label">筛选</span></summary>
       <div class="filter-options">

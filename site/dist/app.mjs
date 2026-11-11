@@ -11,6 +11,9 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 let refreshing=false,refreshReset;
 let data,mode='now',live=true,lastResult,position=null,selectedFloor='';
 let resultView=readView('classrooms',['list','timeline'],compactViewport.matches?'list':'timeline');
+const modeLinks={now:$('now-mode'),range:$('range-mode')};
+const defaultTitle=document.title;
+const modeFromURL=()=>new URLSearchParams(location.search).get('mode')==='range'?'range':'now';
 const queryDisclosures=[$('building-selector'),$('filter-disclosure')];
 document.addEventListener('click',event=>{
   if(event.target.closest?.('.field-picker'))return;
@@ -263,15 +266,21 @@ function setMode(value){
   const range=value==='range',enteringRange=range&&mode!=='range';
   mode=value;
   live=!range;
-  $('range-mode').hidden=range;
-  $('now-mode').hidden=!range;
+  for(const [key,link] of Object.entries(modeLinks)){
+    if(key===mode)link.setAttribute('aria-current','page');
+    else link.removeAttribute('aria-current');
+  }
+  if(modeFromURL()!==mode)history.replaceState(history.state,'',modeLinks[mode].href);
+  document.title=range?`安排一段时间 - ${defaultTitle}`:defaultTitle;
+  $('query-page-title').textContent=range?'安排一段时间':'空闲教室查询';
+  $('query-time-title').textContent=range?'自习时段':'自习时间';
   $('start-caption').textContent=range?'开始时间':'时间';
   $('end-label').hidden=!range;
   $('end').required=range;
   if(enteringRange&&$('start').value&&$('end').value<=$('start').value)$('end').value='';
   $('transfer-label').hidden=!range;
   $('transfer-options').hidden=!range;
-  if(live){
+  if(live&&data){
     const now=beijingNow();
     if(![...$('date').options].some(o=>o.value===now.date))$('date').add(new Option('今天 '+now.date.slice(5).replace('-','/'),now.date));
     $('date').value=now.date;
@@ -287,13 +296,22 @@ $('query-form').addEventListener('submit',e=>{
   target.focus({preventScroll:true});
   target.scrollIntoView({behavior:'instant',block:'start'});
 });
-for(const id of ['back-to-now','now-mode'])$(id).addEventListener('click',()=>{
-  setMode('now');
-  $('range-mode').focus({preventScroll:true});
+for(const [value,link] of Object.entries(modeLinks))link.addEventListener('click',event=>{
+  if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+  event.preventDefault();
+  if(mode===value)return;
+  history.pushState(null,'',link.href);
+  setMode(value);
+  $('query-page-title').focus({preventScroll:true});
+  window.scrollTo(0,0);
 });
-$('range-mode').addEventListener('click',()=>{
-  setMode('range');
-  $('end-label').querySelector('.web-trigger')?.focus({preventScroll:true});
+window.addEventListener('popstate',()=>{
+  const value=modeFromURL();
+  if(value!==mode)setMode(value);
+});
+$('back-to-now').addEventListener('click',()=>{
+  setMode('now');
+  document.querySelector('.time-field .web-trigger')?.focus({preventScroll:true});
 });
 for(const id of ['date','start','end','transfer','only-free'])$(id).addEventListener('change',()=>{if(['date','start'].includes(id))live=false;render();});
 $('floor-choices').addEventListener('click',event=>{
@@ -361,6 +379,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)void check
 window.addEventListener('pageshow',()=>void checkUpdates());
 
 installPickers();
+setMode(modeFromURL());
 installGuide('classrooms');
 await load();
 if(document.modelContext?.registerTool){try{await document.modelContext.registerTool({name:'query_classrooms',title:'查询空闲教室',description:'设置日期、时间和教学楼，更新教室列表并返回可用教室和换教室方案。',inputSchema:{type:'object',properties:{date:{type:'string'},start:{type:'string'},end:{type:'string'},building:{type:'string'}},required:['date','start'],additionalProperties:false},annotations:{readOnlyHint:false,untrustedContentHint:true},execute(input){const o={date:input.date,start:minute(input.start),end:input.end?minute(input.end):null};valid(o);if(input.building&&!buildingNames().includes(input.building))throw Error('未知教学楼');setMode(input.end?'range':'now');live=false;$('date').value=input.date;$('start').value=input.start;if(input.end)$('end').value=input.end;$('building').value=input.building||$('building').value;selectedFloor='';render();return lastResult;}});}catch(e){console.warn('WebMCP unavailable',e.message);}}

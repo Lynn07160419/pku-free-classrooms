@@ -8,6 +8,16 @@ async function visit(page, path) {
   if (path === '/my/') await page.waitForSelector('#auth:not([hidden]), #timetable:not([hidden])');
 }
 
+async function checkRangeSpotlight(page, guide) {
+  await guide.getByRole('heading', {name:'安排一段自习时间'}).waitFor();
+  assert.match(await guide.locator('#guide-description').innerText(), /开始时间和结束时间/);
+  const tab = await page.locator('.site-nav a[href="/?mode=range"]').boundingBox();
+  const spotlight = await guide.locator('.guide-spotlight').boundingBox();
+  assert(spotlight && tab && spotlight.x <= tab.x + tab.width / 2 && spotlight.x + spotlight.width >= tab.x + tab.width / 2
+    && spotlight.y <= tab.y + tab.height / 2 && spotlight.y + spotlight.height >= tab.y + tab.height / 2,
+  'The guide highlights the navigation link');
+}
+
 async function scenario(browser, viewport, test) {
   const context = await browser.newContext({viewport});
   try {
@@ -30,6 +40,8 @@ async function scenario(browser, viewport, test) {
     await scenario(browser, {width:1440,height:900}, async (page, guide, skip, replay) => {
       await visit(page, '/');
       await guide.getByRole('heading', {name:'选好自习时间'}).waitFor();
+      await guide.getByRole('button', {name:'下一步'}).click();
+      await checkRangeSpotlight(page, guide);
       for (let i=0; i<3; i++) {
         await skip.waitFor();
         await guide.getByRole('button', {name:'下一步'}).click();
@@ -61,6 +73,8 @@ async function scenario(browser, viewport, test) {
       assert.equal(await guide.isVisible(), false);
       await replay.click();
       await guide.getByRole('heading', {name:'选好自习时间'}).waitFor();
+      await guide.getByRole('button', {name:'下一步'}).click();
+      await checkRangeSpotlight(page, guide);
       await skip.click();
     });
 

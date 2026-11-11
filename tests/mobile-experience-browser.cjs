@@ -36,13 +36,20 @@ async function setup(browser,width){
   return {context,page,state,errors};
 }
 async function noOverflow(page){assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'The page must not scroll sideways');}
+async function controlPositions(page,selectors){
+  return page.evaluate(selectors=>selectors.map(selector=>{
+    const box=document.querySelector(selector).getBoundingClientRect();
+    return [box.x+scrollX,box.y+scrollY,box.width,box.height];
+  }),selectors);
+}
 (async()=>{
   fs.mkdirSync(out,{recursive:true});const browser=await chromium.launch({channel:'chrome',headless:true}),metrics=[];
   try {for(const width of [390,320,768,1440]){
     const {context,page,state,errors}=await setup(browser,width);
     await page.goto(base+'/');await page.locator('[data-timetable-building]').waitFor();await noOverflow(page);
     const visibleControls=page.locator('.query-panel button:visible,.query-panel summary:visible,.results-toolbar button:visible,.results-toolbar summary:visible');
-    assert.equal(await visibleControls.count(),8,'First view shows only time, location and result controls');
+    assert.equal(await visibleControls.count(),7,'Mode selection belongs in the main navigation');
+    assert.equal(await page.locator('.site-nav a:visible').count(),3);
     assert.equal(await page.locator('#building-choices button:visible,#floor-choices button:visible').count(),0);
     if(width<=760){
       assert.equal(await page.locator('[data-result-view="list"]').getAttribute('aria-pressed'),'true');
@@ -67,7 +74,12 @@ async function noOverflow(page){assert(await page.evaluate(()=>document.document
       assert((await page.locator('.room-result').evaluateAll(es=>es.map(e=>e.dataset.status))).every(x=>x==='free'));
       await page.locator('#only-free').uncheck();await page.locator('#filter-disclosure summary').click();
     }
+    const resultControls=['.result-views','#filter-disclosure > summary'];
+    const resultPositions=await controlPositions(page,resultControls);
+    await page.locator('[data-result-view="list"]').click();
+    assert.deepEqual(await controlPositions(page,resultControls),resultPositions);
     await page.locator('[data-result-view="timeline"]').click();await page.locator('.room-board').waitFor();
+    assert.deepEqual(await controlPositions(page,resultControls),resultPositions,'The legend must not shift the view or filter controls');
     await page.reload();assert.equal(await page.locator('[data-result-view="timeline"]').getAttribute('aria-pressed'),'true');
     if(width===390){
       await page.setViewportSize({width:1440,height:844});
@@ -90,6 +102,10 @@ async function noOverflow(page){assert(await page.evaluate(()=>document.document
     if(width===390){
       await page.locator('.account-link').click();await page.locator('#account-dialog').waitFor({state:'visible'});
       assert.equal(await page.locator('#account-title').innerText(),'预览');await page.locator('#account-dialog .close-dialog').click();
+      await page.getByRole('link',{name:'安排一段时间',exact:true}).click();
+      await page.locator('#range-mode[aria-current="page"]').waitFor();
+      assert.equal(new URL(page.url()).searchParams.get('mode'),'range');
+      assert(await page.locator('#end-label').isVisible());
     }
     await page.goto(base+'/my/');await page.locator('#add-course').waitFor();
     if(width>760)await page.locator('#agenda-view').click();
@@ -103,7 +119,10 @@ async function noOverflow(page){assert(await page.evaluate(()=>document.document
     await page.locator('.agenda-study:visible').first().click();await page.locator('#study-dialog').waitFor();
     await page.locator('#proximity').selectOption('previous');await page.waitForFunction(()=>!document.querySelector('#proximity').disabled);
     assert.equal(state.preference,'previous');await page.locator('#study-dialog .close-dialog').click();
+    const calendarControls=['.view-controls','#today','#add-course'];
+    const calendarPositions=await controlPositions(page,calendarControls);
     await page.locator('#week-view').click();assert.equal(await page.locator('.day-column').count(),7);await noOverflow(page);
+    assert.deepEqual(await controlPositions(page,calendarControls),calendarPositions,'Switching to week view must not move toolbar buttons');
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     const density=await page.evaluate(()=>{
       const scroll=document.querySelector('#schedule-scroll'),column=document.querySelector('.day-column[data-day="2026-11-10"]'),axis=document.querySelector('.time-axis');
@@ -117,6 +136,7 @@ async function noOverflow(page){assert(await page.evaluate(()=>document.document
     await page.screenshot({path:`${out}/week-${width}.png`});
     assert.equal(await page.locator('#day-view').count(),0);
     await page.locator('#agenda-view').click();
+    assert.deepEqual(await controlPositions(page,calendarControls),calendarPositions,'Switching back to agenda must keep toolbar buttons in place');
     await page.locator('#add-course').click();
     assert.equal(await page.locator('#frequency').inputValue(),'weekly');assert.equal(await page.locator('#interval').inputValue(),'1');assert.equal(await page.locator('#repeat-end').inputValue(),'forever');
     assert.equal(await page.locator('#recurrence-details').getAttribute('open'),null);

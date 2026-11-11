@@ -25,7 +25,7 @@ const base=process.env.PKU_SITE_URL||'https://39.96.206.228';
    // Older snapshots may also supply historical dates; the three-day window stays selectable.
    assert.equal(new Set(dateOptions.map(o=>o.value)).size,dateOptions.length);
    assert.equal(await page.locator('#building-choices button').count(),10);
-   assert(await page.locator('#range-mode').isEnabled());
+   assert.equal(await page.locator('.site-nav #range-mode').getAttribute('href'),'/?mode=range');
    assert(!/正在加载|正在读取/.test(await page.locator('#results').innerText()));
    await openQueryLocation(page);
    await page.locator('#building-choices button[data-choose="一教"]').click();

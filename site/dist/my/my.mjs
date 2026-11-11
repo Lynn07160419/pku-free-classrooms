@@ -159,14 +159,12 @@ function renderCalendar() {
   $('week-view').setAttribute('aria-pressed',String(view==='week'));
   const first=addDays(selectedDate,-weekday(selectedDate)),now=beijingNow(),today=now.date;
   const todayButton=$('today');
-  todayButton.hidden=view==='agenda'&&selectedDate===today;
   todayButton.textContent=selectedDate===today?'现在':'今天';
   todayButton.setAttribute('aria-label',selectedDate===today?'定位到现在':'回到今天');
   const dates=Array.from({length:7},(_,i)=>addDays(first,i));
   $('schedule-content').classList.toggle('day-view',view!=='week');
   $('schedule-content').classList.toggle('agenda-view',view==='agenda');
   $('calendar').classList.toggle('agenda',view==='agenda');
-  document.querySelector('.schedule-legend').hidden=view==='agenda';
   const visibleDates=view==='week'?dates:[selectedDate];
   const visibleEvents=calendar.events.filter(e=>visibleDates.includes(e.date));
   scheduleSlots=new Map();
@@ -386,8 +384,14 @@ async function goDate(d) {
 }
 $('calendar-date').addEventListener('change',e=>goDate(e.target.value));
 $('today').onclick=async()=>{
-  await goDate(beijingNow().date);updateCurrentTime();
-  $('calendar').querySelector('.current-time')?.scrollIntoView({block:'center',inline:'center',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'});
+  await goDate(beijingNow().date);
+  updateCurrentTime();
+  const calendar=$('calendar');
+  const target=view==='week'
+    ? calendar.querySelector('.current-time')
+    : calendar.querySelector('.agenda-list > .agenda-item, .agenda-empty');
+  const behavior=matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth';
+  (target||calendar).scrollIntoView({block:view==='week'?'center':'start',inline:'nearest',behavior});
 };
 $('previous-week').onclick=()=>goDate(addDays(selectedDate,-7));
 $('next-week').onclick=()=>goDate(addDays(selectedDate,7));
