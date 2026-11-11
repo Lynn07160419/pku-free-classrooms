@@ -1,7 +1,7 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const vm=require('node:vm');
 const source=fs.readFileSync('extension/collect.js','utf8');
-const template=fs.readFileSync('tests/fixtures/2026-09-28_103104/source-view.html','utf8');
-const fixture=JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_103104/snapshot.json','utf8'));
+const template=fs.readFileSync('tests/fixtures/2026-09-28_100728/source-view.html','utf8');
+const fixture=JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_100728/snapshot.json','utf8'));
 async function run(kind){let listener,calls=0,at=new Date('2026-09-28T23:00:00+08:00').getTime();const requests=[],progress=[];
  class FakeDate extends Date{constructor(...args){super(...(args.length?args:[at]));}static now(){return at;}}
  const sandbox={URL,URLSearchParams,Intl,Date:FakeDate,AbortSignal,location:{origin:'https://portal.pku.edu.cn'},setTimeout:fn=>{fn();},chrome:{runtime:{id:'unit-test',onMessage:{addListener:fn=>{listener=fn;}},sendMessage:async m=>{if(m.type==='progress')progress.push(m);return {ok:true};}}},fetch:async(url,options)=>{requests.push({url,options});calls++;if(kind==='network'&&calls===2)throw Error('offline');if(kind==='midnight'&&calls===3)at+=7200000;return {status:kind==='403'&&calls===2?403:200,ok:true,url:new URL(url,'https://portal.pku.edu.cn').href,text:async()=>{if(calls===1)return template;if(kind==='html')return '<html>login</html>';const q=new URL(url,'https://portal.pku.edu.cn').searchParams;const row=fixture.queries.find(x=>x.day===q.get('time')&&x.building===q.get('buildingName'));const rows=(kind==='empty'||(kind==='empty-future'&&q.get('time')==='后天')||(kind==='empty-one'&&q.get('time')==='今天'&&q.get('buildingName')==='一教'))?[]:structuredClone(row.rows);if(kind==='partial')delete rows[0].c1;return JSON.stringify({success:true,results:rows.length,rows});}};}};

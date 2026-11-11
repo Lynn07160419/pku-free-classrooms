@@ -4,8 +4,8 @@
 
 标志以打开的门、空室和桌上的书表示“有地方可以安静自习”。沿用网页的暗红色，透明背景，不再为标志添加实色方形底。名称使用网页真实文字，与图形分开，保持小屏清晰、可访问且可选择。
 
-- 图形文件：[xushi-mark.png](../site/dist/assets/xushi-mark.png)，1254 × 1254，RGBA，保留原始透明通道。
-- 共用样式：[brand.css](../site/dist/brand.css)。电脑端图形 42 px，手机端 36 px。
+- 图形文件：[xushi-mark.png](https://github.com/Lynn07160419/pku-free-classrooms/blob/08b9abb700896abcc9ccb7df95973c5081c15d38/site/dist/assets/xushi-mark.png)，1254 × 1254，RGBA，保留原始透明通道。
+- 共用样式：[brand.css](https://github.com/Lynn07160419/pku-free-classrooms/blob/08b9abb700896abcc9ccb7df95973c5081c15d38/site/dist/brand.css)。电脑端图形 42 px，手机端 36 px。
 - 生成方式：内置 `image_gen`，`transparent_background: true`。原图复制进项目，未通过脚本改绘。
 - 实际页头与浏览器标签文字为“虚室”；首页标题为“虚室 · 空闲教室与个人课表”，个人页标题为“我的课表 · 虚室”。
 

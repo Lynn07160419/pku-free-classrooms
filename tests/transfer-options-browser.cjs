@@ -7,6 +7,7 @@ const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_10
 // Add a genuinely full-range room alongside the historical transfer pair.
 const query=fixture.snapshot.queries.find(q=>q.date==='2026-09-28'&&q.building==='一教');
 query.rows.push({...query.rows[0],room:'199',...Object.fromEntries(Array.from({length:12},(_,i)=>['c'+(i+1),'']))});
+const available=async page=>Number((await page.locator('#building-count').innerText()).split(' / ')[0]);
 (async()=>{
  const browser=await chromium.launch({headless:true,channel:'chrome'});
  try{
@@ -19,7 +20,7 @@ query.rows.push({...query.rows[0],room:'199',...Object.fromEntries(Array.from({l
    await page.locator('[data-timetable-building="all"]').waitFor();
    assert.equal(await page.locator('#building-current').innerText(),'不限教学楼');
    await building(page,'一教');
-   assert(await page.locator('.status.free').count()>0);assert.equal(await page.locator('.plan').count(),1);
+   assert(await available(page)>0);assert.equal(await page.locator('.plan').count(),1);
    assert.match(await page.locator('.plan').innerText(),/换 1 次/);
    assert.doesNotMatch(await page.locator('#plans').innerText(),/没有全程空闲/);
    assert(await page.locator('#transfer-link').isVisible());await page.locator('#transfer-link').click();
@@ -31,11 +32,11 @@ query.rows.push({...query.rows[0],room:'199',...Object.fromEntries(Array.from({l
    await page.locator('#transfer').selectOption('5');
    await building(page,'all');
    assert.equal(await page.locator('#building-current').innerText(),'不限教学楼');
-   assert(await page.locator('.status.free').count()>0);
+   assert(await available(page)>0);
    const planBuildings=await page.locator('.plan').evaluateAll(cards=>cards.map(card=>[...new Set([...card.querySelectorAll('.plan-step small')].map(step=>step.textContent.split(' ')[0]))]));
    assert(planBuildings.length>=2&&planBuildings.length<=3);
    assert(planBuildings.every(buildings=>buildings.length===1),'Each transfer plan stays in one building');
-   await building(page,'理教');assert(await page.locator('.status.free').count()>0);assert(await page.locator('.plan').count()>0);
+   await building(page,'理教');assert(await available(page)>0);assert(await page.locator('.plan').count()>0);
    await building(page,'一教');await floor(page,'1');
    for(const room of await page.locator('.plan-step small').allTextContents())assert.match(room,/一教 1\d\d/);
    await page.locator('#now-mode').click();assert.equal(await page.locator('.plan').count(),0);assert(await page.locator('#transfer-link').isHidden());

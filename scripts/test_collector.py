@@ -7,7 +7,7 @@ from pathlib import Path
 from collector import Collector, INTERVAL, COOLDOWN, LEASE, TZ
 from snapshot_store import latest_complete
 
-FIXTURE = Path(__file__).resolve().parents[1] / 'tests/fixtures/2026-09-28_103104/snapshot.json'
+FIXTURE = Path(__file__).resolve().parents[1] / 'tests/fixtures/2026-09-28_100728/snapshot.json'
 
 class CollectorTests(unittest.TestCase):
     def setUp(self):

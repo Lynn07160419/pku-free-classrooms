@@ -22,7 +22,7 @@ class QuietHandler(WSGIRequestHandler):
 
 
 async def main():
-    fixture = ROOT/'tests/fixtures/2026-09-28_103104'
+    fixture = ROOT/'tests/fixtures/2026-09-28_100728'
     rows = json.loads((fixture/'snapshot.json').read_text())['queries']
     template = (fixture/'source-view.html').read_text()
     with tempfile.TemporaryDirectory() as folder:

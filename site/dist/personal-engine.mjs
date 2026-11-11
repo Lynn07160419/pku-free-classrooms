@@ -132,7 +132,16 @@ export function capacityRange(minSeats='',maxSeats='') {
   return {min,max,error};
 }
 
+export function prepareStudyDay(date,snapshot,config,today=beijingNow().date) {
+  const complete=hasCompleteClassroomData(snapshot,date,today);
+  return {complete,config,rooms:complete?roomsFor(snapshot,config||{buildings:{}},date,true):[]};
+}
+
 export function recommend(gap,date,snapshot,config,preference='balanced',today=beijingNow().date,choice=null,filter=null) {
+  return recommendForDay(gap,prepareStudyDay(date,snapshot,config,today),preference,choice,filter);
+}
+
+export function recommendForDay(gap,day,preference='balanced',choice=null,filter=null) {
   const result={full:[],selected:null,message:''};
   const seats=capacityRange(filter?.minSeats,filter?.maxSeats);
   if(seats.error)return {...result,reason:'capacity',message:seats.error};
@@ -140,16 +149,17 @@ export function recommend(gap,date,snapshot,config,preference='balanced',today=b
   if(gap.conflict) return {...result,message:'相邻课程有时间冲突，请先调整课表。'};
   const previous=anchor(gap.before),next=anchor(gap.after);
   if((gap.before&&!courseLocations[previous]) || (gap.after&&!courseLocations[next])) return {...result,message:'请为相邻课程补充上课地点或参照教学楼。'};
-  if(!hasCompleteClassroomData(snapshot,date,today)) {
+  if(!day.complete) {
     return {...result,message:'这一天暂无完整教室数据。'};
   }
   // Filter the full inventory before ranking and limiting to three choices.
   // Travel checks use the same location and capacity constraints as the results.
-  const rooms=roomsFor(snapshot,config||{buildings:{}},date,true).filter(room=>{
-    const capacity=roomCapacity(room),limited=seats.min!==null||seats.max!==null;
-    return (!filter?.building||room.building===filter.building)&&(!filter?.floor||floorInfo(room,config||{}).key===filter.floor)&&
+  const {config}=day,limited=seats.min!==null||seats.max!==null;
+  const rooms=filter?day.rooms.filter(room=>{
+    const capacity=limited?roomCapacity(room):null;
+    return (!filter.building||room.building===filter.building)&&(!filter.floor||floorInfo(room,config||{}).key===filter.floor)&&
       (!limited||(capacity!==null&&(seats.min===null||capacity>=seats.min)&&(seats.max===null||capacity<=seats.max)));
-  });
+  }):day.rooms;
   for(const building of Object.keys(locations)) {
     const group=rooms.filter(r=>r.building===building);
     const hours=group[0]?.access.hours;

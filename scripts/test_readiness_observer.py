@@ -8,7 +8,7 @@ from pathlib import Path
 
 from readiness_observer import Observer, StopObservation, TZ, parse_template, rows_outcome
 
-FIXTURE = Path(__file__).resolve().parents[1] / 'tests/fixtures/2026-09-28_103104'
+FIXTURE = Path(__file__).resolve().parents[1] / 'tests/fixtures/2026-09-28_100728'
 PERIODS = parse_template((FIXTURE / 'source-view.html').read_text())
 ROW = {'room': '101', 'cap': '25', **{f'c{i}': '' for i in range(1, 13)}}
 

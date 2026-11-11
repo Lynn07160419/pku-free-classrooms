@@ -128,7 +128,6 @@ footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px 16p
   .site-nav { gap: 18px; }
   .site-nav a { min-height: 60px; font-size: .875rem; }
   .header-right { gap: 0; }
-  #live-clock { display: none; }
   header .text-button { font-size: .75rem; }
   #account-button { max-width: 5rem; }
   main { padding: 20px 16px; }

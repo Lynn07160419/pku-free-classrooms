@@ -11,7 +11,7 @@ from playwright.async_api import async_playwright
 
 
 async def main():
-    template = (ROOT / 'tests/fixtures/2026-09-28_103104/source-view.html').read_text()
+    template = (ROOT / 'tests/fixtures/2026-09-28_100728/source-view.html').read_text()
     row = {'room': '101', 'cap': '25', **{f'c{i}': '' for i in range(1, 13)}}
     mode = 'ok'
     async with async_playwright() as p:

@@ -19,7 +19,7 @@ const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_10
  await page.locator('[data-floor="2"]').click();
  assert.equal(await page.locator('[data-floor="2"]').getAttribute('aria-pressed'),'true');
  assert((await page.locator('.room-name').allTextContents()).every(x=>x.startsWith('2')));
- assert.equal(await page.locator('.room').count(),10);
+ assert.match(await page.locator('#building-count').innerText(),/\/ 10 间可用/);
  await page.locator('#only-free').check();assert((await page.locator('.room-name').allTextContents()).every(x=>x.startsWith('2')));await page.locator('#only-free').uncheck();
  await page.locator('#date').selectOption('2026-09-29');assert.equal(await page.locator('[data-floor="2"]').getAttribute('aria-pressed'),'true');
  await page.route('**/api/refresh',r=>r.fulfill({status:200,contentType:'application/json',body:'{"success":true}'}));
@@ -29,9 +29,11 @@ const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_10
  assert.equal(await page.locator('#building-current').innerText(),'不限教学楼');
  assert.equal(await page.locator('#building-selector').getAttribute('open'),null);
  const allLabels=fixture.snapshot.queries.filter(q=>q.date==='2026-09-29').flatMap(q=>q.rows.map(r=>`${q.building} ${r.room}`));
- assert.deepEqual((await page.locator('.room-name').allTextContents()).sort(),allLabels.sort());
  assert.match(await page.locator('#building-count').innerText(),new RegExp(`/ ${allLabels.length} 间可用`));
- assert.equal(await page.locator('.room:visible').count(),8);
+ assert.equal(await page.locator('.room').count(),8);
+ await page.locator('.room-toggle').click();
+ assert.deepEqual((await page.locator('.room-name').allTextContents()).sort(),allLabels.sort());
+ await page.locator('.room-toggle').click();
  await location(page);
  assert(await page.locator('#floor-picker').isHidden());
  assert(await page.locator('#building-hours').isHidden());

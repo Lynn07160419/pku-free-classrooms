@@ -32,8 +32,8 @@ async function geometry(page){
 async function disclosure(page,width){
  await page.setViewportSize({width,height:900});
  const board=page.locator('.room-board'),toggle=page.locator('.room-toggle'),limit=width<=760?6:8;
- const total=await board.locator('.room').count();assert(total>limit);
- await page.waitForFunction(limit=>document.querySelectorAll('.room:not([hidden])').length===limit,limit);
+ const total=Number((await page.locator('#building-count').innerText()).match(/\/ (\d+) 间可用/)[1]);assert(total>limit);
+ await page.waitForFunction(limit=>document.querySelectorAll('.room').length===limit,limit);
  assert.equal(await toggle.getAttribute('aria-expanded'),'false');
  assert.equal(await board.locator('.room:visible').count(),limit);
  assert.equal(await board.getByRole('img').count(),limit,'Collapsed rooms are excluded from accessibility navigation');
@@ -44,17 +44,20 @@ async function disclosure(page,width){
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  }
  await singleScroll();await toggle.focus();
+ const firstRow=await board.locator('.room').first().elementHandle(),scroller=page.locator('.room-scroll');
+ const initialLeft=await scroller.evaluate(el=>el.scrollLeft);
  const before=await page.evaluate(()=>scrollY);await toggle.press('Enter');
  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
  assert.equal(await toggle.getAttribute('aria-expanded'),'true');
  assert.equal(await board.locator('.room:visible').count(),total);await singleScroll();
+ assert(await firstRow.evaluate(row=>row.isConnected),'Expanding appends rows without rebuilding the board');
+ assert.equal(await scroller.evaluate(el=>el.scrollLeft),initialLeft);
  assert(Math.abs(await page.evaluate(()=>scrollY)-before)<2,'Expanding does not jump to the end of the full list');
  await board.evaluate(el=>el.scrollIntoView({block:'start'}));
  const top=await page.evaluate(()=>scrollY);await page.mouse.move(width-50,200);await page.mouse.wheel(0,160);
  await page.waitForFunction(y=>scrollY>y,top);await singleScroll();
  const navOffset=width<=760?(await page.locator('body > header').boundingBox()).height:0;
  assert(Math.abs((await page.locator('.ruler-scroll').boundingBox()).y-navOffset)<2);
- const scroller=page.locator('.room-scroll');
  if(await scroller.evaluate(el=>el.scrollWidth>el.clientWidth)){
   await scroller.evaluate(el=>{el.scrollLeft=48;});
   await page.waitForFunction(()=>document.querySelector('.ruler-scroll').scrollLeft===48);
@@ -63,7 +66,7 @@ async function disclosure(page,width){
  }
  await page.locator('#refresh').click();await page.waitForFunction(()=>document.querySelector('#refresh').textContent==='已刷新');
  assert.equal(await toggle.getAttribute('aria-expanded'),'true');assert.equal(await board.locator('.room:visible').count(),total);
- await toggle.focus();await toggle.press('Enter');assert.equal(await board.locator('.room:visible').count(),limit);await singleScroll();
+ await toggle.focus();await toggle.press('Enter');assert.equal(await board.locator('.room').count(),limit);await singleScroll();
  const button=await toggle.boundingBox();assert(button.y>=0&&button.y+button.height<=900,'The collapse control stays in view');
  if([1440,393,320].includes(width))await page.screenshot({path:`${output}/collapsed-${width}.png`});
 }

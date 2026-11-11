@@ -8,7 +8,7 @@
 label>.web-field{display:grid;margin-top:7px}label>.web-field>.web-native{margin-top:0!important}.web-field>.web-native:disabled+.web-trigger{cursor:default}
 .repeat-rule>.web-field{flex:0 0 5.625rem}#course-form .repeat-rule.is-once>.web-field{flex-basis:7.25rem}#repeat-end-label>.web-field{margin:0}
 #course-form .web-trigger{font-size:.9375rem}
-.fields label>.web-field,.time-field>.web-field{width:100%}.options .web-field{margin:0}
+.fields label>.web-field,.time-field>.web-field{width:100%}
 .field-picker{position:fixed;z-index:1000;inset:auto;margin:0;padding:6px;min-width:140px;max-width:calc(100vw - 16px);max-height:min(420px,calc(100dvh - 24px));overflow:auto;border:1px solid #dce2e9;border-radius:8px;background:white;color:#202a36;box-shadow:0 8px 28px #172d4326;font:.875rem/1.4 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
 .field-picker button{font:inherit;min-height:36px;cursor:pointer;border:0;border-radius:5px;background:transparent;color:inherit}
 .field-picker button:hover,.field-picker button:focus-visible{background:#f8edf0;color:#8d2035;outline:2px solid #bd7f8d;outline-offset:-2px}

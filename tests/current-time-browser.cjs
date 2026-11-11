@@ -10,6 +10,7 @@ const events=[['10:10','12:00','社会政策'],['12:45','14:50','一个很长的
 (async()=>{
  const browser=await chromium.launch({channel:'chrome',headless:true}),errors=[],results=[];fs.mkdirSync(output,{recursive:true});
  try{for(const width of [1440,1024,768,393,320]){
+  const minuteHeight=width<=760?.6:.8;
   const context=await returningContext(browser, {viewport:{width,height:900},timezoneId:'America/Los_Angeles',reducedMotion:'reduce'});
   let calendarReads=0;
   await context.route('**/api/**',async route=>{
@@ -27,7 +28,7 @@ const events=[['10:10','12:00','社会政策'],['12:45','14:50','一个很长的
   const marker=page.locator('.current-time');assert.equal(await marker.innerText(),'现在 10:30');
   assert.equal(await marker.evaluate(e=>e.parentElement.dataset.day),'2026-11-05');
   const frame=await page.locator('[data-day="2026-11-05"]').boundingBox(),line=await marker.boundingBox();
-  assert(Math.abs(line.y-frame.y-210*.8)<1);assert(Math.abs(line.width-frame.width+1)<2);
+  assert(Math.abs(line.y-frame.y-210*minuteHeight)<1);assert(Math.abs(line.width-frame.width+1)<2);
   const reads=calendarReads;await page.evaluate(()=>globalThis.originalCourse=document.querySelector('.course-item'));
   await page.clock.fastForward(61000);await page.waitForFunction(()=>document.querySelector('.current-time').textContent==='现在 10:31');
   assert(await page.evaluate(()=>globalThis.originalCourse===document.querySelector('.course-item')));assert.equal(calendarReads,reads);
@@ -48,8 +49,8 @@ const events=[['10:10','12:00','社会政策'],['12:45','14:50','一个很长的
     const short=page.locator('[data-day="2026-11-05"] [data-study-kind="between"][aria-label^="12:00"]');
     assert.match(await short.getAttribute('aria-label'),/12:00–12:37/);
     const shortRect=await short.boundingBox(),dayRect=await short.locator('..').boundingBox();
-    assert(Math.abs(shortRect.height-37*.8*scale)<1);
-    assert(Math.abs(shortRect.y-dayRect.y-300*.8*scale)<1);
+    assert(Math.abs(shortRect.height-37*minuteHeight*scale)<1);
+    assert(Math.abs(shortRect.y-dayRect.y-300*minuteHeight*scale)<1);
     assert.equal(await short.locator('strong').innerText(),'文史 101');
     assert.equal(await short.locator('.study-capacity').innerText(),'40 座');
     const tiny=page.locator('[data-day="2026-11-05"] [data-study-kind="between"][aria-label^="14:53"]');

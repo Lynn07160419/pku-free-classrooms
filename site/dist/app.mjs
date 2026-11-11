@@ -119,30 +119,35 @@ function options(){return {date:$('date').value,start:minute($('start').value),e
 function valid(o){if(!Number.isFinite(o.start))throw Error('请选择开始时间。');if(!data.snapshot.queries.some(q=>q.date===o.date))throw Error('这一天暂无课表，等待门户提供数据。');if(o.end!==null&&o.end<=o.start)throw Error('结束时间须晚于开始时间，暂不支持跨天查询。');if(o.start>=1440)throw Error('开始时间须早于 24:00。');}
 const timelineLabels={free:'可自习',occupied:'课表占用',closed:'未开放',unknown:'未确认'};
 const rulerObserver=new ResizeObserver(()=>layoutRuler());
-let rulerScale,rulerQuery,rulerLayout,rulerLayoutKey='',rulerViewKey='',timelineHover;
-const boardScroll=new Map();
+let rulerLayout,rulerLayoutKey='',rulerViewKey='',rulerScrollLeft=null,timelineHover;
 const expandedBuildings=new Set();
-const compactResults=matchMedia('(max-width: 760px)');
-function syncRoomVisibility(board) {
-  const rooms=[...board.querySelectorAll('.room, .room-result')],limit=compactResults.matches?6:8;
-  const expanded=expandedBuildings.has(board.dataset.timetableBuilding);
-  rooms.forEach((room,i)=>{room.hidden=!expanded&&i>=limit;});
-  const toggle=board.parentElement.querySelector('.room-toggle');
+let displayedRooms=null;
+function syncRoomRows() {
+  const {rooms,query,scale}=displayedRooms;
+  const list=$('room-list'),limit=compactViewport.matches?6:8;
+  const expanded=expandedBuildings.has(query.building),count=expanded?rooms.length:Math.min(rooms.length,limit);
+  const existing=list.childElementCount-(scale?1:0); // The timeline starts with a highlight layer.
+  if(count>existing){
+    list.insertAdjacentHTML('beforeend',rooms.slice(existing,count).map(room=>scale?roomHTML(room,query,scale):listRoomHTML(room,query)).join(''));
+    if(timelineHover){
+      rulerLayoutKey='';
+      layoutRuler();
+    }
+  }else{
+    for(let i=existing;i>count;i--)list.lastElementChild.remove();
+  }
+  const toggle=$('results').querySelector('.room-toggle');
   toggle.hidden=rooms.length<=limit;
   toggle.setAttribute('aria-expanded',String(expanded));
   toggle.textContent=expanded?'收起教室列表':`展开剩余 ${rooms.length-limit} 间教室`;
   timelineHover?.reset();
 }
-compactResults.addEventListener('change',()=>{
-  const board=$('results').querySelector('.room-board');
-  if(board)syncRoomVisibility(board);
-});
 $('results').addEventListener('click',event=>{
   const toggle=event.target.closest('.room-toggle');if(!toggle)return;
-  const board=toggle.parentElement.querySelector('[data-timetable-building]'),building=board.dataset.timetableBuilding;
+  const building=displayedRooms.query.building;
   const collapsing=expandedBuildings.has(building),top=window.scrollY;
   if(collapsing)expandedBuildings.delete(building);else expandedBuildings.add(building);
-  syncRoomVisibility(board);
+  syncRoomRows();
   if(collapsing)toggle.scrollIntoView({block:'nearest',behavior:'instant'});
   else window.scrollTo({top,behavior:'instant'});
 });
@@ -151,14 +156,15 @@ function rulerHTML(scale) {
   return `<div class="time-ruler"><div class="ruler-corner">教室</div><div class="axis-wrap"><div class="ruler-axis" aria-label="时间从左往右">${scale.ticks.map(time=>`<span class="ruler-tick${majorTick(scale,time)?' major':''}" data-time="${time}"><span class="ruler-label">${clock(time)}</span></span>`).join('')}<span class="query-time-label"></span></div></div></div>`;
 }
 function layoutRuler() {
-  if(!rulerScale||!$('results').querySelector('.ruler-axis'))return;
+  if(!displayedRooms?.scale)return;
+  const {scale,query}=displayedRooms;
   const textScale=parseFloat(getComputedStyle(document.documentElement).fontSize)/16;
   const board=$('results').querySelector('.room-board'),wrap=board.querySelector('.axis-wrap');
   const available=board.clientWidth-board.querySelector('.ruler-corner').getBoundingClientRect().width-2*parseFloat(getComputedStyle(wrap).paddingLeft);
-  const key=JSON.stringify([rulerScale.ticks,textScale,available,compactResults.matches]);
-  const layout=timelineHorizontalLayout(rulerScale,textScale,available,compactResults.matches);
-  rulerLayout=layout;
+  const key=JSON.stringify([scale.ticks,textScale,available,compactViewport.matches]);
   if(key!==rulerLayoutKey){
+    const layout=timelineHorizontalLayout(scale,textScale,available,compactViewport.matches);
+    rulerLayout=layout;
     rulerLayoutKey=key;$('results').style.setProperty('--timeline-width',layout.width+'px');
     for(const tick of $('results').querySelectorAll('.ruler-tick'))tick.style.left=timelineOffset(layout,Number(tick.dataset.time))+'px';
     for(const segment of $('results').querySelectorAll('.segment')){
@@ -167,40 +173,45 @@ function layoutRuler() {
     }
     timelineHover?.refresh();
   }
+  const start=timelineOffset(rulerLayout,query.start);
+  const outsideScale=query.start<scale.from||query.start>scale.to;
   const queryLabel=board.querySelector('.query-time-label');
-  queryLabel.textContent=clock(rulerQuery.start);queryLabel.style.left=timelineOffset(layout,rulerQuery.start)+'px';queryLabel.hidden=rulerQuery.start<rulerScale.from||rulerQuery.start>rulerScale.to;
+  queryLabel.textContent=clock(query.start);queryLabel.style.left=start+'px';queryLabel.hidden=outsideScale;
   for(const marker of $('results').querySelectorAll('.query-marker')){
-    marker.hidden=rulerQuery.start<rulerScale.from||rulerQuery.start>rulerScale.to;
-    marker.style.left=timelineOffset(layout,rulerQuery.start)+'px';
+    marker.hidden=outsideScale;
+    marker.style.left=start+'px';
   }
-  for(const range of $('results').querySelectorAll('.query-range')){
-    const start=timelineOffset(layout,rulerQuery.start),end=timelineOffset(layout,rulerQuery.end);
-    range.style.left=start+'px';range.style.width=Math.max(0,end-start)+'px';range.hidden=end<=start;
+  if(query.end!==null){
+    const width=timelineOffset(rulerLayout,query.end)-start;
+    for(const range of $('results').querySelectorAll('.query-range')){
+      range.style.left=start+'px';range.style.width=Math.max(0,width)+'px';range.hidden=width<=0;
+    }
   }
 }
-function syncRuler(scale) {
-  timelineHover?.destroy();timelineHover=null;
-  rulerObserver.disconnect();rulerScale=scale;rulerQuery=options();rulerLayoutKey='';
-  const axis=$('results').querySelector('.ruler-axis');$('timeline-legend').hidden=!axis;if(!axis)return;
+function syncRuler() {
+  const {query}=displayedRooms;
+  rulerLayoutKey='';
+  $('timeline-legend').hidden=false;
   layoutRuler();
-  const key=JSON.stringify([rulerQuery.date,mode,live?'live':rulerQuery.start,rulerQuery.end,rulerQuery.building,selectedFloor]);
-  if(key!==rulerViewKey)boardScroll.clear();rulerViewKey=key;
-  const start=timelineOffset(rulerLayout,rulerQuery.start);
-  for(const board of $('results').querySelectorAll('.room-board')){
-    const building=board.dataset.timetableBuilding,saved=boardScroll.get(building);
-    syncRoomVisibility(board);
-    const scrollers=[board.querySelector('.room-scroll'),board.querySelector('.ruler-scroll')];
-    for(const scroller of scrollers){
-      scroller.scrollLeft=saved?.left??Math.max(0,start-80);
-      scroller.addEventListener('scroll',()=>{
-        for(const other of scrollers)if(other!==scroller&&other.scrollLeft!==scroller.scrollLeft)other.scrollLeft=scroller.scrollLeft;
-        if(board.isConnected)boardScroll.set(building,{left:scroller.scrollLeft});
-      },{passive:true});
-    }
-    rulerObserver.observe(board);
-    timelineHover=installTimelineHover(board);
+  const key=JSON.stringify([query.date,mode,live?'live':query.start,query.end,query.building,selectedFloor]);
+  if(key!==rulerViewKey){
+    rulerViewKey=key;
+    rulerScrollLeft=null;
   }
-  rulerObserver.observe(axis.querySelector('.ruler-label'));
+  const board=$('results').querySelector('.room-board');
+  const initialLeft=rulerScrollLeft??Math.max(0,timelineOffset(rulerLayout,query.start)-80);
+  const scrollers=[board.querySelector('.room-scroll'),board.querySelector('.ruler-scroll')];
+  for(const scroller of scrollers){
+    scroller.scrollLeft=initialLeft;
+    scroller.addEventListener('scroll',()=>{
+      const other=scrollers.find(item=>item!==scroller);
+      if(other.scrollLeft!==scroller.scrollLeft)other.scrollLeft=scroller.scrollLeft;
+      if(board.isConnected)rulerScrollLeft=scroller.scrollLeft;
+    },{passive:true});
+  }
+  rulerObserver.observe(board);
+  rulerObserver.observe(board.querySelector('.ruler-label'));
+  timelineHover=installTimelineHover(board);
 }
 function chart(room,scale,o) {
   const segments=timelineSegments(room,data.snapshot.periods,scale);
@@ -231,6 +242,41 @@ function visibleRoomOrder(a,b,o,available){
   }
   return String(a.room).localeCompare(String(b.room),'zh-CN',{numeric:true});
 }
+function resetRoomDisplay(){
+  const scroll=$('results').querySelector('.room-scroll');
+  if(scroll)rulerScrollLeft=scroll.scrollLeft;
+  timelineHover?.destroy();
+  timelineHover=null;
+  rulerObserver.disconnect();
+  $('timeline-legend').hidden=true;
+  displayedRooms=null;
+}
+function renderRoomResults(query,rooms,available){
+  resetRoomDisplay();
+  const onlyFree=$('only-free').checked,matched=new Set(available);
+  const visible=(onlyFree?available:rooms).slice().sort((a,b)=>visibleRoomOrder(a,b,query,matched));
+  const allBuildings=query.building===ALL_BUILDINGS;
+  if(!visible.length){
+    const message=onlyFree?'没有符合条件的教室。取消勾选可查看其他教室。'
+      :allBuildings?'当天暂无教室可查询。':'没有符合条件的教室。可切换教学楼或楼层。';
+    $('results').innerHTML=`<div class="empty">${message}</div>`;
+    return;
+  }
+  const scale=resultView==='timeline'?timelineScale(data.snapshot.periods,rooms):null;
+  const scope=esc(query.building),label=esc(allBuildings?'各教学楼教室':`${query.building}教室`);
+  const board=scale?`<div class="room-board" data-timetable-building="${scope}">
+    <div class="ruler-scroll">${rulerHTML(scale)}</div>
+    <div class="room-scroll" tabindex="0" aria-label="${label}时间表，可左右浏览时间">
+      <div class="room-list" id="room-list"><div class="timeline-highlight" aria-hidden="true"></div></div>
+    </div>
+  </div>`:`<div class="room-summary-list" id="room-list" data-timetable-building="${scope}"></div>`;
+  $('results').innerHTML=`<article class="building" aria-label="${label}">
+    ${board}<button type="button" class="room-toggle" aria-expanded="false" aria-controls="room-list"></button>
+  </article>`;
+  displayedRooms={rooms:visible,query,scale};
+  syncRoomRows();
+  if(scale)syncRuler();
+}
 function renderPlans(plans,availableCount,range){
   $('plans').hidden=!range;
   $('transfer-link').hidden=!range||(!plans.length&&availableCount>0);
@@ -257,6 +303,12 @@ function renderPlans(plans,availableCount,range){
   }).join('');
   $('plan-results').innerHTML=(message?`<p class="range-note">${message}</p>`:'')+cards;
 }
+function clearQueryResults(){
+  resetRoomDisplay();
+  for(const id of ['building-hours','building-count'])$(id).hidden=true;
+  renderPlans([],0,false);
+  lastResult=null;
+}
 function render(){
   syncPickers();
   for(const button of document.querySelectorAll('[data-result-view]'))button.setAttribute('aria-pressed',String(button.dataset.resultView===resultView));
@@ -272,9 +324,8 @@ function render(){
     const scopedRooms=allBuildings?allRooms:allRooms.filter(r=>r.building===o.building);
     syncFloors(scopedRooms,o.building);
     if(mode==='range'&&o.end===null){
-      timelineHover?.destroy();timelineHover=null;rulerObserver.disconnect();
-      $('form-error').textContent='';renderPlans([],0,false);lastResult=null;
-      for(const id of ['timeline-legend','building-hours','building-count'])$(id).hidden=true;
+      clearQueryResults();
+      $('form-error').textContent='';
       $('results').innerHTML='';$('end-required').textContent='请选择结束时间';
       if(position)$('location-status').textContent='教学楼已按距离由近到远排列。';
       return;
@@ -298,29 +349,12 @@ function render(){
     $('building-count').hidden=!scopedRooms.length;
     $('building-count').textContent=`${available.length} / ${rooms.length} 间可用`;
     renderPlans(plans,available.length,o.end!==null);
-
-    const onlyFree=$('only-free').checked,matched=new Set(available);
-    const visible=(onlyFree?available:rooms).slice().sort((a,b)=>visibleRoomOrder(a,b,o,matched));
-    const resultLabel=allBuildings?'各教学楼教室':`${o.building}教室`;
-    const emptyRooms=onlyFree?'没有符合条件的教室。取消勾选可查看其他教室。'
-      :allBuildings?'当天暂无教室可查询。':'没有符合条件的教室。可切换教学楼或楼层。';
-    if(resultView==='list'){
-      timelineHover?.destroy();timelineHover=null;rulerObserver.disconnect();rulerScale=null;
-      $('timeline-legend').hidden=true;
-      $('results').innerHTML=visible.length?`<article class="building" aria-label="${esc(resultLabel)}"><div class="room-summary-list" id="room-list" data-timetable-building="${esc(o.building)}">${visible.map(r=>listRoomHTML(r,o)).join('')}</div><button type="button" class="room-toggle" aria-expanded="false" aria-controls="room-list"></button></article>`:`<div class="empty">${emptyRooms}</div>`;
-      const board=$('results').querySelector('[data-timetable-building]');if(board)syncRoomVisibility(board);
-    }else{
-      const scale=timelineScale(data.snapshot.periods,rooms);
-      $('results').innerHTML=visible.length?`<article class="building" aria-label="${esc(resultLabel)}"><div class="room-board" data-timetable-building="${esc(o.building)}"><div class="ruler-scroll">${rulerHTML(scale)}</div><div class="room-scroll" tabindex="0" aria-label="${esc(resultLabel)}时间表，可左右浏览时间"><div class="room-list" id="room-list"><div class="timeline-highlight" aria-hidden="true"></div>${visible.map(r=>roomHTML(r,o,scale)).join('')}</div></div></div><button type="button" class="room-toggle" aria-expanded="false" aria-controls="room-list"></button></article>`:`<div class="empty">${emptyRooms}</div>`;
-      syncRuler(scale);
-    }
+    renderRoomResults(o,rooms,available);
   } catch(e) {
-    timelineHover?.destroy();timelineHover=null;rulerObserver.disconnect();
-    for(const id of ['timeline-legend','building-hours','building-count'])$(id).hidden=true;
+    clearQueryResults();
     const missing=!data.snapshot.queries.some(q=>q.date===$('date').value);
     $('form-error').textContent=missing?'':e.message;
     $('results').innerHTML=missing?'<div class="empty">这一天暂无完整课表，请选择其他日期。</div>':'';
-    renderPlans([],0,false);lastResult=null;
     if(position)$('location-status').textContent='';
   }
 }

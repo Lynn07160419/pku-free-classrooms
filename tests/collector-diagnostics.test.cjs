@@ -3,8 +3,8 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const source=fs.readFileSync('extension/collector-core.js','utf8');
-const template=fs.readFileSync('tests/fixtures/2026-09-28_103104/source-view.html','utf8');
-const fixture=JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_103104/snapshot.json','utf8'));
+const template=fs.readFileSync('tests/fixtures/2026-09-28_100728/source-view.html','utf8');
+const fixture=JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_100728/snapshot.json','utf8'));
 
 async function collect(mode,failDiagnostic=false){
  let clock=Date.parse('2026-11-05T00:00:05+08:00');
