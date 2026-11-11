@@ -14,7 +14,7 @@ const fs=require('node:fs');
  await page.goto((process.env.PKU_SITE_URL||'http://127.0.0.1:8791')+'/');await page.waitForSelector('.room');
  assert.equal(await page.locator('.building').count(),1);
  await page.locator('#start').fill('10:15');await page.locator('#start').dispatchEvent('change');
- const firstRoom=page.locator('.building').first().locator('.room').filter({has:page.locator('.room-name',{hasText:/^101/})});
+ const firstRoom=page.locator('.building').first().locator('.room').filter({has:page.locator('.room-name',{hasText:/^一教 101$/})});
  assert.match(await firstRoom.innerText(),/当前占用/);assert.match(await firstRoom.innerText(),/12:00 后可用，至 15:10/);
  await page.locator('#range-mode').click();await building(page,'一教');
  await page.locator('#start').fill('13:00');await page.locator('#end').fill('18:00');

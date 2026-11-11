@@ -63,7 +63,7 @@ const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_10
  await page.locator('#now-mode').click();await page.locator('#clear-location').click();await page.screenshot({path:'/tmp/pku-buildings-mobile.png'});
  await page.setViewportSize({width:1440,height:1050});await page.screenshot({path:'/tmp/pku-buildings-desktop.png'});
  for(const code of [1,2,3]){const {page:p}=await setup({error:code});await building(p,'文史');await p.locator('#locate').click();assert.match(await p.locator('#location-status').innerText(),/权限|无法|超时/);assert.equal(await p.locator('#building-current').innerText(),'文史');assert(await p.locator('#locate').isEnabled());await p.close();}
- const {page:coarse}=await setup({coords:{latitude:39.99,longitude:116.3,accuracy:3000}});await coarse.locator('#locate').click();assert.match(await coarse.locator('#location-status').innerText(),/定位误差/);assert.equal(await coarse.locator('#building-current').first().innerText(),'一教');
+ const {page:coarse}=await setup({coords:{latitude:39.99,longitude:116.3,accuracy:3000}});await coarse.locator('#locate').click();assert.match(await coarse.locator('#location-status').innerText(),/定位误差/);assert.equal(await coarse.locator('#building-current').first().innerText(),'不限教学楼');
  console.log('Location UI passed: distance-sorted choices, refresh/manual selection preserves order, relocalization reorders, clear restores default order, nearest eligible recommendation, no coordinate upload, keyboard/mobile, failure recovery.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1)});

@@ -12,6 +12,7 @@ async function setup(browser,width,touch=false){
  await context.addInitScript(()=>{const D=Date;globalThis.Date=class extends D{constructor(...args){super(...(args.length?args:['2026-09-28T10:15:00+08:00']));}static now(){return new D('2026-09-28T10:15:00+08:00').getTime();}};});
  await context.route('**/api/data',r=>r.fulfill({json:fixture}));await context.route('**/api/collector/status',r=>r.fulfill({json:fixture.collector}));
  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(base+'/');await page.locator('.room-board').waitFor();
+ await selectQueryBuilding(page,'一教');
  if(await page.locator('.room-toggle').isVisible())await page.locator('.room-toggle').click();
  return {context,page};
 }

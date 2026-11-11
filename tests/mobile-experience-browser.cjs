@@ -46,7 +46,7 @@ async function controlPositions(page,selectors){
   fs.mkdirSync(out,{recursive:true});const browser=await chromium.launch({channel:'chrome',headless:true}),metrics=[];
   try {for(const width of [390,320,768,1440]){
     const {context,page,state,errors}=await setup(browser,width);
-    await page.goto(base+'/');await page.locator('[data-timetable-building]').waitFor();await noOverflow(page);
+    await page.goto(base+'/');await page.locator('[data-timetable-building="all"]').waitFor();await noOverflow(page);
     const visibleControls=page.locator('.query-panel button:visible,.query-panel summary:visible,.results-toolbar button:visible,.results-toolbar input:visible');
     assert.equal(await visibleControls.count(),7,'Mode selection belongs in the main navigation');
     assert.equal(await page.locator('.site-nav a:visible').count(),3);
@@ -93,7 +93,8 @@ async function controlPositions(page,selectors){
     await page.locator('[data-result-view="timeline"]').click();await page.locator('.room-board').waitFor();
     assert(await page.locator('.result-availability #timeline-legend').isVisible());
     assert.deepEqual(await controlPositions(page,resultControls),resultPositions,'The legend must not shift the view or filter controls');
-    await page.reload();assert.equal(await page.locator('[data-result-view="timeline"]').getAttribute('aria-pressed'),'true');
+    await page.reload();await page.locator('[data-timetable-building="all"]').waitFor();
+    assert.equal(await page.locator('[data-result-view="timeline"]').getAttribute('aria-pressed'),'true');
     if(width===390){
       await page.setViewportSize({width:1440,height:844});
       await page.locator('[data-result-view="list"]').click();

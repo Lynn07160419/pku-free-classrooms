@@ -13,9 +13,12 @@ query.rows.push({...query.rows[0],room:'199',...Object.fromEntries(Array.from({l
   for(const viewport of [{width:1440,height:1050},{width:393,height:852}]){
    const page=await returningPage(browser, {viewport});const errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.route('**/api/data',r=>r.fulfill({json:fixture}));
-   await page.goto((process.env.PKU_SITE_URL||'http://127.0.0.1:8791')+'/');await page.waitForSelector('#date option',{state:'attached'});
-   await page.locator('#range-mode').click();await page.locator('#date').selectOption('2026-09-28');
-   await building(page,'一教');await page.locator('#start').fill('13:00');await page.locator('#end').fill('18:00');
+   await page.goto((process.env.PKU_SITE_URL||'http://127.0.0.1:8791')+'/?mode=range');await page.waitForSelector('#date option',{state:'attached'});
+   await page.locator('#date').selectOption('2026-09-28');
+   await page.locator('#start').fill('13:00');await page.locator('#end').fill('18:00');
+   await page.locator('[data-timetable-building="all"]').waitFor();
+   assert.equal(await page.locator('#building-current').innerText(),'不限教学楼');
+   await building(page,'一教');
    assert(await page.locator('.status.free').count()>0);assert.equal(await page.locator('.plan').count(),1);
    assert.match(await page.locator('.plan').innerText(),/换 1 次/);
    assert.doesNotMatch(await page.locator('#plans').innerText(),/没有全程空闲/);
