@@ -55,14 +55,20 @@ async function controlPositions(page,selectors){
       assert.equal(await page.locator('[data-result-view="list"]').getAttribute('aria-pressed'),'true');
       assert.equal(await page.locator('.room-result').first().getAttribute('data-status'),'free');
       const first=await page.locator('.room-result').first().boundingBox();metrics.push({width,first_result_top:first.y});
-      if(width===390)assert(first.y<=300,'First classroom must appear within 300px');
+      const switcher=page.getByRole('navigation',{name:'站点切换'});
+      const switcherHeight=(await switcher.boundingBox()).height;
+      if(width===390){
+        assert(first.y-switcherHeight<=300,'The first classroom must appear within 300px of the app header');
+        assert(first.y+first.height<=844,'The first classroom must fit on the initial screen');
+      }
       assert.equal(await page.locator('.room-result').count(),6,'Only the initial six classroom rows are created');
       await page.screenshot({path:`${out}/classrooms-${width}.png`,fullPage:true});
       await page.locator('.room-toggle').click();assert((await page.locator('.room-result:visible').count())>6);
-      const navTop=(await page.locator('.site-nav').boundingBox()).y;
       await page.evaluate(()=>scrollTo(0,300));
       assert(await page.evaluate(()=>scrollY>0));
-      assert.equal((await page.locator('.site-nav').boundingBox()).y,navTop);
+      assert.equal((await page.locator('body > header').boundingBox()).y,0,'The app header remains sticky');
+      const switcherBox=await switcher.boundingBox();
+      assert(switcherBox.y+switcherBox.height<=0,'The site switcher scrolls out of view');
       await page.locator('.room-toggle').click();
       await page.locator('#locate').click();await page.locator('#locate-label').filter({hasText:'重新定位'}).waitFor();
       await page.locator('#building-selector summary').click();assert.equal(await page.locator('#building-choices button:visible').count(),11);
