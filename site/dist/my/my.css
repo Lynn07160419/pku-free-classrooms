@@ -22,6 +22,8 @@
 #auth-status:empty, #security-status:empty { display: none; }
 #recovery-question { font-size: 1.125rem; font-weight: 600; overflow-wrap: anywhere; }
 .recovery-help { font-size: .875rem; }
+/* Keep normal text input active while an input method composes the answer. */
+input[name="answer"]:not(:focus):not(:placeholder-shown) { -webkit-text-security: disc; }
 .form-row { display: flex; flex-wrap: wrap; gap: 14px; align-items: start; }
 .form-row > * { flex: 1 1 10rem; min-width: 0; }
 .form-row select { margin-top: 7px; }

@@ -77,8 +77,11 @@ async function refresh(page){await page.evaluate(()=>window.dispatchEvent(new Ev
    assert.deepEqual(await page.locator('.study-option strong').allTextContents(),['文史 202','文史 203']);
    await page.locator('#study-min-seats').fill('121');assert.match(await page.locator('#study-capacity-error').innerText(),/最多座位数不能少于/);assert.equal(await page.locator('.study-option').count(),0);
    await page.locator('#study-min-seats').fill('80');await page.locator('#study-max-seats').fill('80');assert.equal(await page.locator('.study-option strong').innerText(),'文史 202');
-   await page.locator('[data-study-building="一教"]').click();assert.equal(await page.locator('.study-option strong').innerText(),'一教 202');
-   await page.locator('[data-study-building="文史"]').click();await page.locator('[data-study-floor="2"]').click();
+   await page.locator('[data-study-building="一教"]').click();
+   assert.equal(await page.locator('#study-buildings [aria-pressed=true]').count(),2);
+   assert.equal(await page.locator('[data-study-floor="2"]').getAttribute('aria-pressed'),'true');
+   assert.deepEqual((await page.locator('.study-option strong').allTextContents()).sort(),['一教 202','文史 202']);
+   await page.locator('[data-study-building="一教"]').click();
    await page.locator('[data-study-mode="system"]').click();assert.equal(await page.locator('.study-option').count(),3);
    await custom(page).click();assert.equal(await page.locator('#study-min-seats').inputValue(),'80');assert.equal(await page.locator('.study-option strong').innerText(),'文史 202');
    await page.locator('#study-max-seats').fill('');await page.locator('#study-min-seats').fill('150');assert.equal(await page.locator('.study-option strong').innerText(),'文史 204');

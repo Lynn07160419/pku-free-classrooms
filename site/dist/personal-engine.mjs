@@ -155,9 +155,10 @@ export function recommendForDay(gap,day,preference='balanced',choice=null,filter
   // Filter the full inventory before ranking and limiting to three choices.
   // Travel checks use the same location and capacity constraints as the results.
   const {config}=day,limited=seats.min!==null||seats.max!==null;
+  const buildings=filter&&new Set(filter.buildings??(filter.building?[filter.building]:[]));
   const rooms=filter?day.rooms.filter(room=>{
     const capacity=limited?roomCapacity(room):null;
-    return (!filter.building||room.building===filter.building)&&(!filter.floor||floorInfo(room,config||{}).key===filter.floor)&&
+    return (!buildings.size||buildings.has(room.building))&&(!filter.floor||floorInfo(room,config||{}).key===filter.floor)&&
       (!limited||(capacity!==null&&(seats.min===null||capacity>=seats.min)&&(seats.max===null||capacity<=seats.max)));
   }):day.rooms;
   for(const building of Object.keys(locations)) {

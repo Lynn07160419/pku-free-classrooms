@@ -35,6 +35,27 @@ async function capture(page, name) {
   if (output) await page.screenshot({path: join(output, name)});
 }
 
+async function composeAnswer(page, field, pinyin, answer) {
+  assert.equal(await field.getAttribute('type'), 'text');
+  await field.fill('');
+  await field.focus();
+  const mask = () => field.evaluate(input => getComputedStyle(input).getPropertyValue('-webkit-text-security'));
+  assert.equal(await mask(), 'none');
+  const inputMethod = await page.context().newCDPSession(page);
+  try {
+    await inputMethod.send('Input.imeSetComposition', {
+      text: pinyin, selectionStart: pinyin.length, selectionEnd: pinyin.length,
+    });
+    assert.equal(await field.inputValue(), pinyin);
+    await inputMethod.send('Input.insertText', {text: answer});
+  } finally {
+    await inputMethod.detach();
+  }
+  assert.equal(await field.inputValue(), answer);
+  await field.blur();
+  assert.equal(await mask(), 'disc');
+}
+
 async function checkFlow(browser, width) {
   const mobile = width < 761;
   const context = await returningContext(browser, {viewport: {width, height: 844}, isMobile: mobile, hasTouch: mobile});
@@ -63,7 +84,7 @@ async function checkFlow(browser, width) {
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.locator('#username').fill(username);
     await page.locator('#auth-password').fill(firstPassword);
-    await fields.locator('[name="answer"]').fill('青禾');
+    await composeAnswer(page, fields.locator('[name="answer"]'), 'qinghe', '青禾');
     await page.getByRole('button', {name: '创建账号', exact: true}).click();
     await page.locator('#timetable').waitFor();
 
@@ -80,11 +101,11 @@ async function checkFlow(browser, width) {
     await logout(page);
     await showQuestion(page, username, question, mobile);
     if (width === 390) await capture(page, 'mobile-answer.png');
-    await page.locator('#recovery-answer').fill('错误');
+    await composeAnswer(page, page.locator('#recovery-answer'), 'cuowu', '错误');
     await page.getByRole('button', {name: '验证答案', exact: true}).click();
     await page.getByText('用户名或密保答案不正确', {exact: true}).waitFor();
     assert(await page.locator('#auth-password').isHidden());
-    await page.locator('#recovery-answer').fill(' 青禾 ');
+    await composeAnswer(page, page.locator('#recovery-answer'), 'qinghe', ' 青禾 ');
     await page.getByRole('button', {name: '验证答案', exact: true}).click();
     const confirm = page.locator('#auth-confirm-password');
     await confirm.waitFor();
@@ -110,12 +131,15 @@ async function checkFlow(browser, width) {
       await settings.getByRole('button', {name: /^密保问题/}).click();
       await page.getByRole('option', {name: '出生地', exact: true}).click();
       await settings.locator('[name="password"]').fill(newPassword);
-      await settings.locator('[name="answer"]').fill('桥北');
+      await composeAnswer(page, settings.locator('[name="answer"]'), 'qiaobei', '桥北');
       await settings.getByRole('button', {name: '保存密保', exact: true}).click();
       await page.getByText('密保已保存。', {exact: true}).waitFor();
       await page.locator('#account-dialog .close-dialog').click();
       await logout(page);
       await showQuestion(page, username, '出生地');
+      await composeAnswer(page, page.locator('#recovery-answer'), 'qiaobei', '桥北');
+      await page.getByRole('button', {name: '验证答案', exact: true}).click();
+      await page.locator('#auth-confirm-password').waitFor();
     }
     assert.deepEqual(pageErrors, []);
   } finally {
@@ -128,7 +152,7 @@ async function checkFlow(browser, width) {
   const browser = await chromium.launch({channel: 'chrome', headless: true});
   try {
     for (const width of [1440, 390, 320]) await checkFlow(browser, width);
-    console.log('Security recovery passed at 1440, 390 and 320px, including registration, wrong answer, password confirmation, sign-in after reset, original course and account settings.');
+    console.log('Security recovery passed at 1440, 390 and 320px with Chinese IME composition, including registration, password reset, course retention and account settings.');
   } finally {
     await browser.close();
   }

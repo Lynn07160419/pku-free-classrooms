@@ -8,7 +8,15 @@ async function showRecurrence(page) {
 }
 async function selectQueryBuilding(page,name){
   await openQueryLocation(page);
-  await page.locator(`[data-choose="${name}"]`).click();
+  const selected=await page.locator('#building-choices [aria-pressed=true]').evaluateAll(
+    buttons=>buttons.map(button=>button.dataset.choose)
+  );
+  if(name!=='all'&&selected.some(building=>building!=='all'&&building!==name)){
+    await page.locator('[data-choose="all"]').click();
+    await openQueryLocation(page);
+  }
+  const choice=page.locator(`[data-choose="${name}"]`);
+  if(name==='all'||await choice.getAttribute('aria-pressed')!=='true')await choice.click();
   if(await page.locator('#building-selector').getAttribute('open')!==null)await page.locator('#building-selector summary').click();
 }
 async function openQueryLocation(page){

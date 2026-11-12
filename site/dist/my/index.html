@@ -52,7 +52,7 @@
         <fieldset id="register-recovery-fields" class="stack" hidden disabled></fieldset>
         <fieldset id="recovery-challenge" class="stack" hidden disabled>
           <p id="recovery-question"></p>
-          <label>密保答案<input id="recovery-answer" name="answer" type="password" autocomplete="off" required aria-describedby="recovery-question"></label>
+          <label>密保答案<input id="recovery-answer" name="answer" type="text" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required aria-describedby="recovery-question"></label>
         </fieldset>
         <label hidden>确认新密码<input id="auth-confirm-password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required disabled></label>
       </fieldset>
@@ -85,7 +85,7 @@
   <div class="dialog-heading"><h2 id="study-heading">自习</h2><button type="button" class="quiet close-dialog" aria-label="关闭自习推荐">×</button></div>
   <div id="study-modes" class="study-modes" role="group" aria-label="自习推荐方式"><button type="button" data-study-mode="system" aria-pressed="true">系统推荐</button><button type="button" data-study-mode="custom" aria-pressed="false">自定义</button></div>
   <div id="study-custom" class="study-custom" hidden>
-    <div class="study-filter-row"><span class="study-filter-label">地点</span><div id="study-buildings" class="study-filter-choices" role="group" aria-label="自定义教学楼"></div></div>
+    <div class="study-filter-row"><span class="study-filter-label">地点 <small>可多选</small></span><div id="study-buildings" class="study-filter-choices" role="group" aria-label="自定义教学楼，可多选"></div></div>
     <div id="study-floor-filter" class="study-filter-row" hidden><span class="study-filter-label">楼层 <small>选填</small></span><div id="study-floors" class="study-filter-choices" role="group" aria-label="自定义楼层"></div></div>
     <div class="study-filter-row"><span class="study-filter-label" id="study-seats-label">座位数 <small>选填</small></span><div class="study-seat-range" role="group" aria-labelledby="study-seats-label"><input id="study-min-seats" type="number" min="1" step="1" inputmode="numeric" placeholder="最少" aria-label="最少座位数" aria-describedby="study-capacity-error"><span>至</span><input id="study-max-seats" type="number" min="1" step="1" inputmode="numeric" placeholder="最多" aria-label="最多座位数" aria-describedby="study-capacity-error"><span>座</span></div><p id="study-capacity-error" class="error" role="alert"></p></div>
   </div>
@@ -168,7 +168,7 @@
     </select>
   </label>
   <label class="custom-recovery-question" hidden>自定义问题<input name="custom_question" autocomplete="off" placeholder="4–80 个字符" required disabled></label>
-  <label>密保答案<input name="answer" type="password" autocomplete="off" placeholder="2–128 个字符" required></label>
+  <label>密保答案<input name="answer" type="text" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="2–128 个字符" required></label>
   <p class="muted recovery-help">知道用户名的人可以看到题目，题目里请勿填写个人信息。答案可以自定，请使用只有你知道的内容。</p>
 </template>
 

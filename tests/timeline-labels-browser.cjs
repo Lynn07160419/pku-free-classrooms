@@ -102,7 +102,12 @@ async function touchGesture(page,context,start,axis='y'){
    await send('pointerdown');await send('pointermove',6,6);await send('pointerup',6,6);assert.equal(await page.locator('.has-crosshair').count(),0);
    await send('pointerdown');await page.evaluate(()=>window.scrollBy(0,10));await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));await send('pointerup');assert.equal(await page.locator('.has-crosshair').count(),0);
    p=await pointFor(page,530,540);await page.touchscreen.tap(p.x,p.y);await selection(page,[530,540]);
-   await page.locator('#building-selector summary').tap();await page.locator('[data-choose="二教"]').tap();await page.locator('#building-selector summary').tap();assert.equal(await page.locator('.has-crosshair').count(),0);await baseline(page);
+   await page.locator('#building-selector summary').tap();
+   await page.locator('[data-choose="二教"]').tap();
+   await page.locator('[data-choose="一教"]').tap();
+   await page.locator('#building-selector summary').tap();
+   assert.equal(await page.locator('#building-current').innerText(),'二教');
+   assert.equal(await page.locator('.has-crosshair').count(),0);await baseline(page);
    await page.addStyleTag({content:':root{font-size:200%}'});
    await page.waitForFunction(()=>parseFloat(document.querySelector('.ruler-tick:nth-child(2)').style.left)>=80);await baseline(page);
    p=await pointFor(page,530,540,0);await page.touchscreen.tap(p.x,p.y);await selection(page,[530,540]);await spaced(page);

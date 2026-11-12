@@ -16,7 +16,7 @@ function classroomSteps() {
     },
     {
       target: '.building-picker', title: '选择教学楼和楼层',
-      description: '默认查询所有教学楼。点开地点可选择教学楼和楼层。点「离我最近」并允许定位后，教学楼会按距离排序。',
+      description: '默认查询所有教学楼。点开地点可选多栋教学楼，再筛选楼层。点「离我最近」并允许定位后，教学楼会按距离排序。',
     },
     {
       target: '#only-free-control', title: '查看可用教室',

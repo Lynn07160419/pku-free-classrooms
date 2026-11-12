@@ -32,7 +32,10 @@ const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_10
  assert.deepEqual(await order(page),defaultOrder);
  assert.equal(await page.locator('#building-choices button').count(),11);
  await openLocation(page);await page.locator('[data-choose="一教"]').click();assert.equal(await page.locator('.building').count(),1);assert.equal(await page.locator('[data-choose="一教"]').getAttribute('aria-pressed'),'true');
- await page.locator('[data-choose="三教"]').focus();await page.keyboard.press('Enter');assert.equal(await page.locator('#building-current').innerText(),'三教');
+ await page.locator('[data-choose="三教"]').focus();await page.keyboard.press('Enter');
+ assert.equal(await page.locator('#building-current').innerText(),'一教、三教');
+ assert.equal(await page.locator('[data-choose="一教"]').getAttribute('aria-pressed'),'true');
+ assert.equal(await page.locator('[data-choose="三教"]').getAttribute('aria-pressed'),'true');
  await page.locator('[data-floor="2"]').click();
  const requests=[];page.on('request',r=>requests.push(r.url()));
  await page.locator('#locate').click();assert.equal(await page.evaluate(()=>window.geoCalls),1);await openLocation(page);assert(await page.locator('#floor-picker').isVisible());assert.equal(await page.locator('[data-floor=""]').getAttribute('aria-pressed'),'true');

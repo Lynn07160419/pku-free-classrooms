@@ -53,10 +53,38 @@ const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_10
  assert((await page.locator('.room-name').allTextContents()).every(x=>x.startsWith('1')));
  for(const label of await page.locator('.plan-step small').allTextContents())assert.match(label,/一教 1\d\d/);
  await floor(page,'3');await page.locator('#start').fill('08:00');assert.equal(await page.locator('.plan').count(),1);for(const label of await page.locator('.plan-step small').allTextContents())assert.match(label,/一教 3\d\d/);
+ await location(page);
+ await page.locator('[data-choose="四教"]').click();
+ assert.equal(await page.locator('#building-current').innerText(),'一教、四教');
+ assert.deepEqual(await page.locator('#floor-choices button').allTextContents(),['全部楼层','1层','2层','3层','4层','5层']);
+ assert.equal(await page.locator('[data-floor="3"]').getAttribute('aria-pressed'),'true');
+ await page.locator('#building-selector summary').click();
+ const selectedLabels=fixture.snapshot.queries
+   .filter(q=>q.date==='2026-09-28'&&['一教','四教'].includes(q.building))
+   .flatMap(q=>q.rows.filter(r=>String(r.room).startsWith('3')).map(r=>`${q.building} ${r.room}`));
+ assert.match(await page.locator('#building-count').innerText(),new RegExp(`/ ${selectedLabels.length} 间可用`));
+ const expand=page.locator('.room-toggle');
+ if(await expand.isVisible()&&await expand.getAttribute('aria-expanded')==='false')await expand.click();
+ assert.deepEqual((await page.locator('.room-name').allTextContents()).sort(),selectedLabels.sort());
+ for(const plan of await page.locator('.plan').all()){
+   const names=await plan.locator('.plan-step small').allTextContents();
+   assert(names.every(name=>/^(一教|四教) 3\d\d$/.test(name)&&name.split(' ')[0]===names[0].split(' ')[0]));
+ }
+ await page.locator('#now-mode').click();
+ await page.locator('#refresh').click();
+ await page.waitForFunction(()=>!document.getElementById('refresh').disabled);
+ assert.equal(await page.locator('#building-current').innerText(),'一教、四教');
+ assert.equal(await page.locator('[data-floor="3"]').getAttribute('aria-pressed'),'true');
+ await location(page);
+ await page.locator('[data-choose="四教"]').click();
+ assert.equal(await page.locator('#building-current').innerText(),'一教');
+ await page.locator('[data-choose="一教"]').click();
+ assert.equal(await page.locator('#building-current').innerText(),'不限教学楼');
+ assert(await page.locator('#floor-picker').isHidden());
  await page.screenshot({path:'/tmp/pku-floor-desktop.png'});
  await page.setViewportSize({width:390,height:844});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:'/tmp/pku-floor-mobile.png'});
  await page.addStyleTag({content:':root {font-size:200%}'});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  assert.deepEqual(errors,[]);
- console.log('Floor UI passed: counts, keyboard, date/refresh persistence, all-building scope, cross-building reset, filtered plans, mobile/200% text.');
+ console.log('Floor UI passed: counts, keyboard, date/refresh persistence, multiple buildings, same-building plans, mobile/200% text.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1)});
