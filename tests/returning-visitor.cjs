@@ -3,7 +3,7 @@ async function markReturning(visitor) {
   await visitor.addInitScript(() => {
     if (location.origin !== 'null') {
       localStorage.setItem('xushi-guide:done', 'seen');
-      localStorage.setItem('quna:release:2026-11-16-course-entry', 'seen');
+      localStorage.setItem('quna:release:2026-11-16-course-import', 'seen');
       // These existing feature suites exercise the full graphical timetables.
       // First-visit/default list and agenda behavior is tested separately.
       for(const device of ['mobile','desktop']){

@@ -22,7 +22,8 @@ class Handler(SimpleHTTPRequestHandler):
         return self.headers.get('Host') in (f'127.0.0.1:{self.server.server_port}', f'localhost:{self.server.server_port}')
 
     def end_headers(self):
-        self.send_header('Cache-Control', 'no-store')
+        asset_path = urlsplit(self.path).path
+        self.send_header('Cache-Control', 'public, max-age=86400' if asset_path.startswith('/ocr-assets/') and not asset_path.endswith('/worker.mjs') else 'no-store')
         origin = self.headers.get('Origin', '')
         if not urlsplit(self.path).path.startswith(('/api/auth/', '/api/me')) and re.fullmatch(r'chrome-extension://[a-p]{32}', origin):
             self.send_header('Access-Control-Allow-Origin', origin)
@@ -43,6 +44,22 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_error(403)
             return
         path = urlsplit(self.path).path
+        if path.startswith('/ocr-assets/'):
+            name = path.removeprefix('/ocr-assets/')
+            if not re.fullmatch(r'[A-Za-z0-9_.-]+', name):
+                self.send_error(404)
+                return
+            asset = ROOT / '.runtime/browser-ocr/assets' / name
+            if not asset.is_file():
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/wasm' if name.endswith('.wasm') else 'text/javascript' if name.endswith(('.js', '.mjs')) else 'application/octet-stream')
+            self.send_header('Content-Length', str(asset.stat().st_size))
+            self.end_headers()
+            with asset.open('rb') as stream:
+                self.copyfile(stream, self.wfile)
+            return
         if self.personal_request(path):
             return
         if path == '/api/collector/status':
@@ -140,7 +157,8 @@ if __name__ == '__main__':
     from personal_api import PersonalAPI
     for host in (f'127.0.0.1:{args.port}', f'localhost:{args.port}'):
         PERSONAL[host] = PersonalAPI(os.environ.get('CLASSROOM_PERSONAL_DB', ROOT / '.runtime/personal-dev.sqlite3'),
-                                     f'http://{host}', secure=False)
+                                     f'http://{host}', secure=False,
+                                     image_import=(ROOT / '.runtime/browser-ocr/assets/manifest.json').exists())
     COLLECTOR = Collector(ROOT)
     server = ThreadingHTTPServer(('127.0.0.1', args.port), Handler)
     print(f'Local preview: http://127.0.0.1:{args.port}', flush=True)

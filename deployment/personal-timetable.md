@@ -32,6 +32,7 @@
 | POST `/api/auth/security-question` | 凭当前 `password` 保存题目和答案 |
 | POST `/api/auth/logout`、`password`、`delete` | 退出、改密码、删除账号；后两者需当前密码 |
 | GET/POST `/api/me/courses` | 读取自己的课程系列／新增课程 |
+| POST `/api/me/import/courses` | 批量导入已核对的课程 JSON；1–80 条、整批校验、重复跳过，要求登录和 CSRF |
 | PATCH/DELETE `/api/me/courses/{id}` | 修改／取消；必填 version、scope；局部操作还需 original_date |
 | POST `/api/me/courses/preview` | 校验结构化循环规则并返回前三次日期 |
 | GET `/api/me/calendar?start=…&end=…` | 展开日期范围内课程，包括从范围外改入的单次课程 |
@@ -39,6 +40,8 @@
 | GET `/api/me` | 当前用户和课表修订号 |
 
 课程只按已登录用户查询。客户端传入其他用户的课程 ID 也无法读取或修改。循环按首次日期和星期一起校验，截止日期包含当天。取消次数不会补排；“本次及以后”按原始上课日期切分，保留过去课程和仍适用的单次例外。前端会将计划次数转换为从该次开始的剩余次数。整个系列编辑保留仍有对应原始日期的单次例外。
+
+截图及 Excel / CSV 导入由 `CLASSROOM_COURSE_IMPORT=1` 显式启用，识别和文件解析在浏览器运行，服务器不接收原图或表格。批量接口的正文上限为 128 KiB，其他个人写接口仍为 32 KiB；账号仍最多保存 500 个课程系列。构建、Nginx 资源配置与回退方法见 [浏览器课表导入](../research/browser-course-import-2026-11-16.md)。
 
 自习教室选择通过 `PATCH /api/me/preferences` 的 `study_choice` 写入现有用户偏好，含 `key`（`日期|时段类型|开始分钟|结束分钟`）、`building`、`room`。服务端在事务中合并单个时段，保留其他设备的选择和距离偏好，最多保存最近 100 次选择，并增加账号修订号。无需数据库迁移。前端每次重新计算所有可用教室后才应用已选方案；已占用、关闭或不再满足移动时间的教室不会强行保留。修改课程导致空档改变时，新的空档重新推荐。
 

@@ -7,6 +7,7 @@ import {floorOptions,floorLabel} from '../floors.mjs';
 import {courseLocations,isSportsLocation} from '../course-locations.mjs';
 import {studySlots,prepareStudyDay,recommendForDay,roomCapacity,capacityRange,savedStudyChoices,addDays,schoolPeriods} from '../personal-engine.mjs';
 import {scheduleWindow,scheduleLanes,schedulePosition,scheduleMinuteHeight} from './schedule-layout.mjs';
+import {installCourseImport} from './course-import.mjs';
 
 const $=id=>document.getElementById(id), days=['一','二','三','四','五','六','日'];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -63,6 +64,13 @@ async function api(path,body,method=body===undefined?'GET':'POST',{signal,timeou
   } finally {clearTimeout(timeout);signal?.removeEventListener('abort',abort);}
 }
 
+const courseImport=installCourseImport({api,onManual:()=>openEditor(),onImported:async result=>{
+  selectedDate=beijingNow().date;
+  await loadCalendar();
+  if(!calendar.events.length){selectedDate=result.first_date;await loadCalendar();}
+  $('notice').textContent=`已导入 ${result.imported} 条课程安排${result.skipped?`，跳过 ${result.skipped} 条相同安排`:''}。`;
+}});
+
 function acceptSession(result) {
   const old=session.user?.username, name=result.user?.username;
   if(old===name&&result.user&&result.user.revision<session.user.revision)return;
@@ -74,6 +82,7 @@ function acceptSession(result) {
     $('course-form').reset();$('account-dialog').querySelectorAll('form').forEach(f=>f.reset());
   }
   session={user:result.user,csrf:result.csrf};
+  courseImport.setEnabled(!!result.user&&!!result.features?.course_image_import);
   preference=result.preferences?.proximity||'balanced';
   studyChoices=result.preferences?.study_choices||{};
   $('proximity').value=preference;
@@ -925,7 +934,7 @@ function openEditor(c=null,scope='all',event=null){
   recurrenceFields();$('next-class-week').value=c?String(phase||1):'';initialPhase=String(phase);initialSchedule=scheduleKey();
   $('course-dialog').showModal();$('course-dialog').querySelector('.course-form-body').scrollTop=0;schedulePreview();
 }
-$('add-course').onclick=()=>openEditor();
+$('add-course').onclick=()=>{if(!courseImport.open())openEditor();};
 $('course-form').oninput=e=>{
   if(e.target.tagName==='SELECT'||e.target.type==='checkbox'||e.target.type==='date')return;
   if(e.target.id==='course-room'){$('room-error').textContent='';$('course-room').setAttribute('aria-invalid','false');}

@@ -19,7 +19,7 @@ async function checkRangeSpotlight(page, guide) {
 
 async function scenario(browser, viewport, test) {
   const context = await browser.newContext({viewport,hasTouch:viewport.width<=760});
-  await context.addInitScript(() => localStorage.setItem('quna:release:2026-11-16-course-entry','seen'));
+  await context.addInitScript(() => localStorage.setItem('quna:release:2026-11-16-course-import','seen'));
   try {
     const page = await context.newPage();
     const errors = [];
@@ -88,17 +88,17 @@ async function scenario(browser, viewport, test) {
     });
 
     await scenario(browser, {width:393,height:852}, async (page, guide, skip) => {
-      const profile = {user:{username:'guide-fixture',revision:1}, csrf:'fixture', preferences:{proximity:'balanced',study_choices:{}}};
+      const profile = {user:{username:'guide-fixture',revision:1}, csrf:'fixture', features:{course_image_import:true}, preferences:{proximity:'balanced',study_choices:{}}};
       await page.route('**/api/auth/session', route => route.fulfill({json:profile}));
       await page.route('**/api/me/calendar?*', route => route.fulfill({json:{...profile,courses:[],events:[]}}));
       await visit(page, '/my/');
       await guide.getByRole('heading', {name:'添加课程'}).waitFor();
       await page.locator('#add-course').tap();
-      await page.locator('#course-dialog').waitFor();
+      await page.locator('#course-entry-dialog').waitFor();
       await guide.waitFor({state:'hidden'});
-      await page.locator('#course-dialog .close-dialog').tap();
+      await page.locator('#course-entry-dialog .quiet').tap();
       await guide.waitFor({state:'visible'});
-      assert.match(await guide.locator('#guide-description').innerText(), /刚才打开的是课程编辑器/);
+      assert.match(await guide.locator('#guide-description').innerText(), /截图、Excel \/ CSV 或手动输入/);
       await guide.getByRole('button', {name:'下一步'}).click();
       await page.locator('#week-view').tap();
       assert.equal(await page.locator('#week-view').getAttribute('aria-pressed'),'true');

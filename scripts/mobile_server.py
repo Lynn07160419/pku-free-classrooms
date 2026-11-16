@@ -136,7 +136,8 @@ def application(environ, start_response):
                 with _app_lock:
                     if _personal is None:
                         _personal = PersonalAPI(os.environ.get('CLASSROOM_PERSONAL_DB', '/var/lib/pku-classrooms/personal.sqlite3'),
-                                                os.environ.get('CLASSROOM_ORIGIN', 'https://39.96.206.228'))
+                                                os.environ.get('CLASSROOM_ORIGIN', 'https://39.96.206.228'),
+                                                image_import=os.environ.get('CLASSROOM_COURSE_IMPORT') == '1')
             return _personal(environ, start_response)
         except (OSError, sqlite3.Error):
             body = json.dumps({'error': '个人课表暂时不可用，请稍后重试'}, ensure_ascii=False).encode()

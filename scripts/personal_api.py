@@ -103,11 +103,14 @@ def study_choice(value):
 
 
 class PersonalAPI:
-    def __init__(self, database, origin='https://39.96.206.228', secure=True, now=None):
+    def __init__(self, database, origin='https://39.96.206.228', secure=True, now=None, image_import=False):
         self.database, self.origin, self.secure = Path(database), origin.rstrip('/'), secure
         self.host = urlsplit(self.origin).netloc
         self.cookie_name = '__Host-pku_session' if secure else 'pku_dev_session'
         self.now = now or time.time
+        # Both local preview and HTTPS deployment opt in explicitly. Imports
+        # keep the same session, origin and CSRF checks as manual course writes.
+        self.image_import = bool(image_import)
         self.database.parent.mkdir(parents=True, exist_ok=True)
         with self.db() as db:
             db.executescript('''
@@ -214,7 +217,8 @@ class PersonalAPI:
                    'has_recovery_question': bool(user['has_recovery_question'])} if user else None
         return {'user': account,
                 'preferences': json.loads(user['preferences']) if user else DEFAULT_PREFERENCES,
-                'csrf': digest('csrf:' + token)}
+                'csrf': digest('csrf:' + token),
+                **({'features': {'course_image_import': True}} if self.image_import else {})}
 
     def client_ip(self, env):
         remote = env.get('REMOTE_ADDR', 'unknown')
@@ -245,6 +249,9 @@ class PersonalAPI:
 
     def request(self, env, headers):
         path, method = env.get('PATH_INFO', ''), env.get('REQUEST_METHOD', '')
+        importing = path == '/api/me/import/courses'
+        if importing and not self.image_import:
+            raise APIError(404, '课表导入暂未开放')
         if env.get('HTTP_HOST', '') != self.host or env.get('HTTP_SEC_FETCH_SITE') == 'cross-site':
             raise APIError(403, '请从本站页面操作')
         supplied_origin = env.get('HTTP_ORIGIN')
@@ -272,7 +279,8 @@ class PersonalAPI:
                     length = int(env.get('CONTENT_LENGTH') or 0)
                 except ValueError:
                     raise Invalid('请求长度无效')
-                if not 0 < length <= MAX_BODY:
+                limit = 128 * 1024 if importing else MAX_BODY
+                if not 0 < length <= limit:
                     raise APIError(413, '请求内容过大或为空')
                 body = json.loads(env['wsgi.input'].read(length))
                 if not isinstance(body, dict):
@@ -294,6 +302,8 @@ class PersonalAPI:
                     raise APIError(401, '登录已过期，请重新登录')
             if path == '/api/me' and method == 'GET':
                 return self.profile(db, user_id, token)
+            if path == '/api/me/import/courses' and method == 'POST':
+                return self.import_courses(db, user_id, body)
             if path == '/api/me/preferences':
                 if method == 'PATCH':
                     if not body or set(body) - {'proximity', 'study_choice'}:
@@ -361,6 +371,43 @@ class PersonalAPI:
                     events.extend(expand(course, start, end, exceptions, course['before_date']))
                 return {'events': mark_conflicts(events), 'courses': courses, **self.profile(db, user_id, token)}
             raise APIError(404, '接口不存在')
+
+    @staticmethod
+    def import_courses(db, user_id, body):
+        raw = body.get('courses')
+        if not isinstance(raw, list) or not 1 <= len(raw) <= 80:
+            raise Invalid('每次请导入 1 至 80 条课程安排')
+        # Validate the entire batch before writing anything.
+        courses = []
+        for index, item in enumerate(raw, 1):
+            try:
+                courses.append(validate_course(item))
+            except Invalid as exc:
+                raise Invalid(f'第 {index} 条课程：{exc}')
+        def identity(course):
+            return json.dumps({k: v for k, v in course.items() if k not in ('id', 'version', 'before_date', 'started')}, sort_keys=True)
+        existing = list(db.execute('SELECT * FROM courses WHERE user_id=?', (user_id,)))
+        seen = {identity(json.loads(row['payload'])) for row in existing if row['before_date'] is None
+                and not db.execute('SELECT 1 FROM exceptions WHERE course_id=? LIMIT 1', (row['id'],)).fetchone()}
+        unique, skipped = [], 0
+        for course in courses:
+            key = identity(course)
+            if key in seen:
+                skipped += 1
+            else:
+                seen.add(key)
+                unique.append(course)
+        if len(existing) + len(unique) > 500:
+            raise Invalid('最多保存 500 个课程系列，请先整理旧课表')
+        ids = []
+        for course in unique:
+            key = secrets.token_hex(16)
+            db.execute('INSERT INTO courses(id,user_id,payload) VALUES (?,?,?)', (key, user_id, json.dumps(course)))
+            ids.append(key)
+        if ids:
+            PersonalAPI.bump(db, user_id)
+        return {'imported': len(ids), 'skipped': skipped, 'ids': ids,
+                'first_date': min(c['start_date'] for c in courses)}
 
     @staticmethod
     def courses(db, user_id):

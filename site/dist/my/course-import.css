@@ -1,0 +1,82 @@
+#course-entry-dialog { width:440px; padding:16px 24px 12px; }
+#course-entry-dialog .dialog-heading { margin-bottom:4px; }
+#course-entry-dialog h2 { font-size:1.25rem; }
+#course-entry-dialog .quiet { width:44px; height:44px; padding:0; }
+.course-entry-options { display:grid; }
+.course-entry-options button { display:flex; align-items:center; gap:16px; min-height:88px; padding:16px 4px; border:0; border-radius:0; background:transparent; text-align:left; color:inherit; font:inherit; }
+.course-entry-options button+button { border-top:1px solid var(--line); }
+.course-entry-options button:hover { color:var(--red); background:var(--selected); }
+.course-entry-options svg { width:26px; height:26px; flex-shrink:0; color:var(--red); }
+.course-entry-options span { min-width:0; }
+.course-entry-options strong { display:block; font-size:1.125rem; font-weight:600; }
+.course-entry-options small { display:block; font-size:.875rem; color:var(--muted); line-height:1.5; margin-top:6px; }
+#course-import-dialog { width:940px; max-width:calc(100vw - 32px); padding:0; overflow:hidden; }
+#course-import-dialog[data-mode=table] { width:760px; }
+#course-import-dialog[open] { display:flex; flex-direction:column; }
+#course-import-dialog .dialog-heading { margin:0; padding:12px 20px; border-bottom:1px solid var(--line); flex-shrink:0; }
+#course-import-dialog h2 { font-size:1.25rem; }
+.import-beta { margin:4px 0 0; font-size:.875rem; line-height:1.5; color:var(--muted); }
+#import-close { width:44px; height:44px; padding:0; flex-shrink:0; }
+#course-import-form { display:flex; flex-direction:column; min-height:0; }
+.course-import-body { overflow-y:auto; overscroll-behavior:contain; padding:16px 20px; min-height:0; }
+.import-pick { display:flex; align-items:center; flex-wrap:wrap; gap:8px 16px; }
+.import-pick p { flex-basis:100%; margin:0; line-height:1.6; }
+.import-file-button { background:var(--selected); color:var(--red); min-height:44px; }
+.import-pick a { display:flex; align-items:center; min-height:44px; font-size:.875rem; }
+#import-file-name { font-size:.875rem; overflow-wrap:anywhere; }
+#import-file-name:empty { display:none; }
+.import-file-heading { display:flex; align-items:center; gap:12px; justify-content:space-between; margin-bottom:12px; }
+.import-file-heading p { margin:0; min-width:0; }
+#change-import-file { min-height:44px; color:var(--red); font-size:.875rem; white-space:nowrap; }
+#course-import-dialog.has-file .import-pick { display:none; }
+#import-sheet-label { display:block; max-width:100%; font-size:.875rem; color:var(--muted); }
+#course-import-dialog #import-sheet-label select { max-width:320px; }
+#import-sheet-label small { display:block; margin-top:4px; font-size:.875rem; }
+.import-pick .muted { font-size:.875rem; }
+#import-error:empty, #import-status:empty, .import-row-error:empty { display:none; }
+#import-status { margin:16px 0; line-height:1.6; }
+.import-semester { display:flex; gap:12px 20px; align-items:end; flex-wrap:wrap; padding:4px 0 20px; }
+.import-semester label { width:220px; max-width:100%; }
+.import-semester .muted { font-size:.875rem; }
+.import-review-layout { display:grid; grid-template-columns:minmax(0, .85fr) minmax(0, 1.15fr); gap:24px; align-items:start; }
+#course-import-dialog[data-mode=table] .import-review-layout { grid-template-columns:minmax(0,1fr); }
+#import-original { position:sticky; top:0; min-width:0; }
+#import-original summary, #import-text summary, .import-source summary { min-height:44px; display:flex; align-items:center; color:var(--muted); text-decoration:underline; text-underline-offset:4px; }
+#import-preview { display:block; width:100%; height:auto; }
+.import-course { padding:12px 0; border-bottom:1px solid var(--line); }
+.import-course:first-child { padding-top:0; }
+.import-row-heading { display:flex; align-items:start; gap:8px; }
+.import-select { width:20px; height:20px; margin:12px 0 !important; flex-shrink:0; }
+.import-row-heading > details { min-width:0; flex:1; }
+.import-row-heading > details > summary { display:flex; gap:8px; align-items:start; min-height:44px; padding:10px 0; line-height:1.5; }
+.import-row-caption { overflow-wrap:anywhere; flex:1; font-weight:600; }
+.import-edit-hint { color:var(--red); font-size:.875rem; white-space:nowrap; font-weight:400; }
+.import-row-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+#import-original-link { display:block; font-size:.875rem; }
+.import-select, .import-confirm input { accent-color:var(--red); }
+.import-row-fields label, .import-semester label { font-size:.875rem; color:var(--muted); min-width:0; }
+#course-import-dialog input:not([type=checkbox]), #course-import-dialog select { font-size:1rem; color:#202a36; min-width:0; max-width:100%; }
+#course-import-dialog [aria-invalid=true] { border-color:var(--red); }
+.import-confirm { display:flex; align-items:center; gap:8px; min-height:44px; margin-top:16px; font-size:.875rem; }
+.import-confirm input { width:20px; height:20px; flex-shrink:0; }
+.import-warning { color:#815d20; font-size:.875rem; line-height:1.6; }
+#course-import-dialog pre { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; font-size:.875rem; color:var(--muted); }
+#course-import-dialog .form-actions { margin:0; padding:12px 20px; border-top:1px solid var(--line); flex-shrink:0; flex-wrap:wrap; }
+#import-back { color:var(--muted); min-height:44px; font-size:.875rem; margin-right:auto; }
+#import-count { font-size:.875rem; }
+#confirm-import { margin-left:auto; min-height:44px; }
+@media(max-width:760px) {
+  #course-entry-dialog { padding:12px 18px; }
+  #course-import-dialog, #course-import-dialog[data-mode=table] { inset:0; width:100%; height:100dvh; max-width:none; max-height:none; margin:0; border-radius:0; }
+  #course-import-dialog .dialog-heading { padding:max(8px,env(safe-area-inset-top)) 16px 8px; }
+  .course-import-body { padding:16px; }
+  .import-review-layout { grid-template-columns:minmax(0,1fr); gap:12px; }
+  #import-original { position:static; }
+  .import-semester { gap:8px; }
+  #course-import-dialog .form-actions { padding:8px 16px max(8px,env(safe-area-inset-bottom)); gap:4px 12px; }
+  #import-count { flex-basis:100%; order:-1; }
+  #import-count:empty { display:none; }
+}
+@media(max-width:360px) {
+  .import-row-fields { grid-template-columns:minmax(0,1fr); }
+}

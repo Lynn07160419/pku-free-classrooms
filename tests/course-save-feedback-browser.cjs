@@ -10,7 +10,7 @@ async function fresh(browser,width=390){
   const context=await browser.newContext({viewport:{width,height:width>760?1000:844},reducedMotion:'reduce'});
   await context.addInitScript(()=>{
     localStorage.setItem('xushi-guide:done','seen');
-    localStorage.setItem('quna:release:2026-11-16-course-entry','seen');
+    localStorage.setItem('quna:release:2026-11-16-course-import','seen');
     const D=Date;globalThis.Date=class extends D{constructor(...args){super(...(args.length?args:['2026-11-05T09:00:00+08:00']));}static now(){return new D('2026-11-05T09:00:00+08:00').getTime();}};
   });
   const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));

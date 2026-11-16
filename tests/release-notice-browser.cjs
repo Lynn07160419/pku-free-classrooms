@@ -6,7 +6,7 @@ const out='.runtime/course-save-feedback/release';
 const errors=[];
 async function pageFor(browser,width,returning=true){
   const context=await browser.newContext({viewport:{width,height:width>760?900:844},reducedMotion:'reduce'});
-  if(returning)await context.addInitScript(()=>localStorage.setItem('xushi-guide:done','seen'));
+  if(returning)await context.addInitScript(()=>{localStorage.setItem('xushi-guide:done','seen');localStorage.setItem('quna:release:2026-11-16-course-entry','seen');});
   const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
   return {context,page,notice:page.locator('.release-notice')};
 }
@@ -24,7 +24,7 @@ async function mockAccount(page){
       if(width===390)await mockAccount(page);
       await page.goto(base+(width===390?'/my/':'/'));await notice.waitFor();
       assert.equal(await notice.locator('h2').innerText(),'新版本已发布！');
-      assert.equal(await notice.locator('#release-notice-message').innerText(),'修复了课表录入界面操作反人类 的问题。欢迎记录你的第一节课～');
+      assert.equal(await notice.locator('#release-notice-message').innerText(),'课表截图识别、Excel/CSV 导入功能正在火热测试中');
       if(width===390){
         await page.locator('#timetable').waitFor({state:'visible'});
         assert(await notice.isVisible(),'Loading an existing account must not dismiss the notice');

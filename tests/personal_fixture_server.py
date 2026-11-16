@@ -13,7 +13,7 @@ import serve
 from personal_api import PersonalAPI
 from personal_calendar import BUILDINGS
 
-parser=argparse.ArgumentParser();parser.add_argument('--port',type=int,default=0);args=parser.parse_args()
+parser=argparse.ArgumentParser();parser.add_argument('--port',type=int,default=0);parser.add_argument('--image-import',action='store_true');args=parser.parse_args()
 fixture=json.loads((ROOT/'tests/fixtures/2026-09-28_100728/snapshot.json').read_text())
 fixture['fetched_at']='2026-11-05T12:00:00+08:00'
 fixture['queries']=[]
@@ -37,6 +37,7 @@ class Handler(serve.Handler):
 with tempfile.TemporaryDirectory(prefix='pku-personal-browser-') as tmp:
     server=ThreadingHTTPServer(('127.0.0.1',args.port),Handler)
     host=f'127.0.0.1:{server.server_port}'
-    serve.PERSONAL[host]=PersonalAPI(Path(tmp)/'test.sqlite3','http://'+host,secure=False)
+    serve.PERSONAL[host]=PersonalAPI(Path(tmp)/'test.sqlite3','http://'+host,secure=False,
+                                   image_import=args.image_import)
     print(json.dumps({'url':'http://'+host}),flush=True)
     server.serve_forever()

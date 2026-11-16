@@ -43,9 +43,11 @@ function classroomSteps() {
 const timetableSteps = [
   {
     target: '#add-course', title: '添加课程',
-    description: '试着点「添加课程」打开编辑器，关闭后可以接着看教程。',
+    description: '试着点「添加课程」，关闭弹窗后可以接着看教程。',
     action: '#add-course',
-    feedback: () => '刚才打开的是课程编辑器。填好时间和地点后，就可以保存课程。',
+    feedback: button => button.dataset.importChoices === 'true'
+      ? '可以选择截图、Excel / CSV 或手动输入。导入后先核对，再保存到课表。'
+      : '刚才打开的是课程编辑器。填好时间和地点后，就可以保存课程。',
   },
   {
     target: '.view-controls', title: '切换课表视图',

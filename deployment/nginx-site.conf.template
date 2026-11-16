@@ -11,6 +11,7 @@ server {
     client_max_body_size 2m;
     add_header X-Content-Type-Options nosniff always;
     add_header Referrer-Policy same-origin always;
+    include /opt/pku-classrooms/deployment/browser-import.nginx.conf;
     # Ubuntu 22.04 nginx mime.types may omit mjs; browsers require a JS MIME type.
     location ~ \.mjs$ {
         types { application/javascript mjs; }

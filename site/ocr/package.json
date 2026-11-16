@@ -1,0 +1,10 @@
+{
+  "dependencies": {
+    "@paddleocr/paddleocr-js": "0.4.2",
+    "@techstark/opencv-js": "4.10.0-release.1",
+    "esbuild": "0.27.0",
+    "onnxruntime-web": "1.23.2"
+  },
+  "name": "quna-browser-ocr",
+  "private": true
+}

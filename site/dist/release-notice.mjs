@@ -1,4 +1,4 @@
-const seenKey = 'quna:release:2026-11-16-course-entry';
+const seenKey = 'quna:release:2026-11-16-course-import';
 let dismissed;
 
 // Share one notice across the public query and personal timetable pages.
@@ -17,7 +17,7 @@ export function showReleaseNotice() {
     dialog.innerHTML = `
       <button type="button" class="release-notice-close" aria-label="关闭更新提示">×</button>
       <h2 id="release-notice-title" tabindex="-1" autofocus>新版本已发布！</h2>
-      <p id="release-notice-message">修复了课表录入界面操作反人类 的问题。欢迎记录你的第一节课～</p>
+      <p id="release-notice-message">课表截图识别、Excel/CSV 导入功能正在火热测试中</p>
       <p class="release-notice-countdown"><span>5</span> 秒后自动关闭</p>`;
     document.body.append(dialog);
     let remaining = 5, timer;

@@ -22,6 +22,7 @@ __pycache__/
 .venv/
 venv/
 node_modules/
+site/dist/ocr-assets/
 .DS_Store
 *.log
 *.sqlite3
