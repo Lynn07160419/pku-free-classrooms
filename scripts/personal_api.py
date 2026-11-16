@@ -433,8 +433,7 @@ class PersonalAPI:
             raise APIError(404, '接口不存在')
         if action in ('register', 'login'):
             name = username(body.get('username'))
-            self.limit([(f'auth-ip:{ip}', 40, 900), (f'{action}:{name}', 8, 900)] +
-                       ([(f'register-ip:{ip}', 10, 86400)] if action == 'register' else []))
+            self.limit([(f'auth-ip:{ip}', 40, 900), (f'{action}:{name}', 8, 900)])
         else:
             if not session['user_id']:
                 raise APIError(401, '请先登录')

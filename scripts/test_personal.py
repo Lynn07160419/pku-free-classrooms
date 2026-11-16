@@ -370,6 +370,33 @@ class PersonalTests(unittest.TestCase):
             self.assertEqual(self.a.call('/api/me/preferences',{'study_choice':bad},'PATCH')[0],400)
         self.assertEqual(self.b.call('/api/me/preferences')[1]['preferences'],prefs)
 
+    def test_registration_has_no_daily_ip_quota_even_with_old_attempts(self):
+        # Old daily counters can remain after upgrading without blocking users.
+        with self.api.db() as db:
+            db.executemany('INSERT INTO rate_limits VALUES (?,?)',
+                           [('register-ip:127.0.0.1', self.clock)] * 10)
+        for index in range(12):
+            status, result = self.a.register(f'campus_student_{index}')
+            self.assertEqual(status, 200, result)
+            self.assertTrue(result['user']['has_recovery_question'])
+        with self.api.db() as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM users').fetchone()[0], 12)
+
+    def test_invalid_answers_do_not_exhaust_a_daily_registration_quota(self):
+        for index in range(10):
+            self.assertEqual(self.a.register(f'invalid_answer_{index}', answer='甲')[0], 400)
+        status, result = self.a.register('corrected_answer', answer='青禾')
+        self.assertEqual(status, 200, result)
+
+    def test_registration_keeps_short_term_request_protection(self):
+        for index in range(40):
+            self.assertEqual(self.a.register(f'rapid_attempt_{index}', answer='甲')[0], 400)
+        self.assertEqual(self.a.register('after_burst')[0], 429)
+        self.assertEqual(self.a.headers['Retry-After'], '900')
+        self.clock += 901
+        status, result = self.a.register('after_burst')
+        self.assertEqual(status, 200, result)
+
     def test_rate_limit_expiry_and_no_plaintext_storage(self):
         self.a.register('student1')
         for i in range(8):self.b.call('/api/auth/login',{'username':'student1','password':'wrong-password'})
