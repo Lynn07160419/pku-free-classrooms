@@ -12,7 +12,7 @@ async function request(page,path,body,method){return page.evaluate(async({path,b
  const r=await fetch(path,{method:method||(body?'POST':'GET'),headers:body?{'Content-Type':'application/json','X-CSRF-Token':session.csrf}:{},body:body?JSON.stringify(body):undefined});
  const result=await r.json();if(!r.ok)throw Error(result.error);return result;
 },{path,body,method});}
-async function ready(page){await page.waitForFunction(()=>!document.querySelector('#save-course').disabled);assert(await page.locator('#course-validation').isHidden());assert(!(await page.locator('#course-dialog').innerText()).includes('日期预览'));}
+async function ready(page){await page.waitForFunction(()=>document.querySelector('#course-form').getAttribute('aria-busy')==='false');assert(await page.locator('#course-validation').isHidden());assert(!(await page.locator('#course-dialog').innerText()).includes('日期预览'));}
 async function save(page){await page.waitForFunction(()=>!document.querySelector('#save-course').disabled);await page.locator('#save-course').click();await page.waitForFunction(()=>!document.querySelector('#course-dialog').open);}
 async function weekday(page,values){for(let i=0;i<7;i++)await page.locator(`#weekdays input[value="${i}"]`).setChecked(values.includes(i));}
 async function blankForm(page){
@@ -23,7 +23,7 @@ async function blankForm(page){
  assert.equal(await page.locator('#frequency').inputValue(),'weekly');assert.equal(await page.locator('#interval').inputValue(),'1');
  assert(!(await page.locator('#interval').isVisible()));
  assert(!(await page.locator('#repeat-end-label').isVisible()));
- assert(await page.locator('#save-course').isDisabled());
+ assert(!(await page.locator('#save-course').isDisabled()));
 }
 async function chooseOptions(page){
  await flag(page,'start-status','started');
@@ -54,8 +54,8 @@ async function courses(page){return (await request(page,'/api/me/courses')).cour
   await page.locator('#register-recovery-fields [name="answer"]').fill('青禾');
   await page.locator('#auth-submit').click();
   // Required room feedback stays next to the field and does not accept whitespace.
-  await page.locator('#add-course').click();await blankForm(page);await chooseOptions(page);assert(await page.locator('#course-room').evaluate(e=>e.required));assert(await page.locator('#save-course').isDisabled());
-  await page.locator('#course-room').fill('   ');await page.locator('#course-title').click();assert.equal(await page.locator('#room-error').innerText(),'请填写教室号');assert(await page.locator('#save-course').isDisabled());
+  await page.locator('#add-course').click();await blankForm(page);await chooseOptions(page);assert(await page.locator('#course-room').evaluate(e=>e.required));assert(!(await page.locator('#save-course').isDisabled()));
+  await page.locator('#course-room').fill('   ');await page.locator('#course-title').click();assert.equal(await page.locator('#room-error').innerText(),'请填写教室号');assert(!(await page.locator('#save-course').isDisabled()));
   await page.locator('#course-room').fill('203');await ready(page);await page.locator('#course-dialog .close-dialog').first().click();
   // The first press selects one period and a second extends the interval.
   await openNew(page,'节次选择');assert(await page.locator('#custom-times').isHidden());assert(await page.locator('#course-start').isDisabled());
@@ -78,7 +78,7 @@ async function courses(page){return (await request(page,'/api/me/courses')).cour
   // Non-standard times remain exact when saved and edited; invalid custom ranges are rejected.
   await openNew(page,'自定义时间');await page.locator('#toggle-custom-time').click();assert(await page.locator('#period-times').isHidden());
   await page.locator('#course-start').fill('08:35');await page.locator('#course-end').fill('08:00');
-  await page.waitForFunction(()=>document.querySelector('#course-validation').textContent.includes('结束时间须晚于开始时间'));assert(await page.locator('#save-course').isDisabled());
+  await page.waitForFunction(()=>document.querySelector('#course-validation').textContent.includes('结束时间须晚于开始时间'));assert(!(await page.locator('#save-course').isDisabled()));
   await page.locator('#course-end').fill('10:05');await ready(page);await save(page);
   await edit(page,'自定义时间');assert(await page.locator('#custom-times').isVisible());assert.equal(await page.locator('#course-start').inputValue(),'08:35');assert.equal(await page.locator('#course-end').inputValue(),'10:05');
   await page.locator('#toggle-custom-time').click();await page.locator('#toggle-custom-time').click();assert.equal(await page.locator('#course-start').inputValue(),'08:35');assert.equal(await page.locator('#course-end').inputValue(),'10:05');
@@ -101,7 +101,7 @@ async function courses(page){return (await request(page,'/api/me/courses')).cour
   const triple=await request(page,'/api/me/calendar?start=2026-11-01&end=2026-12-31');assert.deepEqual(triple.events.filter(c=>c.id===saved.id).map(c=>c.date),['2026-11-18','2026-12-09','2026-12-30']);
   // An explicitly scheduled course must have a first date and keeps it on reload.
   await openNew(page,'未开始的课');await flag(page,'start-status','scheduled');assert(await page.locator('#first-date').isVisible());
-  await page.locator('#first-date').fill('');await page.waitForFunction(()=>document.querySelector('#save-course').disabled);assert(await page.locator('#first-date').evaluate(el=>!el.validity.valid));
+  await page.locator('#first-date').fill('');await page.locator('#save-course').click();assert.match(await page.locator('#course-validation').innerText(),/第一次上课日期/);assert(await page.locator('#first-date').evaluate(el=>!el.validity.valid));
   await page.locator('#first-date').fill('2026-11-20');await page.locator('#first-date').dispatchEvent('change');await ready(page);await save(page);
   saved=(await courses(page)).find(c=>c.title==='未开始的课');assert.equal(saved.start_date,'2026-11-20');assert.equal(saved.started,false);
   await goDate(page,'2026-11-20');await edit(page,'未开始的课');assert.equal(await page.locator('#start-status').inputValue(),'scheduled');assert(await page.locator('#first-date').isVisible());await page.locator('#course-dialog .close-dialog').first().click();

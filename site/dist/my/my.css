@@ -144,9 +144,27 @@ input[type=date]:not(:disabled) { cursor: pointer; }
 .monthly-rule > #month-weekday-label { flex: 1 1 6.875rem; }
 #course-feedback:has(#course-error:empty):has(#reload-course[hidden]):not(:has(#course-validation:not(:empty))),
 #course-feedback:empty, #course-time-feedback:empty, #course-repeat-feedback:empty { display: none; }
-#course-form #course-validation { margin-top: 8px; }
+#course-form #course-validation { margin: 6px 0 12px; flex-basis: 100%; grid-column: 1/-1; scroll-margin-block: 16px; }
+#weekly-fields[aria-invalid=true] legend, #start-status-label[aria-invalid=true] > .field-label { color: #ae2632; }
+.first-course-result { padding: 12px 0 18px; margin-bottom: 16px; border-bottom: 1px solid var(--line); scroll-margin-top: calc(var(--site-header-height, 93px) + 12px); }
+.first-course-result:focus { outline: none; }
+.first-course-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.first-course-heading h2 { margin: 0; font-size: 1.125rem; }
+.first-course-heading button { min-height: 44px; padding-inline: 10px; }
+#first-course-description { margin: 0 0 10px; font-size: .875rem; line-height: 1.6; overflow-wrap: anywhere; }
+#first-course-studies { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; }
+.first-study { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; width: 100%; padding: 12px 0; border: 0; border-radius: 0; border-top: 1px solid var(--line); background: transparent; text-align: left; line-height: 1.5; color: inherit; }
+button.first-study:hover { background: #f5faf7; }
+.first-study-time, .first-study-room { display: grid; gap: 3px; font-size: 1rem; }
+.first-study-time { flex: 0 1 7.5rem; }
+.first-study-room { flex: 1 1 9rem; min-width: 0; }
+.first-study small { font-size: .875rem; font-weight: 400; color: var(--muted); }
+.first-study strong { color: #24765d; font-weight: 600; overflow-wrap: anywhere; }
+.first-study.unavailable strong { color: var(--muted); font-weight: 400; }
+.first-course-note { grid-column: 1/-1; margin: 10px 0 0; font-size: .875rem; line-height: 1.6; color: var(--muted); }
 #timetable .text-button, #reload-course { text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 760px) {
+  #first-course-studies { grid-template-columns: minmax(0, 1fr); }
   #course-dialog { max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); }
 }
 @container course-editor (max-width: 44rem) {

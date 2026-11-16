@@ -24,8 +24,9 @@ let accountRequested=new URLSearchParams(location.search).get('account')==='1';
 const endedDates=new Set();let agendaNextEnd=Infinity;
 compactViewport.addEventListener('change',()=>{view=preferredTimetableView();renderCalendar();});
 let calendar={events:[],courses:[]}, publicData=null, revision=null, preference='balanced';
-let editing=null, selectedEvent=null, chosenBuilding='', previewTimer, previewSequence=0, validPreview=false;
+let editing=null, selectedEvent=null, chosenBuilding='', previewTimer, previewSequence=0;
 let previewController=null,previewKey='',previewCache=new Map(),calendarRenderPending=false;
+let previewPromise=null,courseSubmitAttempted=false,validationTarget=null,firstCourseResult=null,editorSequence=0;
 let editorBase=null, editorToday='', editorSelectedDate='', initialSchedule='', initialPhase='', initiallyStarted=true, firstDateChosen=false;
 let editorPeriods=schoolPeriods,customTime=false,customTimeDraft=null;
 let periodStart=null,periodEnd=null,periodAnchor=null;
@@ -66,9 +67,10 @@ function acceptSession(result) {
   const old=session.user?.username, name=result.user?.username;
   if(old===name&&result.user&&result.user.revision<session.user.revision)return;
   if(old!==name) {
+    firstCourseResult=null;$('first-course-result').hidden=true;
     calendar={events:[],courses:[]};revision=null;editing=null;selectedEvent=null;scheduleSlots.clear();activeStudyKey=null;
     calendarSequence++;renderedWindow=null;renderedViewportKey='';$('calendar').replaceChildren();
-    for(const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+    for(const dialog of document.querySelectorAll('dialog[open]:not(.release-notice)')) dialog.close();
     $('course-form').reset();$('account-dialog').querySelectorAll('form').forEach(f=>f.reset());
   }
   session={user:result.user,csrf:result.csrf};
@@ -190,6 +192,7 @@ function renderCalendar() {
   $('calendar-data-status').hidden=!$('calendar-data-status').textContent;
   $('study-tools').hidden=!scheduleSlots.size&&(!!publicData||!publicError);
   $('study-preference').hidden=![...scheduleSlots.values()].some(s=>s.result.full.length&&s.gap.kind!=='all-day');
+  renderFirstCourseResult();
   renderedToday=today;
   if(view==='agenda'){
     renderedWindow=null;renderedViewportKey='';
@@ -275,6 +278,48 @@ function studyUnavailable(g,result){
   if(![g.before,g.after].filter(Boolean).every(c=>courseLocations[c.building||c.reference_building]))return '请完善上课地点';
   if(result?.reason==='travel')return '转场时间不足';
   return '暂无连续空闲教室';
+}
+
+function renderFirstCourseResult(){
+  const panel=$('first-course-result'),event=firstCourseResult&&calendar.events.find(e=>e.id===firstCourseResult.id&&e.date===firstCourseResult.date);
+  panel.hidden=!event||selectedDate!==firstCourseResult.date;
+  if(panel.hidden)return;
+  $('first-course-description').textContent=`${shortDate(event.date)} ${event.start_time}–${event.end_time} ${event.title?event.title+' ':''}${place(event)}`;
+  const slots=[...scheduleSlots.entries()].filter(([,s])=>s.date===event.date&&(s.gap.before?.id===event.id||s.gap.after?.id===event.id));
+  const target=$('first-course-studies');
+  if(!publicData||slots.some(([,s])=>!s.day.complete)){
+    const message=!publicData?'暂时无法读取教室数据，请稍后刷新。':event.date<beijingNow().date?
+      '这门课在已过去的日期，当前只提供今天及后两天的教室数据。':'这一天的教室数据尚未更新，更新后会显示课前课后的自习推荐。';
+    target.innerHTML=`<p class="first-course-note">${message}</p>`;
+    return;
+  }
+  target.innerHTML=slots.map(([key,{gap,best,result,start,end}])=>{
+    const label=gap.after?.id===event.id?'课前自习':'课后自习';
+    const room=best?`${best.building} ${best.room.room}`:studyUnavailable(gap,result);
+    const travel=best?(gap.after?.id===event.id?(best.nextRoom?'上课无需换教室':best.nextTravel?`距上课地点步行约 ${best.nextTravel} 分钟`:'与上课地点同楼'):(best.previousRoom?'下课后可以留在这里':best.previousTravel?`从上课地点步行约 ${best.previousTravel} 分钟`:'与上课地点同楼')):'';
+    const detail=`<span class="first-study-time">${label}<small>${clock(start)}–${clock(end)}</small></span><span class="first-study-room"><strong>${esc(room)}</strong>${travel?`<small>${esc(travel)}</small>`:''}</span>`;
+    return best?`<button type="button" class="first-study" data-study="${esc(key)}" aria-label="${esc(label+' '+room+'，查看和更换教室')}">${detail}</button>`:`<div class="first-study unavailable">${detail}</div>`;
+  }).join('')||'<p class="first-course-note">这一天暂时没有可推荐的课前课后自习时段。</p>';
+}
+$('dismiss-first-course').onclick=()=>{firstCourseResult=null;$('first-course-result').hidden=true;};
+$('first-course-studies').onclick=e=>{const button=e.target.closest('[data-study]');if(button)openStudy(button.dataset.study);};
+
+async function showFirstCourseResult(id,course,dates){
+  // Read actual occurrences from the existing calendar API, including courses
+  // whose first few preview dates have already passed this week.
+  const owner=session.user?.username,today=beijingNow().date,start=course.start_date>today?course.start_date:today;
+  const end=[addDays(start,89),'2100-12-31'].sort()[0];
+  let upcoming;
+  try {upcoming=await api(`/api/me/calendar?start=${start}&end=${end}`);}catch {}
+  if(session.user?.username!==owner)return;
+  const next=upcoming?.events.filter(e=>e.id===id).sort((a,b)=>a.date.localeCompare(b.date))[0];
+  const date=next?.date||dates.find(d=>d>=today)||dates.at(-1);
+  firstCourseResult={id,date};selectedDate=date;
+  await loadCalendar();
+  if(!$('first-course-result').hidden&&!document.querySelector('dialog[open]')){
+    $('first-course-result').focus({preventScroll:true});
+    $('first-course-result').scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'});
+  }
 }
 
 function distanceLabel(n){return n<1?'同楼':n<1000?`约 ${Math.round(n/10)*10} 米`:`约 ${(n/1000).toFixed(1)} 公里`;}
@@ -752,57 +797,112 @@ function formCourse(){
     building:chosenBuilding==='其他地点'?'':chosenBuilding,place:chosenBuilding==='其他地点'?$('course-place').value:chosenBuilding,
     reference_building:chosenBuilding==='其他地点'?$('reference-building').value:'',room:$('course-room').value,recurrence};
 }
-function courseFormReady(){
-  if(!occurrenceDateEdit()&&!['started','scheduled'].includes($('start-status').value))return false;
-  if(!chosenBuilding||Object.hasOwn(locations,chosenBuilding)&&!$('course-room').value.trim()||chosenBuilding==='其他地点'&&!$('course-place').value.trim())return false;
-  if(!customTime&&(periodStart===null||periodEnd===null))return false;
-  if(!$('course-start').value||!$('course-end').value||$('course-end').value<=$('course-start').value)return false;
-  if([...$('course-form').querySelectorAll('input,select')].some(el=>!el.disabled&&!el.validity.valid))return false;
-  if(!$('weekly-fields').hidden&&!$('weekdays').querySelector('input:checked'))return false;
-  if(!$('current-week-fields').hidden&&!['yes','no'].includes($('this-week').value))return false;
-  return true;
+function courseFormIssue(){
+  const issue=(message,target)=>({message,target});
+  if(!occurrenceDateEdit()&&!['started','scheduled'].includes($('start-status').value))return issue('请选择课程是否已开始上课','start-status-label');
+  if(!$('first-date').disabled&&!$('first-date').validity.valid)return issue('请选择有效的'+$('first-date-title').textContent,'first-date');
+  if(!$('weekly-fields').hidden&&!$('weekdays').querySelector('input:checked'))return issue('请选择周几上课，可多选','weekly-fields');
+  if(!customTime&&(periodStart===null||periodEnd===null))return issue('请选择上课节次，连堂课可点选起止两节','period-times');
+  if(!$('course-start').value)return issue('请选择开始时间','course-start');
+  if(!$('course-end').value)return issue('请选择结束时间','course-end');
+  if($('course-end').value<=$('course-start').value)return issue('结束时间须晚于开始时间，课程不能跨天','course-end');
+  if(!chosenBuilding)return issue('请选择上课地点','course-place-selector');
+  if($('course-room').required&&!$('course-room').value.trim())return issue('请填写教室号','course-room');
+  if(chosenBuilding==='其他地点'&&!$('course-place').value.trim())return issue('请填写上课地点','course-place');
+  if(!$('current-week-fields').hidden&&!['yes','no'].includes($('this-week').value))return issue('请选择本周是否上课','current-week-fields');
+  const invalid=[...$('course-form').querySelectorAll('input,select')].find(el=>!el.disabled&&!el.validity.valid);
+  if(invalid){
+    const messages={frequency:'请选择重复单位',interval:'重复间隔请填写 1–99 的整数','next-class-week':'请选择下次上课在哪一周',
+      'month-mode':'请选择每月的上课方式','month-day':'上课日期请填写 1–31 的整数',nth:'请选择每月第几个星期',
+      'month-weekday':'请选择每月上课的星期','year-month':'月份请填写 1–12 的整数','year-day':'日期请填写 1–31 的整数',
+      until:'请选择有效的截止日期','repeat-count':'上课次数请填写 1–10000 的整数','course-title':'课程名称最多 100 个字符',
+      'course-room':'请填写有效的教室号，最多 30 个字符','course-place':'上课地点最多 100 个字符'};
+    return issue(messages[invalid.id]||'请检查这一项的填写内容',invalid.id);
+  }
+  return null;
 }
-function cancelPreview(){clearTimeout(previewTimer);previewController?.abort();previewController=null;previewSequence++;}
-function courseValidation(message,field){
+function updateCourseBusy(){
+  $('save-course').disabled=formBusy;
+  $('course-form').setAttribute('aria-busy',String(formBusy||!!previewPromise||!!previewTimer));
+}
+function cancelPreview(){
+  clearTimeout(previewTimer);previewTimer=null;previewController?.abort();previewController=null;previewPromise=null;previewSequence++;
+  updateCourseBusy();
+}
+function courseValidation(message,field,target=null){
   const output=$('course-validation');
-  $(field==='time'?'course-time-feedback':field==='repeat'?'course-repeat-feedback':'course-feedback').prepend(output);
+  if(validationTarget){
+    validationTarget.removeAttribute('aria-invalid');
+    const described=(validationTarget.getAttribute('aria-describedby')||'').split(' ').filter(id=>id&&id!==output.id).join(' ');
+    if(described)validationTarget.setAttribute('aria-describedby',described);else validationTarget.removeAttribute('aria-describedby');
+  }
+  validationTarget=message&&target?$(target):null;
+  if(validationTarget){
+    validationTarget.setAttribute('aria-invalid','true');
+    validationTarget.setAttribute('aria-describedby',[(validationTarget.getAttribute('aria-describedby')||''),output.id].filter(Boolean).join(' '));
+    const anchor=validationTarget.matches('input,select')?(validationTarget.closest('label, .repeat-rule')||validationTarget):validationTarget;
+    if(anchor.matches('details'))anchor.append(output);else anchor.after(output);
+  }else $(field==='time'?'course-time-feedback':field==='repeat'?'course-repeat-feedback':'course-feedback').prepend(output);
   output.textContent=message;
-  $('course-end').setAttribute('aria-invalid',String(field==='time'&&!!message));
-  $('repeat-end').setAttribute('aria-invalid',String(field==='repeat'&&!!message));
   syncPickers();
 }
+function revealCourseIssue(issue){
+  if(issue.target==='course-room')$('room-error').textContent='';
+  courseValidation(issue.message,null,issue.target);
+  const target=issue.target?$(issue.target):$('course-validation');
+  for(let node=target;node&&node!==$('course-form');node=node.parentElement)if(node.matches('details'))node.open=true;
+  syncPickers();
+  const focus=target.matches('.web-native')?target.closest('.web-field').querySelector('.web-trigger'):
+    target.matches('input,select,button')?target:target.querySelector('summary,button:not(:disabled),input:not(:disabled):not([type=hidden])')||$('course-validation');
+  focus.focus({preventScroll:true});
+  $('course-validation').scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'});
+}
 function acceptPreview(dates){
-  validPreview=dates.length>0;
-  courseValidation(validPreview?'':'此系列已没有上课日期，请检查截止日期或单次取消记录。');
-  $('save-course').disabled=formBusy||!validPreview;
+  courseValidation(dates.length?'':'此系列已没有上课日期，请检查截止日期或单次取消记录。','repeat');
+  updateCourseBusy();
+}
+const coursePreviewKey=course=>JSON.stringify([course.start_date,course.started,course.align_start,course.recurrence,editing]);
+function requestCoursePreview(course,key){
+  if(previewPromise)return previewPromise;
+  const seq=previewSequence,controller=new AbortController();previewController=controller;
+  const pending=api('/api/me/courses/preview',{...course,edit:editing},'POST',{signal:controller.signal}).then(r=>{
+    if(seq!==previewSequence||!$('course-dialog').open)return null;
+    if(previewCache.size>=20)previewCache.delete(previewCache.keys().next().value);
+    previewCache.set(key,r.dates);acceptPreview(r.dates);return r.dates;
+  }).catch(error=>{
+    if(seq===previewSequence&&!controller.signal.aborted)courseValidation(error.message);
+    return null;
+  }).finally(()=>{
+    if(previewController===controller)previewController=null;
+    if(previewPromise===pending)previewPromise=null;
+    updateCourseBusy();
+  });
+  previewPromise=pending;updateCourseBusy();return pending;
 }
 function schedulePreview(){
-  const ready=courseFormReady(),course=ready?formCourse():null;
+  const issue=courseFormIssue(),course=issue?null:formCourse();
+  if(courseSubmitAttempted)courseValidation(issue?.message||'',null,issue?.target);
+  else {
+    const invalidTime=customTime&&$('course-start').value&&$('course-end').value&&$('course-end').value<=$('course-start').value;
+    courseValidation(invalidTime?'结束时间须晚于开始时间，课程不能跨天':'',invalidTime?'time':null);
+  }
   // Dates do not depend on a course's name, room, building or time of day.
   // Validate those fields locally; the save API still validates the whole course.
-  const key=course?JSON.stringify([course.start_date,course.started,course.align_start,course.recurrence,editing]):'';
-  if(key&&key===previewKey){$('save-course').disabled=formBusy||!validPreview;return;}
-  cancelPreview();previewKey=key;validPreview=false;$('save-course').disabled=true;
-  const invalidTime=customTime&&$('course-start').value&&$('course-end').value&&$('course-end').value<=$('course-start').value;
-  courseValidation(invalidTime?'结束时间须晚于开始时间，课程不能跨天':'',invalidTime?'time':null);
-  if(!ready)return;
+  const key=course?coursePreviewKey(course):'';
+  if(key&&key===previewKey)return;
+  cancelPreview();previewKey=key;
+  if(!course)return;
   if(previewCache.has(key)){acceptPreview(previewCache.get(key));return;}
-  const seq=previewSequence;
-  previewTimer=setTimeout(async()=>{
-    const controller=new AbortController();previewController=controller;
-    try {
-      const r=await api('/api/me/courses/preview',{...course,edit:editing},'POST',{signal:controller.signal});
-      if(seq!==previewSequence||!$('course-dialog').open)return;
-      if(previewCache.size>=20)previewCache.delete(previewCache.keys().next().value);
-      previewCache.set(key,r.dates);acceptPreview(r.dates);
-    } catch(e){if(seq===previewSequence&&!controller.signal.aborted){previewKey='';courseValidation(e.message);}}
-    finally{if(previewController===controller)previewController=null;}
-  },120);
+  previewTimer=setTimeout(()=>{previewTimer=null;void requestCoursePreview(course,key);},120);
+  updateCourseBusy();
 }
 
 function openEditor(c=null,scope='all',event=null){
+  editorSequence++;
   const first=c?.start_date||'',r=c?.recurrence||{};
-  cancelPreview();previewKey='';previewCache.clear();validPreview=false;
+  courseSubmitAttempted=false;courseValidation('');
+  firstCourseResult=null;$('first-course-result').hidden=true;
+  cancelPreview();previewKey='';previewCache.clear();
   editorBase=c?structuredClone(c):null;editorToday=beijingNow().date;editorSelectedDate=selectedDate;firstDateChosen=!!c;
   editing=c?{id:c.id,version:c.version,scope,original_date:event.original_date}:null;
   $('course-form').reset();$('editor-title').textContent=c?`修改课程（${{one:'仅本次',future:'本次及以后',all:'整个系列'}[scope]}）`:'添加课程';
@@ -832,7 +932,7 @@ $('course-form').oninput=e=>{
   if(['interval','repeat-count'].includes(e.target.id))recurrenceFields();
   schedulePreview();
 };
-$('course-room').onblur=()=>{if($('course-room').required&&!$('course-room').value.trim()){$('room-error').textContent='请填写教室号';$('course-room').setAttribute('aria-invalid','true');}};
+$('course-room').onblur=()=>{if(validationTarget!==$('course-room')&&$('course-room').required&&!$('course-room').value.trim()){$('room-error').textContent='请填写教室号';$('course-room').setAttribute('aria-invalid','true');}};
 $('course-form').onchange=e=>{
   if(e.target.id==='start-status'&&e.target.value==='scheduled'&&!firstDateChosen){
     $('first-date').value='';
@@ -848,17 +948,39 @@ $('course-form').onchange=e=>{
   if(e.target.closest('#weekdays')||['start-status','this-week','first-date','frequency','month-mode','repeat-end','interval','until','repeat-count'].includes(e.target.id))recurrenceFields();
   schedulePreview();
 };
-$('course-dialog').addEventListener('close',()=>{if($('course-dialog').open)return;cancelPreview();previewKey='';previewCache.clear();validPreview=false;if(calendarRenderPending)requestAnimationFrame(()=>renderCalendar());});
+$('course-dialog').addEventListener('close',()=>{if($('course-dialog').open)return;cancelPreview();previewKey='';previewCache.clear();if(calendarRenderPending)requestAnimationFrame(()=>renderCalendar());});
 $('course-form').onsubmit=async e=>{
-  e.preventDefault();if(!validPreview||formBusy)return;formBusy=true;$('save-course').disabled=true;$('save-course').textContent='保存中…';$('course-error').textContent='';
+  e.preventDefault();if(formBusy)return;
+  courseSubmitAttempted=true;
+  const issue=courseFormIssue();
+  if(issue){revealCourseIssue(issue);return;}
+  const course=formCourse(),draft=JSON.stringify(course),key=coursePreviewKey(course),user=session.user?.username,editor=editorSequence;
+  const firstCourse=!editing&&!calendar.courses.length;
+  if(key!==previewKey){cancelPreview();previewKey=key;}
+  clearTimeout(previewTimer);previewTimer=null;
+  formBusy=true;$('save-course').textContent='检查中…';$('course-error').textContent='';updateCourseBusy();
   try {
-    const course=formCourse();
-    if(editing) await api('/api/me/courses/'+editing.id,{...editing,course,count_is_remaining:editing.scope==='future'},'PATCH');
-    else await api('/api/me/courses',course);
+    const dates=previewCache.get(key)||await requestCoursePreview(course,key);
+    if(!$('course-dialog').open||session.user?.username!==user||editor!==editorSequence)return;
+    const changed=courseFormIssue();
+    if(changed){revealCourseIssue(changed);return;}
+    if(JSON.stringify(formCourse())!==draft){revealCourseIssue({message:'填写内容已变更，请再次保存'});return;}
+    if(!dates){revealCourseIssue({message:$('course-validation').textContent||'暂时无法检查上课日期，请再次点击保存重试'});return;}
+    if(!dates.length){revealCourseIssue({message:'此系列已没有上课日期，请检查重复规则或结束日期',target:'recurrence-details'});return;}
+    $('save-course').textContent='保存中…';
+    const saved=editing?await api('/api/me/courses/'+editing.id,{...editing,course,count_is_remaining:editing.scope==='future'},'PATCH'):
+      await api('/api/me/courses',course);
+    if(session.user?.username!==user)return;
+    if(editor!==editorSequence||!$('course-dialog').open){await loadCalendar();return;}
     $('course-dialog').close();$('notice').textContent='';
-    try {await loadCalendar();}catch(error){$('notice').textContent='课程已保存。'+error.message;}
-  } catch(error){$('course-error').textContent=error.message;if(error.status===409)$('reload-course').hidden=false;$('course-error').scrollIntoView({block:'nearest'});}
-  finally{formBusy=false;$('save-course').disabled=!validPreview;$('save-course').textContent='保存课程';}
+    try {if(firstCourse)await showFirstCourseResult(saved.id,course,dates);else await loadCalendar();}
+    catch(error){$('notice').textContent='课程已保存。'+error.message;}
+  } catch(error){
+    if(session.user?.username!==user)return;
+    if(editor!==editorSequence||!$('course-dialog').open){$('notice').textContent='上一门课程：'+error.message;return;}
+    $('course-error').textContent=error.message;if(error.status===409)$('reload-course').hidden=false;$('course-error').scrollIntoView({block:'nearest'});
+  }
+  finally{formBusy=false;$('save-course').textContent='保存课程';updateCourseBusy();}
 };
 
 function openEvent(event){
@@ -867,9 +989,14 @@ function openEvent(event){
   $('scope-label').hidden=event.recurrence.freq==='none';$('edit-scope').value=event.recurrence.freq==='none'?'all':'one';
   $('event-error').textContent='';$('event-dialog').showModal();
 }
+function openStudy(key){
+  if(!scheduleSlots.has(key))return;
+  activeStudyKey=key;studyMode='system';studyBuildings.clear();studyFloor='';$('study-min-seats').value='';$('study-max-seats').value='';studyChoiceError='';
+  renderRecommendations();$('study-dialog').showModal();
+}
 $('calendar').onclick=e=>{
   const study=e.target.closest('[data-study]');
-  if(study){activeStudyKey=study.dataset.study;studyMode='system';studyBuildings.clear();studyFloor='';$('study-min-seats').value='';$('study-max-seats').value='';studyChoiceError='';renderRecommendations();$('study-dialog').showModal();return;}
+  if(study){openStudy(study.dataset.study);return;}
   const b=e.target.closest('[data-course]');if(b){const event=calendar.events.find(c=>c.id===b.dataset.course&&c.original_date===b.dataset.original);if(event)openEvent(event);}
 };
 function editingCourse(event,scope){

@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="/field-pickers.css">
   <link rel="stylesheet" href="/brand.css">
   <link rel="stylesheet" href="/experience.css">
+  <link rel="stylesheet" href="/release-notice.css">
 </head>
 <body class="timetable-page">
 <nav class="site-switcher" aria-label="站点切换">
@@ -75,6 +76,11 @@
       </div>
       <button type="button" id="add-course" class="primary">＋ 添加课程</button>
     </div>
+    <section id="first-course-result" class="first-course-result" aria-labelledby="first-course-heading" tabindex="-1" hidden>
+      <div class="first-course-heading"><h2 id="first-course-heading">课程已保存</h2><button type="button" id="dismiss-first-course" class="text-button">收起</button></div>
+      <p id="first-course-description" class="muted"></p>
+      <div id="first-course-studies"></div>
+    </section>
     <div id="schedule-legend" class="schedule-legend" aria-label="周表图例" hidden><span class="course-key">课程</span><span class="study-key">推荐自习</span></div>
     <div id="schedule-scroll" class="schedule-scroll"><div id="schedule-content" class="schedule-content"><div id="week-strip" class="week-strip" role="group" aria-label="本周日期"></div><p id="calendar-data-status" class="calendar-data-status" role="status" hidden></p><div id="calendar" class="calendar" aria-live="polite"></div></div></div>
     <div id="study-tools" class="study-tools" hidden><button type="button" id="refresh-classrooms" class="text-button" aria-label="刷新教室数据">刷新</button></div>
@@ -96,7 +102,7 @@
 
 <dialog id="course-dialog" aria-labelledby="editor-title">
   <div class="dialog-heading"><h2 id="editor-title">添加课程</h2><button type="button" class="quiet close-dialog" aria-label="关闭课程编辑">×</button></div>
-  <form id="course-form" class="stack">
+  <form id="course-form" class="stack" novalidate>
     <div class="course-form-body">
     <section class="course-section" aria-labelledby="course-time-title">
       <h3 id="course-time-title">上课时间</h3>
@@ -140,7 +146,7 @@
     </section>
     <label class="course-name-label">课程名称 <small>选填</small><input id="course-title" maxlength="100" autocomplete="off"></label>
     <div id="course-feedback">
-    <p id="course-validation" class="error" role="status"></p>
+    <p id="course-validation" class="error" role="status" tabindex="-1"></p>
     <p id="course-error" class="error" role="alert"></p><button type="button" class="text-button" id="reload-course" hidden>重新载入这门课</button>
     </div>
     </div>

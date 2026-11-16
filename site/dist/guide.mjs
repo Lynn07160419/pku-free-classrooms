@@ -1,3 +1,5 @@
+import {showReleaseNotice} from './release-notice.mjs';
+
 const rangeLink = '.site-nav a[href="/?mode=range"]';
 const timetableLink = '.site-nav a[href="/my/"]';
 const rangeNavigationStep = {
@@ -111,7 +113,7 @@ export function installGuide(page) {
   const skip = dialog.querySelector('.guide-skip');
   const back = dialog.querySelector('.guide-back');
   const next = dialog.querySelector('.guide-next');
-  let completed = false;
+  let completed = false, releaseReady = false;
   let steps, index, frame;
 
   function currentStage() {
@@ -122,7 +124,7 @@ export function installGuide(page) {
   function updateEntry() {
     entry.hidden = page !== 'classrooms' && document.getElementById('auth').hidden
       && document.getElementById('timetable').hidden;
-    if (entry.hidden || dialog.open || completed) return;
+    if (!releaseReady || entry.hidden || dialog.open || completed) return;
     try {
       completed = localStorage.getItem(completionKey) === 'seen'
         || ['classrooms', 'sign-in', 'timetable'].some(stage =>
@@ -274,4 +276,5 @@ export function installGuide(page) {
   }
   syncHeaderHeight();
   updateEntry();
+  void showReleaseNotice().then(() => { releaseReady = true; updateEntry(); });
 }
