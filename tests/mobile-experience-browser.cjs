@@ -12,7 +12,7 @@ const publicData={snapshot:fixture,config:JSON.parse(fs.readFileSync('config/ope
 const course=(id,start,end,title)=>({id,version:1,date:'2026-11-10',original_date:'2026-11-10',start_date:'2026-11-10',title,start_time:start,end_time:end,place:'三教',building:'三教',room:'302',recurrence:{freq:'weekly',interval:1,weekdays:[1],end:'forever'}});
 async function setup(browser,width){
   const context=await browser.newContext({viewport:{width,height:844},hasTouch:width<=760,geolocation:{latitude:39.9928,longitude:116.3126},permissions:['geolocation']});
-  await context.addInitScript(()=>{localStorage.setItem('xushi-guide:done','seen');localStorage.setItem('quna:release:2026-11-16-course-import','seen');const D=Date;globalThis.Date=class extends D{constructor(...args){super(...(args.length?args:['2026-11-10T16:00:00+08:00']));}static now(){return new D('2026-11-10T16:00:00+08:00').getTime();}};});
+  await context.addInitScript(()=>{localStorage.setItem('xushi-guide:done','seen');localStorage.setItem('quna:release:2026-11-17-capacity-mobile','seen');const D=Date;globalThis.Date=class extends D{constructor(...args){super(...(args.length?args:['2026-11-10T16:00:00+08:00']));}static now(){return new D('2026-11-10T16:00:00+08:00').getTime();}};});
   const state={revision:1,events:[course('morning','08:00','09:50','大学英语'),course('evening','18:40','20:30','社会研究方法与数据分析专题讨论')],preference:'balanced',choices:{},failSave:false,saved:[],missing:false};
   const profile=()=>({user:{username:'预览',revision:state.revision},csrf:'mock',preferences:{proximity:state.preference,study_choices:state.choices}});
   await context.route('**/api/**',async route=>{

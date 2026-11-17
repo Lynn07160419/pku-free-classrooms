@@ -19,7 +19,7 @@ async function checkRangeSpotlight(page, guide) {
 
 async function scenario(browser, viewport, test) {
   const context = await browser.newContext({viewport,hasTouch:viewport.width<=760});
-  await context.addInitScript(() => localStorage.setItem('quna:release:2026-11-16-course-import','seen'));
+  await context.addInitScript(() => localStorage.setItem('quna:release:2026-11-17-capacity-mobile','seen'));
   try {
     const page = await context.newPage();
     const errors = [];

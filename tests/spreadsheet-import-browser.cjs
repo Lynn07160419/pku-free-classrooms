@@ -31,7 +31,7 @@ async function close(page){await page.locator('#import-close').click();await pag
   try{
     for(const width of [1440,390,320]){
       const context=await browser.newContext({viewport:{width,height:width>760?1000:844},reducedMotion:'reduce'});
-      await context.addInitScript(()=>{localStorage.setItem('xushi-guide:done','seen');localStorage.setItem('quna:release:2026-11-16-course-import','seen');});
+      await context.addInitScript(()=>{localStorage.setItem('xushi-guide:done','seen');localStorage.setItem('quna:release:2026-11-17-capacity-mobile','seen');});
       const page=await context.newPage(),requests=[];page.on('pageerror',e=>errors.push(e.message));
       page.on('request',r=>requests.push({url:r.url(),method:r.method(),size:r.postData()?.length||0}));
       await page.goto(base+'/my/');await page.locator('[data-auth=register]').click();

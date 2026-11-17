@@ -2,11 +2,11 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const base=process.env.PKU_SITE_URL||'http://127.0.0.1:8873';
-const out='.runtime/course-save-feedback/release';
+const out=process.env.PKU_RELEASE_QA_DIR||'.runtime/release-notice-20261117/local';
 const errors=[];
 async function pageFor(browser,width,returning=true){
   const context=await browser.newContext({viewport:{width,height:width>760?900:844},reducedMotion:'reduce'});
-  if(returning)await context.addInitScript(()=>{localStorage.setItem('xushi-guide:done','seen');localStorage.setItem('quna:release:2026-11-16-course-entry','seen');});
+  if(returning)await context.addInitScript(()=>{localStorage.setItem('xushi-guide:done','seen');for(const release of ['course-entry','course-import'])localStorage.setItem('quna:release:2026-11-16-'+release,'seen');});
   const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
   return {context,page,notice:page.locator('.release-notice')};
 }
@@ -22,9 +22,9 @@ async function mockAccount(page){
     for(const width of [1440,390,320]){
       const {context,page,notice}=await pageFor(browser,width);
       if(width===390)await mockAccount(page);
-      await page.goto(base+(width===390?'/my/':'/'));await notice.waitFor();
-      assert.equal(await notice.locator('h2').innerText(),'新版本已发布！');
-      assert.equal(await notice.locator('#release-notice-message').innerText(),'课表截图识别、Excel/CSV 导入功能正在火热测试中');
+      await page.goto(base+(width===390?'/my/':width===320?'/?mode=range':'/'));await notice.waitFor();
+      assert.equal(await notice.locator('h2').innerText(),'版本更新');
+      assert.equal(await notice.locator('#release-notice-message').innerText(),'新版本已发布，现在可以按照座位数挑教室啦\n手机端界面优化，欢迎体验～\n截图/Excel/csv 识别课表火热测试中，蹲蹲反馈！');
       if(width===390){
         await page.locator('#timetable').waitFor({state:'visible'});
         assert(await notice.isVisible(),'Loading an existing account must not dismiss the notice');
@@ -42,6 +42,9 @@ async function mockAccount(page){
       assert.equal(await notice.count(),0,'No repeat on refresh');
       await page.goto(base+'/my/');await page.locator('.guide-entry').waitFor();
       assert.equal(await notice.count(),0,'No repeat on another page');
+      const next=await context.newPage();
+      await next.goto(base+'/?mode=range');await next.locator('.guide-entry').waitFor();
+      assert.equal(await next.locator('.release-notice').count(),0,'No repeat in a new tab');
       await context.close();
     }
     {
@@ -71,6 +74,6 @@ async function mockAccount(page){
       await context.close();
     }
     assert.deepEqual(errors,[]);
-    console.log(JSON.stringify({manual_close:true,five_second_auto_close:true,once_per_browser_version:true,tutorial_order:true,existing_account:true,account_link:true,desktop_mobile_320:true,large_text:true}));
+    console.log(JSON.stringify({manual_close:true,five_second_auto_close:true,once_per_browser_version:true,previous_version_seen:true,all_three_entry_pages:true,new_tab_no_repeat:true,tutorial_order:true,existing_account:true,account_link:true,desktop_mobile_320:true,large_text:true}));
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

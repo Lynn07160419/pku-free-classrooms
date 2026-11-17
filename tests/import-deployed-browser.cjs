@@ -19,7 +19,7 @@ async function review(page,count){
   fs.mkdirSync(out,{recursive:true});
   const browser=await chromium.launch({channel:'chrome',headless:true});
   const context=await browser.newContext({viewport:{width:1440,height:1000}}),errors=[];
-  await context.addInitScript(()=>{localStorage.setItem('xushi-guide:done','seen');localStorage.setItem('quna:release:2026-11-16-course-import','seen');});
+  await context.addInitScript(()=>{localStorage.setItem('xushi-guide:done','seen');localStorage.setItem('quna:release:2026-11-17-capacity-mobile','seen');});
   try{
     const publicProfile=await context.request.get(base+'/api/auth/session');
     assert.equal(publicProfile.status(),200);
