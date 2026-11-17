@@ -4,6 +4,7 @@ import {installPickers,syncPickers} from './field-pickers.mjs';
 import {timelineScale,timelineSegments,timelineHorizontalLayout,timelineOffset} from './timeline.mjs';
 import {installTimelineHover} from './timeline-hover.mjs';
 import {floorInfo,floorOptions,floorLabel} from './floors.mjs';
+import {roomCapacity,capacityRange,matchesCapacity,capacityLabel} from './capacity.mjs';
 import {locations,validatePosition,formatDistance,rankBuildings} from './geo.mjs';
 import {minute,clock,beijingNow,roomsFor,currentStatus,covers,planTransfers} from './engine.mjs';
 const $=id=>document.getElementById(id);
@@ -19,6 +20,18 @@ const modeLinks={now:$('now-mode'),range:$('range-mode')};
 const defaultTitle=document.title;
 const modeFromURL=()=>new URLSearchParams(location.search).get('mode')==='range'?'range':'now';
 const buildingSelector=$('building-selector');
+const selectedCapacity=()=>capacityRange($('min-seats').value,$('max-seats').value);
+function syncCapacity(){
+  const seats=selectedCapacity();
+  // A number input may report an empty value while the user is typing an invalid number.
+  if(['min-seats','max-seats'].some(id=>$(id).validity.badInput))seats.error='座位数请填写正整数';
+  $('capacity-current').textContent=capacityLabel(seats);
+  $('capacity-current').classList.toggle('is-active',seats.min!==null||seats.max!==null||!!seats.error);
+  $('clear-seats').hidden=!seats.error&&seats.min===null&&seats.max===null;
+  $('capacity-error').textContent=seats.error;
+  for(const id of ['min-seats','max-seats'])$(id).setAttribute('aria-invalid',String(!!seats.error));
+  return seats;
+}
 function closeLocationOptions(){
   buildingSelector.open=false;
   buildingSelector.querySelector('summary').focus({preventScroll:true});
@@ -126,6 +139,7 @@ function options(){
     buildings:[...selectedBuildings],
     scope:buildingScope(selectedBuildings),
     buffer:Number($('transfer').value),
+    seats:selectedCapacity(),
   };
 }
 function valid(o){if(!Number.isFinite(o.start))throw Error('请选择开始时间。');if(!data.snapshot.queries.some(q=>q.date===o.date))throw Error('这一天暂无课表，等待门户提供数据。');if(o.end!==null&&o.end<=o.start)throw Error('结束时间须晚于开始时间，暂不支持跨天查询。');if(o.start>=1440)throw Error('开始时间须早于 24:00。');}
@@ -239,7 +253,7 @@ function roomHTML(room,o,scale){
 function qualifiesAt(room,o){return o.end!==null?covers(room,o.start,o.end):currentStatus(room,data.snapshot.periods,o.start).kind==='free';}
 function listRoomHTML(room,o){
   const {label,sub,kind}=roomSummary(room,o);
-  return `<article class="room-result" data-room="${esc(room.room)}" data-status="${kind}"><div class="room-result-heading"><strong>${esc(roomLabel(room,o))}</strong><span class="room-result-capacity">${esc(room.cap)} 座</span><span class="room-result-status ${kind}">${esc(label)}</span></div><p>${esc(sub)}</p></article>`;
+  return `<article class="room-result" data-room="${esc(room.room)}" data-status="${kind}"><div class="room-result-heading"><strong>${esc(roomLabel(room,o))}</strong><span class="room-result-capacity">${roomCapacity(room)===null?'座位数未知':`${roomCapacity(room)} 座`}</span><span class="room-result-status ${kind}">${esc(label)}</span></div><p>${esc(sub)}</p></article>`;
 }
 function nextAvailable(room,start){return Math.min(...room.windows.filter(([,end])=>end>start).map(([begin])=>Math.max(start,begin)));}
 function visibleRoomOrder(a,b,o,available){
@@ -270,6 +284,7 @@ function renderRoomResults(query,rooms,available){
   const allBuildings=!query.buildings.length;
   if(!visible.length){
     const message=onlyFree?'没有符合条件的教室。取消勾选可查看其他教室。'
+      :query.seats.min!==null||query.seats.max!==null?'没有符合座位数的教室，可调整座位范围或教学楼。'
       :allBuildings?'当天暂无教室可查询。':'没有符合条件的教室。可切换教学楼或楼层。';
     $('results').innerHTML=`<div class="empty">${message}</div>`;
     return;
@@ -328,6 +343,7 @@ function render(){
   document.body.dataset.classroomView=resultView;
   $('back-to-now').hidden=mode!=='now'||live;
   $('end-required').textContent='';
+  const seats=syncCapacity();
   if(!data)return;
   syncBuildingButtons();
 
@@ -336,6 +352,12 @@ function render(){
     const allRooms=roomsFor(data.snapshot,data.config,o.date,o.estimate);
     const scopedRooms=allBuildings?allRooms:allRooms.filter(r=>o.buildings.includes(r.building));
     syncFloors(scopedRooms,o.buildings);
+    if(seats.error){
+      clearQueryResults();
+      $('form-error').textContent='';
+      $('results').innerHTML='<div class="empty">请修改座位数筛选条件。</div>';
+      return;
+    }
     if(mode==='range'&&o.end===null){
       clearQueryResults();
       $('form-error').textContent='';
@@ -345,13 +367,13 @@ function render(){
     }
     valid(o);
     $('form-error').textContent='';
-    const rooms=selectedFloor?scopedRooms.filter(r=>floorInfo(r,data.config).key===selectedFloor):scopedRooms;
+    const rooms=scopedRooms.filter(r=>(!selectedFloor||floorInfo(r,data.config).key===selectedFloor)&&matchesCapacity(r,seats));
     const qualifies=r=>qualifiesAt(r,o);
     const available=rooms.filter(qualifies);
-    const ranking=locationSummary(allRooms,qualifies);
+    const ranking=locationSummary(allRooms.filter(r=>matchesCapacity(r,seats)&&(!selectedFloor||floorInfo(r,data.config).key===selectedFloor)),qualifies);
     const plans=o.end!==null?planTransfers(rooms,o.start,o.end,o.buffer):[];
     lastResult={
-      floor:selectedFloor||null,date:o.date,start:clock(o.start),end:o.end===null?null:clock(o.end),
+      floor:selectedFloor||null,minSeats:seats.min,maxSeats:seats.max,date:o.date,start:clock(o.start),end:o.end===null?null:clock(o.end),
       available:available.map(r=>({building:r.building,room:r.room,windows:r.windows.map(w=>w.map(clock))})),
       plans:plans.map(p=>({building:p.building,changes:p.changes,sessions:p.sessions.map(s=>({room:s.room.room,start:clock(s.start),end:clock(s.end)}))})),
     };
@@ -461,6 +483,11 @@ $('back-to-now').addEventListener('click',()=>{
   document.querySelector('.time-field .web-trigger')?.focus({preventScroll:true});
 });
 for(const id of ['date','start','end','transfer','only-free'])$(id).addEventListener('change',()=>{if(['date','start'].includes(id))live=false;render();});
+for(const id of ['min-seats','max-seats'])$(id).addEventListener('input',render);
+$('clear-seats').addEventListener('click',()=>{
+  $('min-seats').value='';$('max-seats').value='';render();
+  $('min-seats').focus({preventScroll:true});
+});
 $('floor-choices').addEventListener('click',event=>{
   const button=event.target.closest('[data-floor]');
   if(!button)return;
@@ -506,7 +533,7 @@ $('locate').addEventListener('click',()=>{
       try{
         position=validatePosition(result.coords);
         const o=options();
-        const ranking=locationSummary(roomsFor(data.snapshot,data.config,o.date,o.estimate),r=>qualifiesAt(r,o));
+        const ranking=locationSummary(roomsFor(data.snapshot,data.config,o.date,o.estimate),r=>matchesCapacity(r,o.seats)&&qualifiesAt(r,o));
         const closest=ranking.find(r=>r.count>0&&r.distance!==null)||ranking[0];
         if(closest)selectBuildings([closest.building]);
         else selectedFloor='';
@@ -593,6 +620,8 @@ if(document.modelContext?.registerTool){
           end:{type:'string'},
           building:{type:'string',description:'单栋教学楼名称，或用 all 查询所有教学楼'},
           buildings:{type:'array',items:{type:'string'},description:'所选教学楼名称，空数组表示不限教学楼'},
+          minSeats:{type:'integer',minimum:1,description:'最少座位数'},
+          maxSeats:{type:'integer',minimum:1,description:'最多座位数'},
         },
         required:['date','start'],
         additionalProperties:false,
@@ -600,6 +629,8 @@ if(document.modelContext?.registerTool){
       annotations:{readOnlyHint:false,untrustedContentHint:true},
       execute(input){
         valid({date:input.date,start:minute(input.start),end:input.end?minute(input.end):null});
+        const seats=capacityRange(input.minSeats??$('min-seats').value,input.maxSeats??$('max-seats').value);
+        if(seats.error)throw Error(seats.error);
         const names=input.buildings??(input.building?[input.building]:[...selectedBuildings]);
         const selection=input.buildings==null&&input.building===ALL_BUILDINGS?[]:names;
         const knownBuildings=new Set(buildingNames());
@@ -609,6 +640,8 @@ if(document.modelContext?.registerTool){
         $('date').value=input.date;
         $('start').value=input.start;
         if(input.end)$('end').value=input.end;
+        if(input.minSeats!==undefined)$('min-seats').value=input.minSeats;
+        if(input.maxSeats!==undefined)$('max-seats').value=input.maxSeats;
         selectBuildings(selection);
         render();
         return lastResult;

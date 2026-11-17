@@ -12,7 +12,7 @@ const publicData={snapshot:fixture,config:JSON.parse(fs.readFileSync('config/ope
 const course=(id,start,end,title)=>({id,version:1,date:'2026-11-10',original_date:'2026-11-10',start_date:'2026-11-10',title,start_time:start,end_time:end,place:'三教',building:'三教',room:'302',recurrence:{freq:'weekly',interval:1,weekdays:[1],end:'forever'}});
 async function setup(browser,width){
   const context=await browser.newContext({viewport:{width,height:844},hasTouch:width<=760,geolocation:{latitude:39.9928,longitude:116.3126},permissions:['geolocation']});
-  await context.addInitScript(()=>{localStorage.setItem('xushi-guide:done','seen');const D=Date;globalThis.Date=class extends D{constructor(...args){super(...(args.length?args:['2026-11-10T16:00:00+08:00']));}static now(){return new D('2026-11-10T16:00:00+08:00').getTime();}};});
+  await context.addInitScript(()=>{localStorage.setItem('xushi-guide:done','seen');localStorage.setItem('quna:release:2026-11-16-course-import','seen');const D=Date;globalThis.Date=class extends D{constructor(...args){super(...(args.length?args:['2026-11-10T16:00:00+08:00']));}static now(){return new D('2026-11-10T16:00:00+08:00').getTime();}};});
   const state={revision:1,events:[course('morning','08:00','09:50','大学英语'),course('evening','18:40','20:30','社会研究方法与数据分析专题讨论')],preference:'balanced',choices:{},failSave:false,saved:[],missing:false};
   const profile=()=>({user:{username:'预览',revision:state.revision},csrf:'mock',preferences:{proximity:state.preference,study_choices:state.choices}});
   await context.route('**/api/**',async route=>{
@@ -56,9 +56,9 @@ async function controlPositions(page,selectors){
       assert.equal(await page.locator('.room-result').first().getAttribute('data-status'),'free');
       const first=await page.locator('.room-result').first().boundingBox();metrics.push({width,first_result_top:first.y});
       const switcher=page.getByRole('navigation',{name:'站点切换'});
-      const switcherHeight=(await switcher.boundingBox()).height;
+      assert(await switcher.isHidden(),'Secondary websites stay in the More menu');
       if(width===390){
-        assert(first.y-switcherHeight<=300,'The first classroom must appear within 300px of the app header');
+        assert(first.y<=300,'The first classroom must appear within 300px');
         assert(first.y+first.height<=844,'The first classroom must fit on the initial screen');
       }
       assert.equal(await page.locator('.room-result').count(),6,'Only the initial six classroom rows are created');
@@ -67,8 +67,10 @@ async function controlPositions(page,selectors){
       await page.evaluate(()=>scrollTo(0,300));
       assert(await page.evaluate(()=>scrollY>0));
       assert.equal((await page.locator('body > header').boundingBox()).y,0,'The app header remains sticky');
-      const switcherBox=await switcher.boundingBox();
-      assert(switcherBox.y+switcherBox.height<=0,'The site switcher scrolls out of view');
+      await page.locator('.mobile-menu > summary').click();
+      assert(await switcher.isVisible());
+      await page.keyboard.press('Escape');
+      assert(await switcher.isHidden());
       await page.locator('.room-toggle').click();
       await page.locator('#locate').click();await page.locator('#locate-label').filter({hasText:'重新定位'}).waitFor();
       await page.locator('#building-selector summary').click();assert.equal(await page.locator('#building-choices button:visible').count(),11);
@@ -120,6 +122,7 @@ async function controlPositions(page,selectors){
     await page.locator('#only-free').uncheck();
     await page.locator('#now-mode').click();
     if(width===390){
+      await page.locator('.mobile-menu > summary').click();
       await page.locator('.account-link').click();await page.locator('#account-dialog').waitFor({state:'visible'});
       assert.equal(await page.locator('#account-title').innerText(),'预览');await page.locator('#account-dialog .close-dialog').click();
       await page.getByRole('link',{name:'安排一段时间',exact:true}).click();

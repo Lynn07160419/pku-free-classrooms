@@ -1,4 +1,5 @@
 import {showReleaseNotice} from './release-notice.mjs';
+import {installMobileShell} from './mobile-shell.mjs';
 
 const rangeLink = '.site-nav a[href="/?mode=range"]';
 const timetableLink = '.site-nav a[href="/my/"]';
@@ -17,8 +18,8 @@ function classroomSteps() {
         : '打开「空闲教室」就能查看此刻的结果。改选日期或时间，结果会自动更新。',
     },
     {
-      target: '.building-picker', title: '选择教学楼和楼层',
-      description: '默认查询所有教学楼。点开地点可选多栋教学楼，再筛选楼层。点「离我最近」并允许定位后，教学楼会按距离排序。',
+      target: '.building-picker', title: '选择地点和座位数',
+      description: '点开地点可选教学楼、楼层，也能填写最少或最多座位数。留空就是不限。点「离我最近」并允许定位后，教学楼会按距离排序。',
     },
     {
       target: '#only-free-control', title: '查看可用教室',
@@ -81,6 +82,7 @@ export function installGuide(page) {
   entry.innerHTML = '<button type="button" aria-haspopup="dialog">新手教程</button>';
   const header=document.querySelector('body > header');
   header.insertBefore(entry,header.querySelector('.header-right, #account-button'));
+  installMobileShell(header);
   const start = entry.querySelector('button');
   function syncHeaderHeight() {
     document.documentElement.style.setProperty('--site-header-height', header.getBoundingClientRect().height + 'px');

@@ -196,7 +196,7 @@ function renderCalendar() {
     }
   }
   const dayMessage=d=>missingStudyDates.has(d)?'当天暂无教室数据':'';
-  $('week-strip').innerHTML=(view==='week'?'<span class="time-corner" aria-hidden="true"></span>':'')+dates.map((d,i)=>`<button type="button" data-date="${d}" aria-label="${shortDate(d)} 星期${days[i]}" aria-pressed="${d===selectedDate}" class="${d===today?'today':''}"><span>${days[i]}</span><b>${Number(d.slice(8))}</b>${view==='week'&&dayMessage(d)?`<small class="date-data-note">${dayMessage(d)}</small>`:''}</button>`).join('');
+  $('week-strip').innerHTML=(view==='week'?'<span class="time-corner" aria-hidden="true"></span>':'')+dates.map((d,i)=>`<button type="button" data-date="${d}" aria-label="${shortDate(d)} 星期${days[i]}${view==='week'&&dayMessage(d)?' '+dayMessage(d):''}" aria-pressed="${d===selectedDate}" class="${d===today?'today':''}"><span>${days[i]}</span><b>${Number(d.slice(8))}</b>${view==='week'&&dayMessage(d)?`<small class="date-data-note" title="${dayMessage(d)}">${compactViewport.matches?'暂无数据':dayMessage(d)}</small>`:''}</button>`).join('');
   $('calendar-data-status').textContent=view==='week'?'':dayMessage(selectedDate);
   $('calendar-data-status').hidden=!$('calendar-data-status').textContent;
   $('study-tools').hidden=!scheduleSlots.size&&(!!publicData||!publicError);

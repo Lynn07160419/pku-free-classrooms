@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="/field-pickers.css">
   <link rel="stylesheet" href="/brand.css">
   <link rel="stylesheet" href="/experience.css">
+  <link rel="stylesheet" href="/mobile.css">
   <link rel="stylesheet" href="/release-notice.css">
 </head>
 <body class="classrooms-page">
@@ -52,11 +53,11 @@
       <small id="end-required" class="field-error" role="status"></small>
     </div>
     <div class="building-picker" role="group" aria-labelledby="location-title">
-      <div class="query-group-heading"><span id="location-title">地点</span></div>
+      <div class="query-group-heading"><span id="location-title">地点与座位</span></div>
       <div class="location-line">
         <details id="building-selector" class="building-selector">
-          <summary aria-labelledby="location-title building-current floor-current">
-            <span class="location-value"><strong id="building-current">不限教学楼</strong><span id="floor-current"></span></span>
+          <summary aria-labelledby="location-title building-current floor-current capacity-current">
+            <span class="location-value"><strong id="building-current">不限教学楼</strong><span id="floor-current"></span><span id="capacity-current">座位不限</span></span>
           </summary>
           <div class="building-options">
             <div class="building-options-heading"><span>教学楼（可多选）</span><span id="building-hours" hidden></span></div>
@@ -64,6 +65,14 @@
             <div id="floor-picker" class="floor-picker" hidden>
               <div class="building-options-heading" id="floor-options-title">楼层</div>
               <div id="floor-choices" class="floor-choices" role="group" aria-labelledby="floor-options-title"></div>
+            </div>
+            <div class="capacity-picker">
+              <div class="building-options-heading"><span id="query-seats-label">座位数 <small>选填</small></span><button id="clear-seats" type="button" class="text-button" hidden>清除</button></div>
+              <div class="capacity-inputs" role="group" aria-labelledby="query-seats-label">
+                <label><span class="sr-only">最少座位数</span><input id="min-seats" type="number" min="1" step="1" inputmode="numeric" placeholder="最少" aria-describedby="capacity-error"></label><span>至</span>
+                <label><span class="sr-only">最多座位数</span><input id="max-seats" type="number" min="1" step="1" inputmode="numeric" placeholder="最多" aria-describedby="capacity-error"></label><span>座</span>
+              </div>
+              <p id="capacity-error" class="field-error" role="alert"></p>
             </div>
           </div>
         </details>

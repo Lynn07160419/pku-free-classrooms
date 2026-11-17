@@ -76,6 +76,17 @@ summary::-webkit-details-marker { display: none; }
 .location-value strong { font-weight: 600; }
 #floor-current { color: var(--muted); font-size: .875rem; }
 #floor-current:empty { display: none; }
+#capacity-current { color: var(--muted); font-size: .875rem; }
+#capacity-current.is-active { color: var(--red); }
+.capacity-picker { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.capacity-picker .building-options-heading { min-height: 28px; }
+.capacity-picker small { font-size: .875rem; font-weight: 400; margin-left: 4px; }
+#clear-seats { min-height: 28px; color: var(--red); }
+.capacity-inputs { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr) auto; align-items: center; gap: 10px; max-width: 25rem; color: var(--muted); }
+.capacity-inputs label { min-width: 0; }
+.capacity-inputs input { width: 100%; min-width: 0; min-height: 44px; border: 1px solid var(--control-border); border-radius: var(--control-radius); padding: 8px 10px; color: var(--text); background: var(--surface); font-size: 1rem; }
+.capacity-inputs input[aria-invalid=true] { border-color: #ae2632; }
+#capacity-error { margin: 6px 0 0; }
 .building-options {
   position: absolute;
   inset-inline: 0;

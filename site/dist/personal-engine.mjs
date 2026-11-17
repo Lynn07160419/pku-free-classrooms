@@ -2,6 +2,8 @@ import {minute, opening, roomsFor, covers, beijingNow} from './engine.mjs';
 import {locations, distanceMeters} from './geo.mjs';
 import {courseLocations} from './course-locations.mjs';
 import {floorInfo} from './floors.mjs';
+import {capacityRange,matchesCapacity} from './capacity.mjs';
+export {roomCapacity,capacityRange} from './capacity.mjs';
 
 // Beijing class periods remain useful when the public snapshot is temporarily unavailable.
 export const schoolPeriods = [
@@ -116,22 +118,6 @@ export function hasCompleteClassroomData(snapshot,date,today=beijingNow().date) 
       q.rows.every(row=>snapshot.periods.every(p=>row['c'+p.period]===''||row['c'+p.period]==='占用'))));
 }
 
-export function roomCapacity(room) {
-  const raw=room?.cap;
-  if(!['string','number'].includes(typeof raw)||String(raw).trim()==='')return null;
-  const value=Number(raw);
-  return Number.isSafeInteger(value)&&value>0?value:null;
-}
-
-export function capacityRange(minSeats='',maxSeats='') {
-  const present=value=>value!=null&&String(value).trim()!=='';
-  const min=roomCapacity({cap:minSeats}),max=roomCapacity({cap:maxSeats});
-  let error='';
-  if((present(minSeats)&&min===null)||(present(maxSeats)&&max===null))error='座位数请填写正整数';
-  else if(min!==null&&max!==null&&min>max)error='最多座位数不能少于最少座位数';
-  return {min,max,error};
-}
-
 export function prepareStudyDay(date,snapshot,config,today=beijingNow().date) {
   const complete=hasCompleteClassroomData(snapshot,date,today);
   return {complete,config,rooms:complete?roomsFor(snapshot,config||{buildings:{}},date,true):[]};
@@ -154,12 +140,11 @@ export function recommendForDay(gap,day,preference='balanced',choice=null,filter
   }
   // Filter the full inventory before ranking and limiting to three choices.
   // Travel checks use the same location and capacity constraints as the results.
-  const {config}=day,limited=seats.min!==null||seats.max!==null;
+  const {config}=day;
   const buildings=filter&&new Set(filter.buildings??(filter.building?[filter.building]:[]));
   const rooms=filter?day.rooms.filter(room=>{
-    const capacity=limited?roomCapacity(room):null;
     return (!buildings.size||buildings.has(room.building))&&(!filter.floor||floorInfo(room,config||{}).key===filter.floor)&&
-      (!limited||(capacity!==null&&(seats.min===null||capacity>=seats.min)&&(seats.max===null||capacity<=seats.max)));
+      matchesCapacity(room,seats);
   }):day.rooms;
   for(const building of Object.keys(locations)) {
     const group=rooms.filter(r=>r.building===building);
