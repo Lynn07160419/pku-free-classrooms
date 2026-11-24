@@ -107,7 +107,7 @@ print('Public mode and transition prepared')
                     raise
                 time.sleep(.5)
         assert state['mode']=='public' and state['allowed'] and not state['on_campus']
-        assert state['transition']['active'] and state['transition']['auto_close_seconds']==10
+        assert state['transition']['active'] and state['transition']['auto_close_seconds']==30
         assert state['transition']['after_end']=='manual'
         assert get('/api/data')['snapshot']['queries']
         assert get('/api/auth/session')['user'] is None

@@ -215,8 +215,10 @@ class CampusAccess:
                 'browser_verified': bool(device), 'account_verified': account_verified,
                 'signed_in': bool(user_id), 'browser_expires': device['expires'] if device else None,
                 'revision': revision, 'transition': {'active': transition, 'ends_at': deadline.isoformat(),
-                    'message': f'去哪儿自习即将启用北大访问限制。请在 {deadline.month} 月 {deadline.day} 日前连接 PKU 或 My BJMU 校园网，然后打开本站。系统将自动完成身份识别。',
-                    'auto_close_seconds': 10, 'after_end': 'manual'}}
+                    'message': (f'去哪儿自习即将启用北大访问限制。请在 {deadline.month} 月 {deadline.day} 日前连接 PKU/My BJMU 校园网，然后打开本站。系统将自动完成身份识别\n\n'
+                        '发布之后全力修复了校园网认证的问题，若你在 PKU /My BJMU 环境内，本对话框弹出 30s 内仍无法验证成功，请私信开发者\n'
+                        '微信：w15016451147\n邮箱：w.n.j@stu.pku.edu.cn'),
+                    'auto_close_seconds': 10 if verified else 30, 'after_end': 'manual'}}
             state['library_verification'] = {'endpoint': LIBRARY_ENDPOINT,
                 'required': bool(settings['library_verification_enabled'] and mode != 'strict' and not verified)}
             if self.attestation.enabled:

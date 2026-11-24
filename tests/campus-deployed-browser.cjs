@@ -12,17 +12,17 @@ const out='.runtime/campus-qa/live';fs.mkdirSync(out,{recursive:true});
    const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
    await page.goto(base+path);const notice=page.locator('.campus-notice');await notice.waitFor();
    assert.equal(await notice.locator('#campus-notice-title').innerText(),'访问方式调整');
-   assert.equal(await notice.locator('#campus-notice-message').innerText(),'去哪儿自习即将启用北大访问限制。请在 12 月 8 日前连接 PKU 或 My BJMU 校园网，然后打开本站。系统将自动完成身份识别。');
+   assert.equal(await notice.locator('#campus-notice-message').innerText(),'去哪儿自习即将启用北大访问限制。请在 12 月 8 日前连接 PKU/My BJMU 校园网，然后打开本站。系统将自动完成身份识别\n\n发布之后全力修复了校园网认证的问题，若你在 PKU /My BJMU 环境内，本对话框弹出 30s 内仍无法验证成功，请私信开发者\n微信：w15016451147\n邮箱：w.n.j@stu.pku.edu.cn');
    assert.equal(await page.locator('.campus-entry,.campus-feedback,.campus-bind').count(),0);
    const box=await notice.boundingBox();assert(box.x>=0&&box.x+box.width<=width);
    await page.screenshot({path:out+`/notice-${width}.png`});
    if(width===1440){
-    await notice.waitFor({state:'detached',timeout:12000});
+    await notice.waitFor({state:'detached',timeout:32000});
     await page.reload();await notice.waitFor();
    }
    await notice.getByRole('button',{name:'关闭访问提示'}).click();await notice.waitFor({state:'detached'});
    const status=await (await context.request.get(base+'/api/access/status')).json();
-   assert.equal(status.mode,'public');assert(status.allowed&&status.transition.active);assert.equal(status.transition.auto_close_seconds,10);assert.equal(status.transition.after_end,'manual');
+   assert.equal(status.mode,'public');assert(status.allowed&&status.transition.active);assert.equal(status.transition.auto_close_seconds,30);assert.equal(status.transition.after_end,'manual');
    assert(!status.on_campus,'Test client is off campus');
    const spoof=await (await context.request.get(base+'/api/access/status',{headers:{'X-Real-IP':'162.105.2.3','X-Forwarded-For':'162.105.2.3'}})).json();
    assert(!spoof.on_campus&&!spoof.browser_verified);
@@ -32,6 +32,6 @@ const out='.runtime/campus-qa/live';fs.mkdirSync(out,{recursive:true});
    else {assert(await page.locator('.query-panel').isVisible());assert(!await page.locator('.campus-gate').count());}
    await context.close();
   }
-  assert.deepEqual(errors,[]);console.log('Production public mode verified: all 3 pages, real 10-second close, manual close, reload, anonymous classrooms, untrusted IP headers rejected, admin protected.');
+  assert.deepEqual(errors,[]);console.log('Production public mode verified: all 3 pages, real 30-second close, manual close, reload, anonymous classrooms, untrusted IP headers rejected, admin protected.');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

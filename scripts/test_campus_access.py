@@ -228,7 +228,7 @@ class CampusTests(unittest.TestCase):
         for _ in range(3):
             state = visitor.call('/api/access/status')[1]
             self.assertTrue(state['transition']['active'])
-            self.assertEqual(state['transition']['auto_close_seconds'],10)
+            self.assertEqual(state['transition']['auto_close_seconds'],30)
             self.assertIn('12 月 8 日前',state['transition']['message'])
         self.now = datetime(2026,12,8,tzinfo=ZoneInfo('Asia/Shanghai')).timestamp()
         state = visitor.call('/api/access/status')[1]

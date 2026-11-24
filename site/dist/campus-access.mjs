@@ -50,13 +50,14 @@ export function campusStatus(refresh = false) {
 
 function updateNotice(dialog, state) {
   const recognized = state.browser_verified || state.account_verified;
+  dialog.dataset.recognized = String(Boolean(recognized));
   dialog.querySelector('#campus-notice-title').textContent = recognized ? '校园网验证成功' : '访问方式调整';
   dialog.querySelector('#campus-notice-message').textContent = recognized
     ? '该来源已通过校园网验证，可以放心使用。如果你有别的设备、别的浏览器也需要验证哦'
     : state.transition.message;
 }
 
-function showNotice(state, seconds = 10) {
+function showNotice(state) {
   if (activeNotice) return Promise.resolve();
   return new Promise(resolve => {
     const dialog = document.createElement('dialog');
@@ -70,7 +71,8 @@ function showNotice(state, seconds = 10) {
       <p class="release-notice-countdown" hidden></p>`;
     updateNotice(dialog, state);
     const countdown = dialog.querySelector('.release-notice-countdown');
-    let remaining = seconds, timer;
+    let recognized = dialog.dataset.recognized;
+    let remaining = state.transition.auto_close_seconds ?? (recognized === 'true' ? 10 : 30), timer;
     const show = () => {
       if (document.hidden || dialog.open) return;
       document.removeEventListener('visibilitychange',show);
@@ -80,7 +82,11 @@ function showNotice(state, seconds = 10) {
         countdown.textContent = `${remaining} 秒后自动关闭`;
         timer = setInterval(() => {
           if (document.hidden) return;
-          if (--remaining <= 0) dialog.close();
+          if (dialog.dataset.recognized !== recognized) {
+            recognized = dialog.dataset.recognized;
+            remaining = recognized === 'true' ? 10 : 30;
+          } else remaining--;
+          if (remaining <= 0) dialog.close();
           else countdown.textContent = `${remaining} 秒后自动关闭`;
         },1000);
       }

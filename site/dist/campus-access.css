@@ -1,3 +1,4 @@
+.campus-notice #campus-notice-message { white-space:pre-line; }
 .campus-actions { display:flex; align-items:center; flex-wrap:wrap; gap:12px 20px; margin-top:20px; }
 .campus-actions button,.campus-actions a { min-height:44px; display:inline-flex; align-items:center; justify-content:center; }
 .campus-actions a { color:var(--red); }
