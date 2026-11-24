@@ -10,7 +10,7 @@ from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from campus_access import CampusAccess, DEFAULT_SETTINGS, DEVICE_SECONDS
-from personal_api import PersonalAPI
+from personal_api import PersonalAPI, digest
 
 
 class Visitor:
@@ -101,6 +101,74 @@ class CampusTests(unittest.TestCase):
         self.assertEqual(fresh.call('/api/data')[0],200)
         self.assertEqual(fresh.call('/api/auth/logout',{})[0],200)
         self.assertEqual(fresh.call('/api/data')[0],403)
+
+    def test_admin_records_include_anonymous_browsers_without_exposing_credentials(self):
+        visitor = Visitor(self.access, '162.105.1.2')
+        visitor.call('/api/access/status')
+        code, result = self.admin.call('/api/me/campus-browsers')
+        self.assertEqual(code, 200)
+        self.assertEqual(len(result['browsers']), 1)
+        browser = result['browsers'][0]
+        self.assertEqual(browser['account_count'], 0)
+        self.assertEqual(browser['status'], 'verified')
+        self.assertEqual(browser['verified_at'], self.now)
+        self.assertEqual(browser['expires'], self.now + DEVICE_SECONDS)
+        self.assertEqual(browser['network_label'], '北京大学本部')
+        token = visitor.cookies['__Host-pku_campus']
+        self.assertNotIn(token, json.dumps(result))
+        self.assertNotIn(digest(token), json.dumps(result))
+        self.assertNotIn('token_hash', browser)
+        self.assertRegex(browser['id'], r'^[A-F0-9]{12}$')
+        self.assertEqual(self.admin.call('/api/me/campus-users')[1]['users'], [])
+        self.assertEqual(self.admin.call('/api/me/access-settings')[1]['counts'], {'browsers': 1, 'accounts': 0})
+        visitor.call('/api/access/status')
+        self.assertEqual(self.admin.call('/api/me/campus-browsers')[1], result)
+
+        visitor.register('student')
+        bound = self.admin.call('/api/me/campus-browsers')[1]['browsers'][0]
+        self.assertEqual(bound['id'], browser['id'])
+        self.assertEqual(bound['account_count'], 1)
+        user = self.admin.call('/api/me/campus-users')[1]['users'][0]
+        self.assertEqual(user['username'], 'student')
+        self.assertEqual(user['status'], 'verified')
+        self.assertEqual(self.admin.call('/api/me/access-settings')[1]['counts'], {'browsers': 1, 'accounts': 1})
+        self.admin.call('/api/me/campus-revoke', {'user_id': user['id']})
+        self.assertEqual(self.admin.call('/api/me/campus-browsers')[1]['browsers'][0]['status'], 'revoked')
+        self.assertEqual(self.admin.call('/api/me/campus-users')[1]['users'][0]['status'], 'revoked')
+        self.assertEqual(self.admin.call('/api/me/access-settings')[1]['counts'], {'browsers': 0, 'accounts': 0})
+
+    def test_verification_records_require_admin_even_in_strict_mode(self):
+        stranger, ordinary = Visitor(self.access), Visitor(self.access)
+        ordinary.register('ordinary')
+        self.configure(mode='strict')
+        for path in ['/api/me/campus-browsers', '/api/me/campus-users']:
+            self.assertEqual(stranger.call(path)[0], 401)
+            self.assertEqual(ordinary.call(path)[0], 403)
+            self.assertEqual(self.admin.call(path)[0], 200)
+            self.assertEqual(self.admin.call(path, HTTP_SEC_FETCH_SITE='cross-site')[0], 403)
+            self.assertEqual(self.admin.call(path, {})[0], 405)
+
+    def test_record_states_and_totals_exclude_expired_revoked_and_removed_networks(self):
+        visitor = Visitor(self.access, '162.105.1.2')
+        visitor.register('student')
+        self.configure(networks=[{'cidr': '202.112.176.0/20', 'label': '医学部'}])
+        with self.personal.db() as db:
+            for name, expires, revoked in [('active', self.now+100, 0), ('expired', self.now, 0), ('revoked', self.now+100, 1)]:
+                db.execute('INSERT INTO campus_devices VALUES (?,?,?,?,?)',
+                    (digest(name), self.now, expires, '202.112.176.0/20', revoked))
+        records = self.admin.call('/api/me/campus-browsers')[1]['browsers']
+        self.assertCountEqual([r['status'] for r in records], ['verified', 'expired', 'revoked', 'network_removed'])
+        self.assertEqual(self.admin.call('/api/me/campus-users')[1]['users'][0]['status'], 'network_removed')
+        self.assertEqual(self.admin.call('/api/me/access-settings')[1]['counts'], {'browsers': 1, 'accounts': 0})
+
+    def test_browser_record_list_is_bounded_and_newest_first(self):
+        with self.personal.db() as db:
+            db.executemany('INSERT INTO campus_devices VALUES (?,?,?,?,0)', [
+                (digest(f'browser-{i}'), self.now-i, self.now+100, '162.105.0.0/16') for i in range(205)])
+        records = self.admin.call('/api/me/campus-browsers')[1]['browsers']
+        self.assertEqual(len(records), 200)
+        self.assertEqual([r['verified_at'] for r in records], [self.now-i for i in range(200)])
+        self.assertEqual(self.admin.call('/api/me/access-settings')[1]['counts']['browsers'], 205)
 
     def test_existing_session_is_automatically_bound_on_campus(self):
         visitor = Visitor(self.access)
@@ -205,7 +273,8 @@ class CampusTests(unittest.TestCase):
             self.assertTrue(visitor.call('/api/access/status')[1]['on_campus'])
         for ip in ['202.112.175.255','211.71.64.1','211.82.80.1','222.28.112.1']:
             self.assertEqual(Visitor(self.access, ip).call('/api/data')[0], 403)
-        self.configure(networks=[*DEFAULT_SETTINGS['networks'], {'cidr':'2001:da8:201::/48','label':'IPv6 test only'}])
+        self.configure(networks=[{**row, 'label':'IPv6 test only'} if row['cidr']=='2001:da8:201::/48' else row
+                                 for row in DEFAULT_SETTINGS['networks']])
         visitor = Visitor(self.access, '2001:da8:201::1234')
         self.assertEqual(visitor.call('/api/data')[0], 200)
         restarted = CampusAccess(self.access.app, self.personal)

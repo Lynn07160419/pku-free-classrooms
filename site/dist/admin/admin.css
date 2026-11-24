@@ -101,7 +101,15 @@
 .access-form .stats-note { margin:0; }
 .access-details { padding-block:10px; }
 .access-details summary { min-height:44px; display:list-item; align-content:center; cursor:pointer; }
-.campus-user { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:12px 0; border-bottom:1px solid var(--line); }
-.campus-user small { display:block; color:var(--muted); margin-top:4px; }
-.campus-user button { min-height:44px; color:var(--red); }
+.campus-record-section { margin-top:24px; min-width:0; }
+.campus-record-section h3 { font-size:1rem; margin:0; }
+.campus-record { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:14px 0; border-bottom:1px solid var(--line); }
+.campus-record:last-child { border-bottom:0; }
+.campus-record-info { min-width:0; overflow-wrap:anywhere; }
+.campus-record-title { display:flex; align-items:baseline; flex-wrap:wrap; gap:6px 12px; }
+.campus-record-title strong { font-size:1rem; font-weight:600; }
+.campus-record-status { color:var(--muted); font-size:.875rem; }
+.campus-record-status[data-status=verified] { color:#26745e; }
+.campus-record small { display:block; color:var(--muted); margin-top:4px; font-size:.875rem; line-height:1.6; }
+.campus-record button { min-height:44px; padding-inline:8px; flex-shrink:0; color:var(--red); }
 @media(max-width:680px){.access-modes,.access-dates{grid-template-columns:1fr}.access-modes button{padding:12px}.access-modes span{margin-top:4px}}

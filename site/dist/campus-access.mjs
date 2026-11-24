@@ -1,4 +1,7 @@
+import {verifyCampusNetwork} from './campus-verification.mjs';
+
 let current = null, pending = null, startup = null, polling = false, activeNotice = null;
+let verifying = null, lastVerification = -Infinity;
 const events = new EventTarget();
 
 export function acceptCampusStatus(state) {
@@ -6,10 +9,23 @@ export function acceptCampusStatus(state) {
   current = state;
   if (activeNotice) updateNotice(activeNotice, state);
   events.dispatchEvent(new CustomEvent('change', {detail:state}));
+  if ((state.verification?.required || state.library_verification?.required)
+      && !verifying && Date.now() - lastVerification >= 30000) {
+    lastVerification = Date.now();
+    verifying = verifyCampusNetwork(state).then(result => {
+      if (!result) return;
+      const justVerified = !current?.browser_verified && !current?.account_verified
+        && (result.browser_verified || result.account_verified);
+      acceptCampusStatus(result);
+      // A delayed network response may arrive after the transition notice closed.
+      if (justVerified && startup && !activeNotice) void showNotice(result);
+    }).catch(() => {}).finally(() => {verifying = null;});
+  }
   if (!polling) {
     polling = true;
     setInterval(() => {if (!document.hidden) void campusStatus(true);}, 30000);
     document.addEventListener('visibilitychange', () => {if (!document.hidden) void campusStatus(true);});
+    window.addEventListener('online', () => {lastVerification=-Infinity;void campusStatus(true);});
   }
 }
 

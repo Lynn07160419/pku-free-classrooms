@@ -23,6 +23,8 @@ async function skip(page){const notice=page.locator('.campus-notice');if(await n
  const browser=await chromium.launch({channel:'chrome',headless:true});
  try{
   const context=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+  // IP-mode tests must not depend on whether the developer is on campus.
+  await context.route('https://thesis.lib.pku.edu.cn/**',route=>route.abort());
   await context.addInitScript(()=>localStorage.setItem('xushi-guide:done','seen'));
   const studentName='student_'+Date.now();
   const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
@@ -64,6 +66,7 @@ async function skip(page){const notice=page.locator('.campus-notice');if(await n
   assert.equal((await json(page,'/api/data')).status,200);
   // A separate browser has no inherited browser or account proof.
   const fresh=await browser.newContext({viewport:{width:390,height:844}});await fresh.addInitScript(()=>localStorage.setItem('xushi-guide:done','seen'));
+  await fresh.route('https://thesis.lib.pku.edu.cn/**',route=>route.abort());
   const visitor=await fresh.newPage();visitor.on('pageerror',error=>errors.push(error.message));
   await visitor.goto(base);await visitor.locator('.campus-notice').waitFor();await skip(visitor);
   assert.equal((await state(visitor)).allowed,false);assert.equal((await json(visitor,'/api/data')).status,403);
@@ -94,6 +97,7 @@ async function skip(page){const notice=page.locator('.campus-notice');if(await n
   result=await state(visitor);assert.equal(result.mode,'public');assert.equal(result.transition.active,false);assert(result.allowed);
   const latest=await json(admin,'/api/me/access-settings');await json(admin,'/api/me/access-settings',{revision:latest.data.revision,changes:{transition_start:'2026-11-24T00:00',transition_end:'2026-12-08T00:00'}},'PATCH');
   const newcomer=await browser.newContext({viewport:{width:390,height:844}});const first=await newcomer.newPage();
+  await newcomer.route('https://thesis.lib.pku.edu.cn/**',route=>route.abort());
   await first.goto(base);await first.locator('.campus-notice').waitFor();assert(!await first.locator('.guide-dialog').isVisible());
   await skip(first);await first.locator('.guide-dialog').waitFor();await first.locator('.guide-skip').click();
   await first.reload();await first.locator('.campus-notice').waitFor();await skip(first);assert(!await first.locator('.guide-dialog').isVisible());

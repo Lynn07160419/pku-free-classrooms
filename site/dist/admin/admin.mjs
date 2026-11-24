@@ -1,4 +1,4 @@
-import {loadAccessAdmin} from './access.mjs';
+import {loadAccessAdmin} from './access.mjs?v=20261124-records';
 const byId = id => document.getElementById(id);
 const stats = byId('admin-stats');
 const status = byId('admin-status');

@@ -1,7 +1,8 @@
 """Server-side campus grants and administrator-controlled access modes.
 
-Only source addresses accepted by PersonalAPI.client_ip can establish a grant.
-Browser grants are opaque HttpOnly cookies; client-reported verification is ignored.
+Direct source addresses and signed network attestations establish network proof.
+The optional library fallback accepts a browser-reported permission result for
+remembered access only; it is deliberately lower assurance, not a signed proof.
 """
 import ipaddress
 import json
@@ -14,16 +15,27 @@ from http.cookies import CookieError, SimpleCookie
 from zoneinfo import ZoneInfo
 
 from personal_api import APIError, digest
+from campus_attestation import CampusAttestation, PATHS as ATTESTATION_PATHS, match_network
 
 TZ = ZoneInfo('Asia/Shanghai')
 DEVICE_SECONDS = 365 * 86400
+LIBRARY_ENDPOINT = 'https://thesis.lib.pku.edu.cn/md/ip/ipPermission'
+LIBRARY_SOURCE = 'library:thesis.lib.pku.edu.cn'
+LIBRARY_LABEL = '论文平台检测（浏览器上报）'
+LIBRARY_PATH = '/api/access/library-verify'
 DEFAULT_SETTINGS = {
     'mode': 'public',
+    'library_verification_enabled': True,
     'transition_enabled': False,
     'transition_start': '2026-11-24T00:00',
     'transition_end': '2026-12-08T00:00',
     'networks': [
         {'cidr': '162.105.0.0/16', 'label': '北京大学本部'},
+        {'cidr': '115.27.0.0/16', 'label': '北京大学本部'},
+        {'cidr': '222.29.0.0/17', 'label': '北京大学本部'},
+        {'cidr': '222.29.128.0/19', 'label': '北京大学本部'},
+        {'cidr': '2001:da8:201::/48', 'label': '北京大学本部 IPv6'},
+        {'cidr': '240c:c001::/32', 'label': '北京大学本部 IPv6'},
         {'cidr': '202.112.176.0/20', 'label': '北京大学医学部'},
         {'cidr': '211.71.48.0/20', 'label': '北京大学医学部'},
         {'cidr': '211.82.64.0/20', 'label': '北京大学医学部'},
@@ -31,7 +43,7 @@ DEFAULT_SETTINGS = {
     ],
 }
 MODE_NAMES = {'public': '公开访问', 'verified': '校园网验证版', 'strict': '严格校园网限制版'}
-ADMIN_PATHS = {'/api/me/access-settings', '/api/me/campus-users', '/api/me/campus-revoke'}
+ADMIN_PATHS = {'/api/me/access-settings', '/api/me/campus-browsers', '/api/me/campus-users', '/api/me/campus-revoke'}
 
 
 def timestamp(value):
@@ -48,6 +60,8 @@ def validate_settings(value):
         raise APIError(400, '访问设置无效')
     if type(value['transition_enabled']) is not bool:
         raise APIError(400, '过渡提示设置无效')
+    if type(value['library_verification_enabled']) is not bool:
+        raise APIError(400, '论文平台验证设置无效')
     if timestamp(value['transition_start']) >= timestamp(value['transition_end']):
         raise APIError(400, '结束时间须晚于开始时间')
     rows = value['networks']
@@ -71,7 +85,7 @@ def validate_settings(value):
 
 
 class CampusAccess:
-    def __init__(self, app, personal):
+    def __init__(self, app, personal, *, attestation_config=None):
         self.app, self.personal = app, personal
         self.cookie_name = '__Host-pku_campus' if personal.secure else 'pku_dev_campus'
         personal.campus = self
@@ -95,10 +109,20 @@ class CampusAccess:
             ''')
             db.execute('INSERT OR IGNORE INTO campus_settings VALUES (1,1,?)',
                        (json.dumps(DEFAULT_SETTINGS, ensure_ascii=False),))
+        self.attestation = CampusAttestation(personal, attestation_config)
 
     def settings(self, db):
         row = db.execute('SELECT revision,payload FROM campus_settings WHERE id=1').fetchone()
-        return row['revision'], json.loads(row['payload'])
+        # Existing installations gain the fallback without rewriting modes,
+        # deadlines or administrator-maintained network lists.
+        return row['revision'], {**DEFAULT_SETTINGS, **json.loads(row['payload'])}
+
+    @staticmethod
+    def grant_sources(settings):
+        sources = {row['cidr']: row['label'] for row in settings['networks']}
+        if settings['library_verification_enabled']:
+            sources[LIBRARY_SOURCE] = LIBRARY_LABEL
+        return sources
 
     @staticmethod
     def protected(path):
@@ -121,40 +145,54 @@ class CampusAccess:
         if not proof or not user_id:
             return
         # The proof exists only in the WSGI environment, never in user input.
-        old = db.execute('SELECT revoked_at FROM campus_accounts WHERE user_id=?', (user_id,)).fetchone()
+        old = db.execute('SELECT network,revoked_at FROM campus_accounts WHERE user_id=?', (user_id,)).fetchone()
         if old and old['revoked_at'] is not None and not proof['on_campus']:
             return
-        db.execute('''INSERT INTO campus_accounts VALUES (?,?,?,NULL)
-            ON CONFLICT(user_id) DO UPDATE SET verified_at=excluded.verified_at,
-                network=excluded.network,revoked_at=NULL WHERE campus_accounts.revoked_at IS NOT NULL
-                    OR campus_accounts.network<>excluded.network''',
-            (user_id, proof['verified_at'], proof['network']))
+        _, settings = self.settings(db)
+        strong_account = (old and old['revoked_at'] is None and old['network'] != LIBRARY_SOURCE
+                          and old['network'] in self.grant_sources(settings))
+        if proof['network'] != LIBRARY_SOURCE or not strong_account:
+            db.execute('''INSERT INTO campus_accounts VALUES (?,?,?,NULL)
+                ON CONFLICT(user_id) DO UPDATE SET verified_at=excluded.verified_at,
+                    network=excluded.network,revoked_at=NULL WHERE campus_accounts.revoked_at IS NOT NULL
+                        OR campus_accounts.network<>excluded.network''',
+                (user_id, proof['verified_at'], proof['network']))
         if proof.get('device'):
             db.execute('INSERT OR IGNORE INTO campus_bindings VALUES (?,?)', (proof['device'], user_id))
 
-    def inspect(self, env, headers):
+    def inspect(self, env, headers, *, library_result=None):
         now = self.personal.now()
         with self.personal.db() as db:
             revision, settings = self.settings(db)
             networks = {row['cidr']: row['label'] for row in settings['networks']}
-            try:
-                address = ipaddress.ip_address(self.personal.client_ip(env))
-                if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
-                    address = address.ipv4_mapped
-                network = next((cidr for cidr in networks if address in ipaddress.ip_network(cidr)), None)
-            except ValueError:
-                network = None
+            sources = self.grant_sources(settings)
+            library_verified = library_result is not None
+            if library_verified:
+                if not settings['library_verification_enabled']:
+                    raise APIError(404, '论文平台辅助验证尚未启用')
+                if settings['mode'] == 'strict':
+                    raise APIError(403, '严格模式需要实时校园网证明')
+            direct_network = match_network(self.personal.client_ip(env), networks)
+            attested = self.attestation.current(env, db, networks)
+            network = direct_network or (attested['network'] if attested else None)
             device = self._device(env, db)
-            if device and device['network'] not in networks:
+            if device and device['network'] not in sources:
                 device = None
-            if network and not device:
+            grant_source = network or (LIBRARY_SOURCE if library_verified else None)
+            if grant_source and not device:
                 token = secrets.token_hex(32)
                 db.execute('DELETE FROM campus_devices WHERE expires<=?', (now,))
                 db.execute('INSERT INTO campus_devices VALUES (?,?,?,?,0)',
-                           (digest(token), now, now + DEVICE_SECONDS, network))
+                           (digest(token), now, now + DEVICE_SECONDS, grant_source))
                 headers.append(('Set-Cookie', f'{self.cookie_name}={token}; Path=/; HttpOnly; SameSite=Lax; '
                     f'Max-Age={DEVICE_SECONDS}' + ('; Secure' if self.personal.secure else '')))
                 device = db.execute('SELECT * FROM campus_devices WHERE token_hash=?', (digest(token),)).fetchone()
+            elif network and device and device['network'] == LIBRARY_SOURCE:
+                # A later IP/signed match upgrades the source; a library report
+                # must never downgrade an existing network-based qualification.
+                db.execute('UPDATE campus_devices SET network=?,verified_at=? WHERE token_hash=?',
+                           (network, now, device['token_hash']))
+                device = db.execute('SELECT * FROM campus_devices WHERE token_hash=?', (device['token_hash'],)).fetchone()
             proof = {'network': network or (device['network'] if device else None),
                      'verified_at': now if network else (device['verified_at'] if device else None),
                      'device': device['token_hash'] if device else None, 'on_campus': bool(network)}
@@ -165,20 +203,55 @@ class CampusAccess:
             self.bind_account(db, user_id, env)
             account = db.execute('SELECT * FROM campus_accounts WHERE user_id=? AND revoked_at IS NULL',
                                  (user_id,)).fetchone() if user_id else None
-            account_verified = bool(account and account['network'] in networks)
+            account_verified = bool(account and account['network'] in sources)
             verified = bool(device) or account_verified
             mode = settings['mode']
             allowed = mode == 'public' or bool(network) or (mode == 'verified' and verified)
             start, end = timestamp(settings['transition_start']), timestamp(settings['transition_end'])
             deadline = datetime.fromtimestamp(end, TZ)
             transition = settings['transition_enabled'] and start <= now < end
-            return {'enabled': True, 'mode': mode, 'mode_name': MODE_NAMES[mode], 'allowed': allowed,
+            state = {'enabled': True, 'mode': mode, 'mode_name': MODE_NAMES[mode], 'allowed': allowed,
                 'on_campus': bool(network), 'network_label': networks.get(network, ''),
                 'browser_verified': bool(device), 'account_verified': account_verified,
                 'signed_in': bool(user_id), 'browser_expires': device['expires'] if device else None,
                 'revision': revision, 'transition': {'active': transition, 'ends_at': deadline.isoformat(),
                     'message': f'去哪儿自习即将启用北大访问限制。请在 {deadline.month} 月 {deadline.day} 日前连接 PKU 或 My BJMU 校园网，然后打开本站。系统将自动完成身份识别。',
                     'auto_close_seconds': 10, 'after_end': 'manual'}}
+            state['library_verification'] = {'endpoint': LIBRARY_ENDPOINT,
+                'required': bool(settings['library_verification_enabled'] and mode != 'strict' and not verified)}
+            if self.attestation.enabled:
+                state['verification'] = {'endpoint': self.attestation.url,
+                    'required': bool(not direct_network and (not verified or
+                        (mode == 'strict' and (not attested or attested['expires'] <= now + 45))))}
+            return state
+
+    def library_request(self, env):
+        """Accept the explicitly enabled, lower-assurance browser report.
+
+        Origin, schema and rate checks prevent accidental/cross-site submissions;
+        they do not prove the browser actually contacted the library. An informed
+        caller can forge this report. Never use it as current-network evidence.
+        """
+        if env.get('REQUEST_METHOD') != 'POST':
+            raise APIError(405, '请使用 POST')
+        content_type = env.get('CONTENT_TYPE', env.get('HTTP_CONTENT_TYPE', '')).split(';', 1)[0].strip()
+        if env.get('HTTP_ORIGIN') != self.personal.origin or content_type != 'application/json':
+            raise APIError(403, '请从本站页面操作')
+        self.personal.limit([(f'campus-library:{digest(self.personal.client_ip(env))}', 120, 60)])
+        try:
+            length = int(env.get('CONTENT_LENGTH', '0'))
+            if not 0 < length <= 4096:
+                raise ValueError()
+            body = json.loads(env['wsgi.input'].read(length))
+            if not isinstance(body, dict) or set(body) != {'result'} or not isinstance(body['result'], dict):
+                raise ValueError()
+        except (ValueError, TypeError):
+            raise APIError(400, '请求格式无效') from None
+        result = body['result']
+        if (result.get('flag') is not True or type(result.get('code')) is not int or result['code'] != 200
+                or not isinstance(result.get('data'), dict) or result['data'].get('allowOpenfile') is not True):
+            raise APIError(403, '论文平台未确认全文访问权限')
+        return result
 
     def _admin(self, env, headers):
         path, method = env['PATH_INFO'], env['REQUEST_METHOD']
@@ -190,15 +263,42 @@ class CampusAccess:
             if not self.personal.is_admin(user_id):
                 raise APIError(403, '当前账号没有管理权限')
             if method == 'GET':
+                revision, settings = self.settings(db)
+                networks = self.grant_sources(settings)
+                now = self.personal.now()
                 if path == '/api/me/access-settings':
-                    revision, settings = self.settings(db)
-                    counts = {'browsers': db.execute('SELECT count(*) FROM campus_devices WHERE revoked=0 AND expires>?',
-                        (self.personal.now(),)).fetchone()[0], 'accounts': db.execute('SELECT count(*) FROM campus_accounts WHERE revoked_at IS NULL').fetchone()[0]}
+                    placeholders = ','.join('?' for _ in networks)
+                    counts = {
+                        'browsers': db.execute(f'''SELECT count(*) FROM campus_devices
+                            WHERE revoked=0 AND expires>? AND network IN ({placeholders})''',
+                            (now, *networks)).fetchone()[0],
+                        'accounts': db.execute(f'''SELECT count(*) FROM campus_accounts
+                            WHERE revoked_at IS NULL AND network IN ({placeholders})''', tuple(networks)).fetchone()[0]}
                     return {'revision': revision, 'settings': settings, 'counts': counts, 'timezone': 'Asia/Shanghai'}
+                if path == '/api/me/campus-browsers':
+                    rows = db.execute('''SELECT d.token_hash,d.verified_at,d.expires,d.network,d.revoked,
+                        (SELECT count(*) FROM campus_bindings b WHERE b.token_hash=d.token_hash) AS account_count
+                        FROM campus_devices d ORDER BY d.verified_at DESC,d.token_hash LIMIT 200''')
+                    return {'browsers': [{
+                        # Display identifiers are separate from authentication cookie hashes.
+                        'id': digest('campus-record:' + row['token_hash'])[:12].upper(),
+                        'verified_at': row['verified_at'], 'expires': row['expires'],
+                        'network': row['network'], 'network_label': networks.get(row['network'],
+                            LIBRARY_LABEL if row['network'] == LIBRARY_SOURCE else row['network']),
+                        'account_count': row['account_count'],
+                        'status': 'revoked' if row['revoked'] else 'expired' if row['expires'] <= now
+                            else 'verified' if row['network'] in networks
+                            else 'source_disabled' if row['network'] == LIBRARY_SOURCE else 'network_removed',
+                    } for row in rows]}
                 if path == '/api/me/campus-users':
                     rows = db.execute('''SELECT u.id,u.username,c.verified_at,c.network,c.revoked_at
-                        FROM campus_accounts c JOIN users u ON u.id=c.user_id ORDER BY c.verified_at DESC LIMIT 200''')
-                    return {'users': [dict(row) for row in rows]}
+                        FROM campus_accounts c JOIN users u ON u.id=c.user_id ORDER BY c.verified_at DESC,u.id LIMIT 200''')
+                    return {'users': [{**dict(row), 'network_label': networks.get(row['network'],
+                            LIBRARY_LABEL if row['network'] == LIBRARY_SOURCE else row['network']),
+                        'status': 'revoked' if row['revoked_at'] is not None
+                            else 'verified' if row['network'] in networks
+                            else 'source_disabled' if row['network'] == LIBRARY_SOURCE else 'network_removed',
+                    } for row in rows]}
                 raise APIError(405, '请使用 POST')
             if env.get('HTTP_ORIGIN') != self.personal.origin:
                 raise APIError(403, '请从本站后台操作')
@@ -262,7 +362,19 @@ class CampusAccess:
             env.pop('pku.campus.proof', None)
             if path in ADMIN_PATHS:
                 return reply(200, self._admin(env, headers))
-            state = self.inspect(env, headers)
+            if path in ATTESTATION_PATHS:
+                body = self.attestation.request(env)
+                if path == '/api/access/challenge':
+                    return reply(200, self.attestation.start(env, headers, body))
+                with self.personal.db() as db:
+                    _, settings = self.settings(db)
+                self.attestation.finish(env, body, {row['cidr']: row['label'] for row in settings['networks']})
+            library_result = self.library_request(env) if path == LIBRARY_PATH else None
+            state = self.inspect(env, headers, library_result=library_result)
+            if path == LIBRARY_PATH:
+                return reply(200, state)
+            if path == '/api/access/verify':
+                return reply(200, state)
             if path == '/api/access/status':
                 if env.get('REQUEST_METHOD') != 'GET':
                     raise APIError(405, '仅支持读取状态')

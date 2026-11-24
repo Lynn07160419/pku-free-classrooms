@@ -10,7 +10,7 @@
   <link rel="icon" href="/assets/quna-zixi-house-book.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/brand.css">
-  <link rel="stylesheet" href="/admin/admin.css?v=20261124">
+  <link rel="stylesheet" href="/admin/admin.css?v=20261124-records">
 </head>
 <body class="admin-page">
   <header>
@@ -38,17 +38,33 @@
         <button type="button" data-access-mode="strict" aria-pressed="false"><strong>严格校园网限制版</strong><span>每次访问都须处于校园网环境</span></button>
       </div>
       <p id="access-feedback" role="status"></p>
+      <div class="access-form">
+        <label class="access-check"><input id="library-verification-enabled" type="checkbox">允许论文平台辅助验证</label>
+        <p class="stats-note">IP 未匹配时，用浏览器上报的论文平台权限补充识别，可被伪造。仅用于公开模式和校园网验证版，严格模式仍要求实时网络证明。关闭后，此方式取得的资格停止生效。</p>
+      </div>
       <form id="transition-form" class="access-form">
         <label class="access-check"><input type="checkbox" name="transition_enabled">开启过渡提示</label>
         <div class="access-dates"><label>开始时间（北京时间）<input type="datetime-local" name="transition_start" required></label><label>结束时间（北京时间）<input type="datetime-local" name="transition_end" required></label></div>
         <p class="stats-note">期间每次打开或刷新页面都会提示，可手动关闭，10 秒后自动关闭。到期只停止提示。</p>
         <button type="submit" class="quiet">保存提示设置</button>
       </form>
-      <p class="stats-note" id="campus-counts"></p>
       <details class="access-details"><summary>校园网地址段</summary>
         <form id="networks-form" class="access-form"><label>每行一个地址段和名称，用空格分开<textarea name="networks" rows="5" required spellcheck="false"></textarea></label><p class="stats-note">仅添加经核实的学校公网出口。内网 VPN 或 WebVPN 不一定改变本站看到的出口；医学部及 VPN 出口需实地核对后再启用限制。</p><button type="submit" class="quiet">保存地址段</button></form>
       </details>
-      <details id="campus-users" class="access-details"><summary>已验证账号</summary><p class="stats-note">显示最近 200 个账号。撤销时会一并撤销关联浏览器资格，用户回到校园网后可重新识别。</p><div id="campus-user-list"></div></details>
+      <details id="campus-records" class="access-details">
+        <summary>校园网验证记录</summary>
+        <p class="stats-note" id="campus-counts"></p>
+        <section class="campus-record-section" aria-labelledby="campus-browser-heading">
+          <h3 id="campus-browser-heading">浏览器验证</h3>
+          <p class="stats-note">在校园网打开页面即可记录，无需登录。显示最近 200 条，时间均为北京时间；同一人使用不同浏览器会分别记录。</p>
+          <div id="campus-browser-list" aria-live="polite"></div>
+        </section>
+        <section class="campus-record-section" aria-labelledby="campus-account-heading">
+          <h3 id="campus-account-heading">账号绑定</h3>
+          <p class="stats-note">已验证的浏览器登录或注册后自动绑定账号。显示最近 200 个；撤销资格会一并撤销关联浏览器，回到校园网可重新验证。</p>
+          <div id="campus-user-list" aria-live="polite"></div>
+        </section>
+      </details>
     </section>
     <section id="admin-stats" aria-label="统计数据" hidden>
       <div class="stats-toolbar">
@@ -110,6 +126,6 @@
       </details>
     </section>
   </main>
-  <script type="module" src="/admin/admin.mjs?v=20261124"></script>
+  <script type="module" src="/admin/admin.mjs?v=20261124-records"></script>
 </body>
 </html>

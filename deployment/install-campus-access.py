@@ -18,8 +18,8 @@ BACKUPS = Path('/var/backups/pku-classrooms-releases')
 PYTHON = ROOT / 'venv/bin/python'
 DROPIN = Path('/etc/systemd/system/pku-classrooms.service.d/90-campus-access.conf')
 FILES = {
-    'scripts/campus_access.py', 'scripts/admin_stats.py', 'scripts/personal_api.py', 'scripts/mobile_server.py',
-    'site/dist/campus-access.mjs', 'site/dist/campus-access.css', 'site/dist/app.mjs', 'site/dist/guide.mjs',
+    'scripts/campus_access.py', 'scripts/campus_attestation.py', 'scripts/admin_stats.py', 'scripts/personal_api.py', 'scripts/mobile_server.py',
+    'site/dist/campus-access.mjs', 'site/dist/campus-verification.mjs', 'site/dist/campus-access.css', 'site/dist/app.mjs', 'site/dist/guide.mjs',
     'site/dist/index.html', 'site/dist/my/index.html', 'site/dist/my/my.mjs',
     'site/dist/admin/index.html', 'site/dist/admin/admin.mjs', 'site/dist/admin/admin.css', 'site/dist/admin/access.mjs',
 }
