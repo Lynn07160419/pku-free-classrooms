@@ -4,7 +4,7 @@ const events = new EventTarget();
 export function acceptCampusStatus(state) {
   if (!state?.enabled) return;
   current = state;
-  if (activeNotice) activeNotice.querySelector('#campus-notice-message').textContent = noticeMessage(state);
+  if (activeNotice) updateNotice(activeNotice, state);
   events.dispatchEvent(new CustomEvent('change', {detail:state}));
   if (!polling) {
     polling = true;
@@ -32,8 +32,10 @@ export function campusStatus(refresh = false) {
   return pending;
 }
 
-function noticeMessage(state) {
-  return state.browser_verified || state.account_verified
+function updateNotice(dialog, state) {
+  const recognized = state.browser_verified || state.account_verified;
+  dialog.querySelector('#campus-notice-title').textContent = recognized ? '校园网验证成功' : '访问方式调整';
+  dialog.querySelector('#campus-notice-message').textContent = recognized
     ? '该来源已通过校园网验证，可以放心使用。如果你有别的设备、别的浏览器也需要验证哦'
     : state.transition.message;
 }
@@ -50,8 +52,7 @@ function showNotice(state, seconds = 10) {
       <h2 id="campus-notice-title" tabindex="-1" autofocus></h2><p id="campus-notice-message"></p>
       <div class="campus-actions"><button type="button" class="primary campus-dismiss">知道了</button></div>
       <p class="release-notice-countdown" hidden></p>`;
-    dialog.querySelector('h2').textContent = '访问方式调整';
-    dialog.querySelector('#campus-notice-message').textContent = noticeMessage(state);
+    updateNotice(dialog, state);
     const countdown = dialog.querySelector('.release-notice-countdown');
     let remaining = seconds, timer;
     const show = () => {
