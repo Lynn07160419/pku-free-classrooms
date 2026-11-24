@@ -11,7 +11,7 @@ const out='.runtime/campus-qa/live';fs.mkdirSync(out,{recursive:true});
    await context.addInitScript(()=>localStorage.setItem('xushi-guide:done','seen'));
    const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
    await page.goto(base+path);const notice=page.locator('.campus-notice');await notice.waitFor();
-   assert.equal(await notice.locator('#campus-notice-message').innerText(),'去哪儿自习即将启用北大访问限制。请在 12 月 8 日前连接 PKU 或 My BJMU 校园网，打开本站完成身份识别。');
+   assert.equal(await notice.locator('#campus-notice-message').innerText(),'去哪儿自习即将启用北大访问限制。请在 12 月 8 日前连接 PKU 或 My BJMU 校园网，然后打开本站。系统将自动完成身份识别。');
    const box=await notice.boundingBox();assert(box.x>=0&&box.x+box.width<=width);
    await page.screenshot({path:out+`/notice-${width}.png`});
    if(width===1440){

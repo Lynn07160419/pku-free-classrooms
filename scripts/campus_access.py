@@ -177,7 +177,7 @@ class CampusAccess:
                 'browser_verified': bool(device), 'account_verified': account_verified,
                 'signed_in': bool(user_id), 'browser_expires': device['expires'] if device else None,
                 'revision': revision, 'transition': {'active': transition, 'ends_at': deadline.isoformat(),
-                    'message': f'去哪儿自习即将启用北大访问限制。请在 {deadline.month} 月 {deadline.day} 日前连接 PKU 或 My BJMU 校园网，打开本站完成身份识别。',
+                    'message': f'去哪儿自习即将启用北大访问限制。请在 {deadline.month} 月 {deadline.day} 日前连接 PKU 或 My BJMU 校园网，然后打开本站。系统将自动完成身份识别。',
                     'auto_close_seconds': 10, 'after_end': 'manual'}}
 
     def _admin(self, env, headers):
