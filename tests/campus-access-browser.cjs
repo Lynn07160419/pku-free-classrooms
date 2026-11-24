@@ -34,7 +34,7 @@ async function skip(page){const notice=page.locator('.campus-notice');if(await n
   async function mode(value){await admin.locator(`[data-access-mode=${value}]`).click();await admin.waitForFunction(value=>document.querySelector(`[data-access-mode=${value}]`).getAttribute('aria-pressed')==='true',value);}
   await mode('public');
   await page.goto(base);await page.locator('.campus-notice').waitFor();
-  await noticeMessage(page,'去哪儿自习即将启用北大访问限制。请在 12 月 8 日前连接 PKU/My BJMU 校园网，然后打开本站。系统将自动完成身份识别\n\n发布之后全力修复了校园网认证的问题，若你在 PKU /My BJMU 环境内，本对话框弹出 30s 内仍无法验证成功，请私信开发者\n微信：w15016451147\n邮箱：w.n.j@stu.pku.edu.cn');
+  await noticeMessage(page,'去哪儿自习即将启用北大访问限制。请在 12 月 8 日前连接 PKU/My BJMU 校园网，然后打开本站。系统将自动完成身份识别\n\n发布之后全力修复了校园网认证的问题，若你在 PKU/My BJMU 环境内，本对话框弹出 30s 内仍无法验证成功，请私信开发者\n微信：w15016451147\n邮箱：w.n.j@stu.pku.edu.cn');
   assert.match(await page.locator('.release-notice-countdown').innerText(),/30 秒/);
   await page.screenshot({path:out+'/notice-desktop.png'});
   await skip(page);await page.reload();await page.locator('.campus-notice').waitFor();

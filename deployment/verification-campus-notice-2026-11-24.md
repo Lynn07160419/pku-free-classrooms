@@ -22,3 +22,5 @@
 备份位于 `/var/backups/pku-classrooms-releases/campus-notice-20261124-192122/`，包含原文件、SQLite 在线备份、文件摘要、安装脚本和检查结果。安装脚本沿用先前发布的摘要校验、轻量检查和代码自动回退流程。回退只恢复代码，不使用旧数据库覆盖发布后的用户数据。
 
 本地尚未发布的课表查询性能改动没有混入本次部署或提交。
+
+19:24 补充修正文案：去掉第二段 `PKU /My BJMU` 中多余的空格，统一为 `PKU/My BJMU`。只替换 `scripts/campus_access.py`，健康检查通过，访问配置与账号课表数量保持不变。备份目录为 `/var/backups/pku-classrooms-releases/campus-notice-spacing-20261124-192446/`。
