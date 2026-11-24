@@ -1,22 +1,10 @@
-let current = null, pending = null, startup = null, entry, polling = false, activeNotice = null;
+let current = null, pending = null, startup = null, polling = false, activeNotice = null;
 const events = new EventTarget();
 
 export function acceptCampusStatus(state) {
   if (!state?.enabled) return;
   current = state;
-  if (!entry) {
-    entry = document.createElement('button');
-    entry.type = 'button';
-    entry.className = 'text-button campus-entry';
-    entry.addEventListener('click', async () => {
-      const latest = await campusStatus(true);
-      if (latest) await showNotice('校园网识别', detail(latest), latest);
-    });
-    const parent = document.querySelector('footer') || document.querySelector('main');
-    parent?.append(entry);
-  }
-  entry.textContent = state.account_verified ? '账号已通过校园网验证'
-    : state.browser_verified ? '本浏览器已完成校园网识别' : '校园网识别';
+  if (activeNotice) activeNotice.querySelector('#campus-notice-message').textContent = noticeMessage(state);
   events.dispatchEvent(new CustomEvent('change', {detail:state}));
   if (!polling) {
     polling = true;
@@ -44,13 +32,13 @@ export function campusStatus(refresh = false) {
   return pending;
 }
 
-function detail(state) {
-  if (state.account_verified) return '账号已通过校园网验证，切换设备后登录这个账号即可恢复资格。严格校园网模式仍需连接校园网。';
-  if (state.browser_verified) return '本浏览器已完成校园网识别。登录或注册本站账号，可以把资格绑定到账号；清理浏览数据或换设备后，登录账号即可恢复。';
-  return '请连接 PKU、My BJMU 校园网，完成上网认证后重新打开本网页。北大全业务 VPN 也可使用。识别过程不需要填写北大账号密码。';
+function noticeMessage(state) {
+  return state.browser_verified || state.account_verified
+    ? '该来源已通过校园网验证，可以放心使用。如果你有别的设备、别的浏览器也需要验证哦'
+    : state.transition.message;
 }
 
-function showNotice(title, message, state, seconds = 0) {
+function showNotice(state, seconds = 10) {
   if (activeNotice) return Promise.resolve();
   return new Promise(resolve => {
     const dialog = document.createElement('dialog');
@@ -60,14 +48,10 @@ function showNotice(title, message, state, seconds = 0) {
     dialog.setAttribute('aria-describedby','campus-notice-message');
     dialog.innerHTML = `<button type="button" class="release-notice-close" aria-label="关闭访问提示">×</button>
       <h2 id="campus-notice-title" tabindex="-1" autofocus></h2><p id="campus-notice-message"></p>
-      <p class="campus-feedback" role="status"></p><div class="campus-actions"><button type="button" class="primary campus-dismiss">知道了</button><a href="/my/?account=1" class="campus-bind" hidden>绑定账号</a></div>
+      <div class="campus-actions"><button type="button" class="primary campus-dismiss">知道了</button></div>
       <p class="release-notice-countdown" hidden></p>`;
-    dialog.querySelector('h2').textContent = title;
-    dialog.querySelector('#campus-notice-message').textContent = message;
-    const recognized = state.account_verified || state.browser_verified;
-    dialog.querySelector('.campus-feedback').textContent = recognized
-      ? state.account_verified ? '账号已通过校园网验证' : '本浏览器已完成校园网识别' : '';
-    dialog.querySelector('.campus-bind').hidden = !state.browser_verified || state.account_verified;
+    dialog.querySelector('h2').textContent = '访问方式调整';
+    dialog.querySelector('#campus-notice-message').textContent = noticeMessage(state);
     const countdown = dialog.querySelector('.release-notice-countdown');
     let remaining = seconds, timer;
     const show = () => {
@@ -104,7 +88,7 @@ export function showStartupNotices(showReleaseNotice) {
   startup = campusStatus().then(async state => {
     if (state?.transition?.active) {
       // Deliberately no localStorage/sessionStorage/date-based suppression.
-      await showNotice('访问方式调整',state.transition.message,state,10);
+      await showNotice(state);
     } else await showReleaseNotice();
   });
   return startup;
@@ -113,7 +97,7 @@ export function showStartupNotices(showReleaseNotice) {
 window.addEventListener('pageshow', async event => {
   if (!event.persisted) return;
   const state = await campusStatus(true);
-  if (state?.transition?.active) await showNotice('访问方式调整',state.transition.message,state,10);
+  if (state?.transition?.active) await showNotice(state);
 });
 
 export function renderCampusGate(container, state, retry) {

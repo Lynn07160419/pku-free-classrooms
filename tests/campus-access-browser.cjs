@@ -3,6 +3,13 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
 const base=process.env.PKU_CAMPUS_URL||'http://127.0.0.1:8898';
 const out='.runtime/campus-qa';fs.mkdirSync(out,{recursive:true});
 const errors=[];
+const recognizedMessage='该来源已通过校园网验证，可以放心使用。如果你有别的设备、别的浏览器也需要验证哦';
+async function noticeMessage(page,message){
+  await page.locator('.campus-notice').waitFor();
+  assert.equal(await page.locator('#campus-notice-message').innerText(),message);
+  assert.equal(await page.locator('.campus-notice').count(),1);
+  assert.equal(await page.locator('.campus-entry,.campus-feedback,.campus-bind').count(),0);
+}
 async function state(page){return page.evaluate(async()=>{const module=await import('/campus-access.mjs');return module.campusStatus(true);});}
 async function network(page,network){await page.evaluate(network=>fetch('/__preview__/network',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({network})}),network);return state(page);}
 async function json(page,path,body,method){return page.evaluate(async({path,body,method})=>{
@@ -24,7 +31,7 @@ async function skip(page){const notice=page.locator('.campus-notice');if(await n
   async function mode(value){await admin.locator(`[data-access-mode=${value}]`).click();await admin.waitForFunction(value=>document.querySelector(`[data-access-mode=${value}]`).getAttribute('aria-pressed')==='true',value);}
   await mode('public');
   await page.goto(base);await page.locator('.campus-notice').waitFor();
-  assert.equal(await page.locator('#campus-notice-message').innerText(),'去哪儿自习即将启用北大访问限制。请在 12 月 8 日前连接 PKU 或 My BJMU 校园网，然后打开本站。系统将自动完成身份识别。');
+  await noticeMessage(page,'去哪儿自习即将启用北大访问限制。请在 12 月 8 日前连接 PKU 或 My BJMU 校园网，然后打开本站。系统将自动完成身份识别。');
   assert.match(await page.locator('.release-notice-countdown').innerText(),/10 秒/);
   await page.screenshot({path:out+'/notice-desktop.png'});
   await skip(page);await page.reload();await page.locator('.campus-notice').waitFor();
@@ -38,9 +45,20 @@ async function skip(page){const notice=page.locator('.campus-notice');if(await n
     if(width===320){await page.evaluate(()=>document.documentElement.style.fontSize='200%');assert(await page.locator('.campus-notice').evaluate(e=>e.scrollWidth<=e.clientWidth));await page.evaluate(()=>document.documentElement.style.fontSize='');}
     await page.keyboard.press('Escape');await page.locator('.campus-notice').waitFor({state:'detached'});
   }
-  await page.goto(base);await skip(page);
+  await page.goto(base);await page.locator('.campus-notice').waitFor();
   assert.equal((await state(page)).browser_verified,false);
   let result=await network(page,'pku');assert(result.browser_verified&&result.on_campus);
+  // Recognition updates the open notice, without adding a second message or action.
+  await noticeMessage(page,recognizedMessage);await skip(page);await state(page);
+  assert.equal(await page.locator('.campus-notice').count(),0);
+  await network(page,'off');
+  for(const width of [1440,390,320]){
+    await page.setViewportSize({width,height:900});await page.reload();await noticeMessage(page,recognizedMessage);
+    assert.match(await page.locator('.release-notice-countdown').innerText(),/10 秒/);
+    await page.screenshot({path:out+`/recognized-${width}.png`});
+    if(width===320){await page.clock.fastForward(9000);assert(await page.locator('.campus-notice').isVisible());await page.clock.fastForward(1000);await page.locator('.campus-notice').waitFor({state:'detached'});}
+    else await skip(page);
+  }
   await network(page,'off');await mode('verified');result=await state(page);assert(result.allowed&&result.browser_verified);
   assert.equal((await json(page,'/api/data')).status,200);
   // A separate browser has no inherited browser or account proof.
@@ -52,14 +70,15 @@ async function skip(page){const notice=page.locator('.campus-notice');if(await n
   assert(await visitor.locator('.query-panel').isHidden());
   assert.equal((await json(visitor,'/api/me/access-settings')).status,401);
   await network(visitor,'bjmu');await visitor.locator('.query-panel').waitFor();
+  assert.equal(await visitor.locator('.campus-notice,.campus-entry,.campus-feedback,.campus-bind').count(),0);
   assert((await state(visitor)).on_campus);await network(visitor,'off');assert((await state(visitor)).allowed);
   // Bind an actual test account, then regain access in another browser by logging in.
   assert.equal((await json(visitor,'/api/auth/register',{username:studentName,password:'campus-student-2026',question_id:'hometown',answer:'北京'})).status,200);
   assert((await state(visitor)).account_verified);
   await fresh.clearCookies();assert.equal((await state(visitor)).allowed,false);
   assert.equal((await json(visitor,'/api/auth/login',{username:studentName,password:'campus-student-2026'})).status,200);
-  assert((await state(visitor)).account_verified);assert((await state(visitor)).allowed);
-  await visitor.goto(base+'/my/');await visitor.locator('.campus-notice').waitFor();await skip(visitor);await visitor.locator('#timetable').waitFor();
+  result=await state(visitor);assert(result.account_verified&&result.allowed);assert.equal(result.browser_verified,false);
+  await visitor.goto(base+'/my/');await noticeMessage(visitor,recognizedMessage);await skip(visitor);await visitor.locator('#timetable').waitFor();
   await mode('strict');result=await state(visitor);assert(!result.allowed);await visitor.locator('#campus-gate').waitFor();assert(await visitor.locator('#timetable').isHidden());
   assert.equal((await json(visitor,'/api/me/courses')).status,403);
   await network(visitor,'pku');await visitor.locator('#timetable').waitFor();
@@ -78,7 +97,7 @@ async function skip(page){const notice=page.locator('.campus-notice');if(await n
   await skip(first);await first.locator('.guide-dialog').waitFor();await first.locator('.guide-skip').click();
   await first.reload();await first.locator('.campus-notice').waitFor();await skip(first);assert(!await first.locator('.guide-dialog').isVisible());
   await newcomer.close();
-  assert.deepEqual(errors,[]);console.log('Campus preview: notices, 3 sizes, auto-close, network proof, account binding, 3 modes, protected APIs, admin and manual deadline passed.');
+  assert.deepEqual(errors,[]);console.log('Campus preview: conditional notice text, no extra verification UI, 3 sizes, auto-close, network proof, account binding, 3 modes, protected APIs, admin and manual deadline passed.');
   await fresh.close();await context.close();
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

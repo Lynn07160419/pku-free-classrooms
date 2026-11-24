@@ -36,7 +36,7 @@
   .query-panel .fields .web-trigger { background: #f5f7f8; padding-inline: 12px; }
   .location-line { display: flex; flex-wrap: nowrap; align-items: start; gap: 8px; }
   .building-selector { flex: 1; min-width: 0; }
-  .building-selector > summary { padding: 10px 12px; background: #f5f7f8; }
+  .building-selector > summary { padding: 9px 12px; background: #f5f7f8; }
   .location-value { gap: 0 8px; }
   .location-value strong { font-size: 1rem; }
   #locate { flex: none; border-color: transparent; background: var(--selected); font-size: .875rem; padding: 10px 9px; }
