@@ -125,9 +125,10 @@ class MobileAPI:
 
 _app = None
 _personal = None
+_campus = None
 _app_lock = threading.Lock()
 
-def application(environ, start_response):
+def _unrestricted_application(environ, start_response):
     global _app, _personal
     # A personal-database outage must not take down the public classroom query.
     if PersonalAPI.handles(environ.get('PATH_INFO', '')):
@@ -151,3 +152,28 @@ def application(environ, start_response):
                 token = Path(os.environ['CLASSROOM_UPLOAD_TOKEN_FILE']).read_text().strip()
                 _app = MobileAPI(root, os.environ['CLASSROOM_DATA_DIR'], token)
     return _app(environ, start_response)
+
+
+def application(environ, start_response):
+    global _personal, _campus
+    if os.environ.get('CLASSROOM_CAMPUS_ACCESS') != '1':
+        return _unrestricted_application(environ, start_response)
+    # Upload retains its existing independent credential and does not rely on a browser grant.
+    if environ.get('PATH_INFO') == '/api/mobile/upload':
+        return _unrestricted_application(environ, start_response)
+    try:
+        if _campus is None:
+            with _app_lock:
+                if _campus is None:
+                    from campus_access import CampusAccess
+                    if _personal is None:
+                        _personal = PersonalAPI(os.environ.get('CLASSROOM_PERSONAL_DB', '/var/lib/pku-classrooms/personal.sqlite3'),
+                            os.environ.get('CLASSROOM_ORIGIN', 'https://39.96.206.228'),
+                            image_import=os.environ.get('CLASSROOM_COURSE_IMPORT') == '1')
+                    _campus = CampusAccess(_unrestricted_application, _personal)
+        return _campus(environ, start_response)
+    except (OSError, sqlite3.Error):
+        body = json.dumps({'error': '访问验证暂时不可用，请稍后重试', 'code': 'campus_access_unavailable'}, ensure_ascii=False).encode()
+        start_response('503 Service Unavailable', [('Content-Type', 'application/json; charset=utf-8'),
+            ('Cache-Control', 'no-store'), ('Content-Length', str(len(body)))])
+        return [body]

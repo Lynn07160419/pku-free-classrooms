@@ -21,7 +21,8 @@ const freeze=()=>{const D=Date;globalThis.Date=class extends D{constructor(...ar
    const profile=()=>({user:{username:'sports_demo',revision},csrf:'mock',preferences:{proximity:'balanced',study_choices:{}}});
    await context.route('**/api/**',async route=>{
     const req=route.request(),path=new URL(req.url()).pathname;let json;
-    if(path==='/api/auth/session')json=profile();
+    if(path==='/api/access/status')json={enabled:false};
+   else if(path==='/api/auth/session')json=profile();
     else if(path==='/api/me/calendar')json={...profile(),courses,events:courses.map(c=>({...c,date:'2026-11-05',original_date:'2026-11-05'}))};
     else if(path==='/api/me/courses/preview')json={dates:['2026-11-05','2026-11-12','2026-11-19']};
     else if(path==='/api/me/courses'&&req.method()==='POST') {
@@ -40,7 +41,8 @@ const freeze=()=>{const D=Date;globalThis.Date=class extends D{constructor(...ar
     await showRecurrence(page);await page.locator('#frequency').selectOption('weekly');await showRecurrence(page);await page.locator('#interval').fill('1');assert.equal(await page.locator('#repeat-end').inputValue(),'forever');
     await clickPlace(page,'[data-building="'+venue+'"]');
     if(venue==='其他地点'){
-     assert(await page.locator('#custom-location').isVisible());assert(await page.locator('#save-course').isDisabled());
+     assert(await page.locator('#custom-location').isVisible());await page.locator('#save-course').click();
+     assert(await page.locator('#course-dialog').isVisible());assert.equal(await page.locator('#course-place').getAttribute('aria-invalid'),'true');
      await page.locator('#course-place').fill('图书馆');
     }else assert(await page.locator('#custom-location').isHidden());
     assert.equal(await page.locator('#course-room').getAttribute('required'),null);
@@ -48,7 +50,8 @@ const freeze=()=>{const D=Date;globalThis.Date=class extends D{constructor(...ar
     assert(!venues.some(v=>publicData.snapshot.queries.some(q=>q.building===v)));
     await page.waitForFunction(()=>!document.querySelector('#save-course').disabled);
     // Switching back to a teaching building restores its room requirement.
-    await clickPlace(page,'[data-building="一教"]');assert(await page.locator('#save-course').isDisabled());
+    await clickPlace(page,'[data-building="一教"]');await page.locator('#save-course').click();
+    assert(await page.locator('#course-dialog').isVisible());assert.equal(await page.locator('#course-room').getAttribute('aria-invalid'),'true');
     await clickPlace(page,'[data-building="'+venue+'"]');await page.waitForFunction(()=>!document.querySelector('#save-course').disabled);
     await page.locator('#course-room').focus();await page.locator('#course-title').focus();assert.equal(await page.locator('#room-error').innerText(),'');
     assert(await page.locator('#course-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth));

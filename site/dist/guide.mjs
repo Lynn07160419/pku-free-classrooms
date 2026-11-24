@@ -1,5 +1,6 @@
 import {showReleaseNotice} from './release-notice.mjs';
 import {installMobileShell} from './mobile-shell.mjs';
+import {showStartupNotices,watchCampusStatus} from './campus-access.mjs';
 
 const rangeLink = '.site-nav a[href="/?mode=range"]';
 const timetableLink = '.site-nav a[href="/my/"]';
@@ -117,7 +118,12 @@ export function installGuide(page) {
   const skip = dialog.querySelector('.guide-skip');
   const back = dialog.querySelector('.guide-back');
   const next = dialog.querySelector('.guide-next');
-  let completed = false, releaseReady = false;
+  let completed = false, releaseReady = false, campusAllowed = true;
+  watchCampusStatus(state => {
+    campusAllowed = state.allowed;
+    if (!campusAllowed && dialog.open) dialog.close();
+    updateEntry();
+  });
   let steps, index, frame;
 
   function currentStage() {
@@ -126,8 +132,8 @@ export function installGuide(page) {
   }
 
   function updateEntry() {
-    entry.hidden = page !== 'classrooms' && document.getElementById('auth').hidden
-      && document.getElementById('timetable').hidden;
+    entry.hidden = !campusAllowed || (page !== 'classrooms' && document.getElementById('auth').hidden
+      && document.getElementById('timetable').hidden);
     if (!releaseReady || entry.hidden || dialog.open || completed) return;
     try {
       completed = localStorage.getItem(completionKey) === 'seen'
@@ -263,9 +269,9 @@ export function installGuide(page) {
     requestPosition();
   });
   dialog.addEventListener('close', () => {
-    if (!completed) rememberCompletion();
+    if (!completed && campusAllowed) rememberCompletion();
     updateEntry();
-    start.focus({preventScroll:header.getBoundingClientRect().bottom>0});
+    if (!entry.hidden) start.focus({preventScroll:header.getBoundingClientRect().bottom>0});
   });
   window.addEventListener('scroll', requestPosition, {passive:true});
   window.addEventListener('resize', requestPosition, {passive:true});
@@ -280,5 +286,5 @@ export function installGuide(page) {
   }
   syncHeaderHeight();
   updateEntry();
-  void showReleaseNotice().then(() => { releaseReady = true; updateEntry(); });
+  void showStartupNotices(showReleaseNotice).then(() => { releaseReady = true; updateEntry(); });
 }

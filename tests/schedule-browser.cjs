@@ -23,7 +23,8 @@ async function setup(browser,width){
  const preferences=()=>({proximity:state.preference,study_choices:state.choices});
  await context.route('**/api/**',async route=>{
   const req=route.request(),url=new URL(req.url());let json;
-  if(url.pathname==='/api/auth/session')json={user:user(),csrf:'mock',preferences:preferences()};
+  if(url.pathname==='/api/access/status')json={enabled:false};
+   else if(url.pathname==='/api/auth/session')json={user:user(),csrf:'mock',preferences:preferences()};
   else if(url.pathname==='/api/me/calendar')json={user:user(),preferences:preferences(),events:state.events.filter(e=>e.date>=url.searchParams.get('start')&&e.date<=url.searchParams.get('end')),courses:state.events};
   else if(url.pathname==='/api/me/preferences'&&req.method()==='PATCH'){const body=req.postDataJSON();if(body.proximity)state.preference=body.proximity;if(body.study_choice){const {key,building,room}=body.study_choice;state.choices[key]={building,room};}state.revision++;json={user:user(),preferences:preferences()};}
   else if(url.pathname==='/api/data')json=state.public;

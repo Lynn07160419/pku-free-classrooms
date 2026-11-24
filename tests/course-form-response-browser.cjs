@@ -33,7 +33,8 @@ async function ready(page){await page.waitForFunction(()=>document.querySelector
    const path=new URL(route.request().url()).pathname;
    const profile={user:{username:'form-check',revision},csrf:'mock',preferences:{proximity:'balanced'}};
    let json;
-   if(path==='/api/auth/session')json=profile;
+   if(path==='/api/access/status')json={enabled:false};
+   else if(path==='/api/auth/session')json=profile;
    else if(path==='/api/me/calendar')json={...profile,courses:[],events:revision===1?[]:[{id:'updated',version:1,title:'后台更新',date:'2026-11-05',original_date:'2026-11-05',start_time:'09:00',end_time:'09:50',place:'一教',building:'一教',room:'203'}]};
    else if(path==='/api/collector/status')json={fetched_at:'2026-11-05T12:00:00+08:00'};
    else if(path==='/api/data')json={snapshot:{fetched_at:'2026-11-05T12:00:00+08:00',queries:[],periods:[]},config:{buildings:{}}};

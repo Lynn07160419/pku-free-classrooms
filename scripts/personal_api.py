@@ -17,6 +17,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError, InvalidHashError
+from admin_stats import dashboard
 from personal_calendar import (Invalid, validate_course, day, preview, is_occurrence,
                                expand, mark_conflicts, remaining_count, BUILDINGS, text)
 
@@ -107,6 +108,9 @@ class PersonalAPI:
         self.database, self.origin, self.secure = Path(database), origin.rstrip('/'), secure
         self.host = urlsplit(self.origin).netloc
         self.cookie_name = '__Host-pku_session' if secure else 'pku_dev_session'
+        self.campus = None
+        self.admin_user_id_file = Path(os.environ.get(
+            'CLASSROOM_ADMIN_USER_ID_FILE', '/etc/pku-classrooms/admin-user-id'))
         self.now = now or time.time
         # Both local preview and HTTPS deployment opt in explicitly. Imports
         # keep the same session, origin and CSRF checks as manual course writes.
@@ -230,6 +234,13 @@ class PersonalAPI:
                 pass
         return remote
 
+    def is_admin(self, user_id):
+        try:
+            admin_user_id = self.admin_user_id_file.read_text(encoding='ascii').strip()
+        except (OSError, UnicodeError):
+            return False
+        return bool(user_id and admin_user_id and user_id == admin_user_id)
+
     def __call__(self, environ, start_response):
         headers = [('Content-Type', 'application/json; charset=utf-8'), ('Cache-Control', 'no-store'),
                    ('X-Content-Type-Options', 'nosniff')]
@@ -270,6 +281,14 @@ class PersonalAPI:
                     self.limit([(f'session:{ip}', 120, 900)])
                     token = self.new_session(db, headers)
                 return self.profile(db, session['user_id'] if session else None, token)
+            if path == '/api/me/admin-stats':
+                if not session or not session['user_id']:
+                    raise APIError(401, '请先登录查看统计')
+                if write:
+                    raise APIError(405, '仅支持读取统计')
+                if not self.is_admin(session['user_id']):
+                    raise APIError(403, '当前账号没有查看统计的权限')
+                return dashboard(db, self.database.with_name('admin-traffic.json'), self.now())
             if session is None:
                 raise APIError(401, '登录已过期，请重新登录')
             if write:
@@ -527,6 +546,8 @@ class PersonalAPI:
                     else:
                         db.execute('DELETE FROM users WHERE id=?', (uid,))
                         uid = None
+            if self.campus and uid and action in ('register', 'login'):
+                self.campus.bind_account(db, uid, env)
             new_token = self.new_session(db, headers, uid, token)
             return self.profile(db, uid, new_token)
 

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="same-origin">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'">
+  <title>网站管理 - 去哪儿自习</title>
+  <link rel="icon" href="/assets/quna-zixi-house-book.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/brand.css">
+  <link rel="stylesheet" href="/admin/admin.css?v=20261124">
+</head>
+<body class="admin-page">
+  <header>
+    <a class="brand brand-link" href="/" aria-label="去哪儿自习首页">
+      <img class="brand-logo" src="/assets/quna-zixi-house-book.svg" width="36" height="36" alt="">
+      <strong class="brand-name">去哪儿自习</strong>
+    </a>
+    <a class="admin-account" href="/my/">我的课表</a>
+  </header>
+  <main>
+    <div class="admin-heading"><h1>网站管理</h1><button class="text-button" type="button" id="refresh-stats" hidden>刷新</button></div>
+    <p id="admin-status" role="status">正在读取统计…</p>
+    <form id="admin-login" class="stats-login" method="post" action="/api/auth/login" hidden>
+      <label>用户名<input name="username" autocomplete="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_\-]+" autocapitalize="none" spellcheck="false"></label>
+      <label>密码<input name="password" type="password" autocomplete="current-password" required minlength="10" maxlength="128"></label>
+      <p id="admin-login-error" class="error" role="alert"></p>
+      <div class="stats-login-actions"><button class="primary" type="submit">登录</button><a href="/my/">找回密码</a></div>
+    </form>
+    <section id="access-admin" aria-labelledby="access-heading" hidden>
+      <h2 id="access-heading">访问设置</h2>
+      <p class="stats-note">切换后立即生效。过渡期结束后仍保持当前模式，由你手动开启限制。</p>
+      <div class="access-modes" aria-label="访问模式">
+        <button type="button" data-access-mode="public" aria-pressed="false"><strong>公开访问</strong><span>所有人可用，自动积累校园网资格</span></button>
+        <button type="button" data-access-mode="verified" aria-pressed="false"><strong>校园网验证版</strong><span>校园网、已验证浏览器或账号可用</span></button>
+        <button type="button" data-access-mode="strict" aria-pressed="false"><strong>严格校园网限制版</strong><span>每次访问都须处于校园网环境</span></button>
+      </div>
+      <p id="access-feedback" role="status"></p>
+      <form id="transition-form" class="access-form">
+        <label class="access-check"><input type="checkbox" name="transition_enabled">开启过渡提示</label>
+        <div class="access-dates"><label>开始时间（北京时间）<input type="datetime-local" name="transition_start" required></label><label>结束时间（北京时间）<input type="datetime-local" name="transition_end" required></label></div>
+        <p class="stats-note">期间每次打开或刷新页面都会提示，可手动关闭，10 秒后自动关闭。到期只停止提示。</p>
+        <button type="submit" class="quiet">保存提示设置</button>
+      </form>
+      <p class="stats-note" id="campus-counts"></p>
+      <details class="access-details"><summary>校园网地址段</summary>
+        <form id="networks-form" class="access-form"><label>每行一个地址段和名称，用空格分开<textarea name="networks" rows="5" required spellcheck="false"></textarea></label><p class="stats-note">仅添加经核实的学校公网出口。内网 VPN 或 WebVPN 不一定改变本站看到的出口；医学部及 VPN 出口需实地核对后再启用限制。</p><button type="submit" class="quiet">保存地址段</button></form>
+      </details>
+      <details id="campus-users" class="access-details"><summary>已验证账号</summary><p class="stats-note">显示最近 200 个账号。撤销时会一并撤销关联浏览器资格，用户回到校园网后可重新识别。</p><div id="campus-user-list"></div></details>
+    </section>
+    <section id="admin-stats" aria-label="统计数据" hidden>
+      <div class="stats-toolbar">
+        <label class="stats-date">查看日期 <select id="stats-date" aria-label="查看日期"></select></label>
+        <p class="stats-period" id="stats-period"></p>
+      </div>
+      <dl class="stats-totals">
+        <div><dt>打开次数 <span>不去重</span></dt><dd id="day-openings">—</dd></div>
+        <div><dt>当日去重来源</dt><dd id="day-sources">—</dd></div>
+        <div><dt>新增去重来源</dt><dd id="day-new-sources">—</dd></div>
+        <div><dt>新增账号</dt><dd id="day-registrations">—</dd></div>
+      </dl>
+      <div class="behavior-grid">
+        <section class="stats-section" aria-labelledby="page-heading">
+          <h2 id="page-heading">打开了哪些页面</h2>
+          <div id="page-distribution" class="distribution"></div>
+          <dl class="behavior-list">
+            <div><dt>当天打开不止一次的来源</dt><dd id="repeat-sources">—</dd></div>
+            <div><dt>教室与课表都看过的来源</dt><dd id="both-pages-sources">—</dd></div>
+            <div><dt>每个来源平均打开</dt><dd id="opens-per-source">—</dd></div>
+          </dl>
+        </section>
+        <section class="stats-section" aria-labelledby="action-heading">
+          <h2 id="action-heading">完成了哪些操作</h2>
+          <dl class="behavior-list action-list" id="action-counts"></dl>
+          <p class="stats-note">按成功完成的操作次数统计。</p>
+        </section>
+      </div>
+      <section class="stats-section" aria-labelledby="hour-heading">
+        <div class="section-heading"><h2 id="hour-heading">什么时候打开</h2><p id="hour-summary" class="stats-note"></p></div>
+        <div class="hour-chart" id="hour-chart" aria-label="每小时打开次数"></div>
+        <p class="stats-note" id="hour-detail" aria-live="polite">点选柱形可查看具体时段。</p>
+      </section>
+      <section class="stats-section" aria-labelledby="usage-heading">
+        <div class="section-heading"><h2 id="usage-heading">课表录入情况</h2><span class="stats-note">当前所有账号</span></div>
+        <p class="usage-summary" id="usage-summary"></p>
+        <div class="usage-track" aria-hidden="true"><span id="usage-fill"></span></div>
+        <p class="stats-note" id="usage-detail"></p>
+      </section>
+      <section class="stats-section" aria-labelledby="daily-heading">
+        <h2 id="daily-heading">近期每日数据</h2>
+        <div class="stats-table">
+          <table aria-label="每日打开次数、去重来源、新增来源和新增账号">
+            <thead><tr><th scope="col">日期</th><th scope="col">打开次数</th><th scope="col">当日去重<br>来源</th><th scope="col">新增去重<br>来源</th><th scope="col">新增账号</th></tr></thead>
+            <tbody id="stats-rows"></tbody>
+          </table>
+        </div>
+      </section>
+      <details class="stats-methods">
+        <summary>统计口径</summary>
+        <ul>
+          <li>日期和时段均为北京时间。打开次数按页面脚本加载估算，不去重；已过滤可识别的自动化访问。</li>
+          <li>去重来源按 IP 和浏览器标识合并，不等于人数；同一个来源打开多个页面，当天只算一个来源。</li>
+          <li id="source-method"></li>
+          <li>新增账号按当前保留账号的注册日期统计。课表录入情况是当前存量，不随上方日期切换。</li>
+          <li>页面分布按打开时的入口统计，不包含页内模式切换。“更换推荐或调整偏好”合并统计，因为现有日志不能区分这两类保存。</li>
+          <li>定位、楼栋筛选、停留时长等没有单独记录，不据此推算点击量或使用时长。</li>
+        </ul>
+      </details>
+    </section>
+  </main>
+  <script type="module" src="/admin/admin.mjs?v=20261124"></script>
+</body>
+</html>

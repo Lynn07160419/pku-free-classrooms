@@ -43,7 +43,8 @@ async function checkLoading(browser, width) {
     const path = new URL(route.request().url()).pathname;
     const session = {...profile,user:signedIn?{...profile.user,revision}:null};
     let json, status = 200;
-    if (path === '/api/auth/session') {
+    if (path === '/api/access/status') json = {enabled:false};
+    else if (path === '/api/auth/session') {
       if (failSession) {
         status = 503;
         json = {error:'登录状态读取失败'};

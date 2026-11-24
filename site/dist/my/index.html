@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="/experience.css">
   <link rel="stylesheet" href="/mobile.css">
   <link rel="stylesheet" href="/release-notice.css">
+  <link rel="stylesheet" href="/campus-access.css">
 </head>
 <body class="timetable-page">
 <nav class="site-switcher" aria-label="站点切换">
@@ -40,6 +41,7 @@
 </header>
 
 <main>
+  <section id="campus-gate" aria-label="校园网访问" hidden></section>
   <p id="notice" class="error" role="status" aria-live="polite"></p>
   <div id="calendar-loading" class="calendar-loading" role="status" aria-busy="true" hidden><span id="calendar-loading-message">正在读取课表…</span><button id="calendar-retry" type="button" class="text-button" hidden>重试</button></div>
   <section id="auth" class="auth-section" hidden>

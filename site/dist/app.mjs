@@ -1,5 +1,6 @@
 import {compactViewport,readView,saveView} from './view-preferences.mjs';
 import {installGuide} from './guide.mjs';
+import {campusStatus,watchCampusStatus,acceptCampusStatus,renderCampusGate} from './campus-access.mjs';
 import {installPickers,syncPickers} from './field-pickers.mjs';
 import {timelineScale,timelineSegments,timelineHorizontalLayout,timelineOffset} from './timeline.mjs';
 import {installTimelineHover} from './timeline-hover.mjs';
@@ -12,7 +13,15 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const ALL_BUILDINGS='all';
 const buildingLabel=name=>name===ALL_BUILDINGS?'不限教学楼':name;
 const buildingScope=names=>[...names].sort().join(',')||ALL_BUILDINGS;
-let refreshing=false,refreshReset;
+let refreshing=false,refreshReset,campusBlocked=false,campusReady=false;
+watchCampusStatus(state=>{
+  const wasBlocked=campusBlocked;campusBlocked=!state.allowed;
+  for(const node of document.querySelectorAll('.query-panel,.results-toolbar'))node.hidden=campusBlocked;
+  if(campusBlocked){
+    data=null;lastResult=null;$('plans').hidden=true;
+    renderCampusGate($('results'),state,()=>load(true));
+  }else if(wasBlocked&&campusReady)void load(true);
+});
 let data,mode='now',live=true,lastResult,position=null,selectedFloor='';
 let selectedBuildings=new Set();
 let resultView=readView('classrooms',['list','timeline'],compactViewport.matches?'list':'timeline');
@@ -419,12 +428,19 @@ function setMode(value){
   render();
 }
 async function load(preserve=false){
+  if(campusBlocked)return false;
   $('query-form').setAttribute('aria-busy','true');
   const saved=preserve?{date:$('date').value,start:$('start').value}:null;
   try{
     const response=await fetch('/api/data',{cache:'no-store',signal:AbortSignal.timeout(15000)});
-    if(!response.ok)throw Error('暂时无法读取课表，请稍后重试。');
-    data=await response.json();
+    if(!response.ok){
+      const failure=await response.json().catch(()=>({}));
+      if(failure.access){acceptCampusStatus(failure.access);return false;}
+      throw Error(failure.error||'暂时无法读取课表，请稍后重试。');
+    }
+    const result=await response.json();
+    if(campusBlocked)return false;
+    data=result;
     syncStatus(data.collector);
     if(!refreshing)$('refresh').textContent=refreshLabel();
     $('refresh').title=data.sync_mode==='mobile'?'读取最新数据':'更新课表';
@@ -605,6 +621,7 @@ window.addEventListener('pageshow',()=>void checkUpdates());
 installPickers();
 setMode(modeFromURL());
 installGuide('classrooms');
+await campusStatus();campusReady=true;
 await load();
 if(document.modelContext?.registerTool){
   try{

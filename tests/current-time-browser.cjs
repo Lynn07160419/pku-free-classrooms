@@ -15,7 +15,8 @@ const events=[['10:10','12:00','社会政策'],['12:45','14:50','一个很长的
   let calendarReads=0;
   await context.route('**/api/**',async route=>{
    const path=new URL(route.request().url()).pathname,profile={user:{username:'clock_demo',revision:1},csrf:'mock',preferences:{proximity:'balanced',study_choices:{}}};let json;
-   if(path==='/api/auth/session')json=profile;
+   if(path==='/api/access/status')json={enabled:false};
+   else if(path==='/api/auth/session')json=profile;
    else if(path==='/api/me/calendar'){calendarReads++;json={...profile,courses:events,events};}
    else if(path==='/api/data')json=data;
    else if(path==='/api/collector/status')json={fetched_at:snapshot.fetched_at};

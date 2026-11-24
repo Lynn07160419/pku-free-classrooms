@@ -24,7 +24,8 @@ async function refresh(page){await page.evaluate(()=>window.dispatchEvent(new Ev
    const context=await returningContext(browser, {viewport:{width,height:1000}});await context.addInitScript(freeze);
    await context.route('**/api/**',async route=>{
     const req=route.request(),path=new URL(req.url()).pathname;let json;
-    if(path==='/api/auth/session')json=profile();
+    if(path==='/api/access/status')json={enabled:false};
+   else if(path==='/api/auth/session')json=profile();
     else if(path==='/api/me/calendar')json={...profile(),courses:events,events};
     else if(path==='/api/data')json=data;
     else if(path==='/api/collector/status')json={status:'ready',fetched_at:data.snapshot.fetched_at};

@@ -1,5 +1,6 @@
 import {compactViewport,readView,saveView} from '../view-preferences.mjs';
 import {installGuide} from '../guide.mjs';
+import {campusStatus,watchCampusStatus,acceptCampusStatus,renderCampusGate} from '../campus-access.mjs';
 import {beijingNow,clock,minute} from '../engine.mjs';
 import {installPickers,syncPickers} from '../field-pickers.mjs';
 import {locations} from '../locations.mjs';
@@ -32,7 +33,18 @@ let editorBase=null, editorToday='', editorSelectedDate='', initialSchedule='', 
 let editorPeriods=schoolPeriods,customTime=false,customTimeDraft=null;
 let periodStart=null,periodEnd=null,periodAnchor=null;
 let calendarSequence=0, checking=false, formBusy=false, publicError='';
-let calendarLoadingTimer=null, publicRequest=null;
+let calendarLoadingTimer=null, publicRequest=null,campusBlocked=false,campusReady=false;
+watchCampusStatus(state=>{
+  const wasBlocked=campusBlocked;campusBlocked=!state.allowed;
+  $('campus-gate').hidden=!campusBlocked;
+  if(campusBlocked){
+    hideCalendarLoading();$('timetable').hidden=true;
+    calendar={events:[],courses:[]};revision=null;publicData=null;scheduleSlots.clear();calendarSequence++;
+    $('calendar').replaceChildren();$('study-results').replaceChildren();$('first-course-result').hidden=true;
+    for(const dialog of document.querySelectorAll('dialog[open]:not(.release-notice):not(#account-dialog)'))dialog.close();
+    renderCampusGate($('campus-gate'),state,()=>checkSync());
+  }else if(wasBlocked&&campusReady&&!checking)void checkSync();
+});
 let scheduleSlots=new Map(),activeStudyKey=null;
 let studyChoices={},savingStudyChoice=false,savingStudyRoom='',studyChoiceError='';
 const studyBuildings=new Set();
@@ -51,6 +63,7 @@ async function api(path,body,method=body===undefined?'GET':'POST',{signal,timeou
       if(error.name==='AbortError')throw error;
       throw Error('暂时无法读取服务器数据，请稍后重试');
     });
+    if(result.access)acceptCampusStatus(result.access);
     if(!response.ok) throw Object.assign(new Error(result.error||'操作失败，请重试'),{status:response.status});
     return result;
   } catch(e) {
@@ -86,8 +99,8 @@ function acceptSession(result) {
   preference=result.preferences?.proximity||'balanced';
   studyChoices=result.preferences?.study_choices||{};
   $('proximity').value=preference;
-  $('auth').hidden=!!session.user;$('timetable').hidden=!session.user||revision===null;$('account-button').hidden=!session.user;
-  if(session.user&&revision===null)beginCalendarLoading();
+  $('auth').hidden=!!session.user;$('timetable').hidden=campusBlocked||!session.user||revision===null;$('account-button').hidden=!session.user;
+  if(session.user&&revision===null&&!campusBlocked)beginCalendarLoading();
   else hideCalendarLoading();
   $('account-button').textContent='账号';$('account-button').title=session.user?.username||'';
   $('security-settings-title').textContent=session.user?.has_recovery_question?'修改密保':'设置密保';
@@ -95,6 +108,7 @@ function acceptSession(result) {
 }
 
 function calendarLoading(error){
+  if(campusBlocked)return hideCalendarLoading();
   clearTimeout(calendarLoadingTimer);
   calendarLoadingTimer=null;
   $('calendar-loading').setAttribute('aria-busy',String(!error));
@@ -117,7 +131,8 @@ function hideCalendarLoading(){
 $('calendar-retry').onclick=()=>{void checkSync();};
 
 async function loadCalendar() {
-  if(!session.user) return;
+  if(campusBlocked)await campusStatus(true);
+  if(!session.user||campusBlocked) return;
   const seq=++calendarSequence,weekStart=addDays(selectedDate,-weekday(selectedDate));
   const initial=revision===null;
   const courses=api(`/api/me/calendar?start=${weekStart}&end=${addDays(weekStart,6)}`);
@@ -136,12 +151,14 @@ async function loadCalendar() {
 }
 
 function loadPublic(manual=false) {
+  if(campusBlocked)return Promise.resolve();
   if(publicRequest)return publicRequest;
   const refresh=$('refresh-classrooms');
   refresh.disabled=true;
   if(manual)refresh.textContent='刷新中…';
   // Show the courses even when the initial classroom request stalls.
   publicRequest=api('/api/data',undefined,'GET',{timeoutMs:revision===null?5000:15000}).then(data=>{
+    if(campusBlocked)return;
     publicData=data;
     if($('notice').textContent===publicError)$('notice').textContent='';
     publicError='';
@@ -162,7 +179,7 @@ function loadPublic(manual=false) {
 }
 
 function renderCalendar() {
-  if(!session.user||revision===null)return;
+  if(campusBlocked||!session.user||revision===null)return;
   if($('course-dialog').open){calendarRenderPending=true;return;}
   calendarRenderPending=false;
   $('calendar-date').value=selectedDate;
@@ -1042,6 +1059,8 @@ async function checkSync(){
     const r=await api('/api/auth/session');
     if(authBusy||session!==previousSession)return;
     acceptSession(r);
+    await campusStatus(true);
+    if(campusBlocked)return;
     const initial=revision===null;
     if(r.user && r.user.revision!==revision)await loadCalendar();
     if(r.user&&!initial){
@@ -1056,4 +1075,5 @@ window.addEventListener('pageshow',()=>{updateCurrentTime();checkSync();});
 setInterval(checkSync,30000);
 installGuide('personal');
 installPickers();changeAuth('login');renderCalendar();tickCurrentTime();
+await campusStatus();campusReady=true;
 await checkSync();
