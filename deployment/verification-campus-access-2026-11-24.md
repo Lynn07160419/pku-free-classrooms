@@ -23,7 +23,7 @@
 
 ## 保留与回退
 
-基线 Git 提交：`273f8af34ebca46e90773356a25c06c5d01ebed7`。改动位于独立本地分支 `codex/campus-access`，原主工作目录保持原版。
+基线 Git 提交：`273f8af34ebca46e90773356a25c06c5d01ebed7`。改动在独立分支 `codex/campus-access` 开发，交付时合并至 `main`。原正式版本通过上述基线及完整备份保留。
 
 服务端备份：
 
