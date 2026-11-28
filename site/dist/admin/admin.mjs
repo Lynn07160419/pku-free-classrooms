@@ -160,6 +160,15 @@ function render(data) {
   }));
   dateSelect.value = selected;
   const traffic = data.traffic;
+  const totals = data.totals ?? traffic?.totals;
+  byId('total-openings').textContent = totals
+    ? `${totals.openings_lower_bound ? '≥ ' : ''}${count(totals.openings)}` : '—';
+  byId('total-sources').textContent = count(totals?.sources);
+  byId('total-openings-note').textContent = totals?.openings_lower_bound
+    ? '含已恢复的历史记录；早期日志缺失，实际次数更多。'
+    : totals ? '不去重，重复打开也计入。' : '累计统计正在准备。';
+  byId('total-sources-note').textContent = totals?.source_history_since
+    ? `自 ${totals.source_history_since} 起，按 IP 和浏览器标识去重。` : '';
   byId('stats-period').textContent = traffic?.as_of
     ? `访问统计更新于 ${timeFormat.format(new Date(traffic.as_of))}`
     : '访问统计暂不可用，账号数据仍可查看';

@@ -1,19 +1,24 @@
 """Summarize site visits without storing request identifiers in the dashboard."""
 
 import argparse
+import fcntl
 import gzip
 import hashlib
 import hmac
+import io
 import json
 import os
 import re
 import secrets
 import tempfile
 from collections import Counter, defaultdict
+from contextlib import ExitStack, contextmanager
 from datetime import date as calendar_date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
+
+from traffic_store import TrafficStore
 
 TZ = ZoneInfo('Asia/Shanghai')
 ENTRY_POINTS = {
@@ -70,7 +75,28 @@ def report_dates(today):
     return [(today - timedelta(days=offset)).isoformat() for offset in range(7, -1, -1)]
 
 
-def collect_traffic(log_directory, host, now, history=None):
+@contextmanager
+def open_logs(paths):
+    """Pin files before reading, so a concurrent rename does not read one twice."""
+    with ExitStack() as stack:
+        streams, seen = [], set()
+        names = {p.name for p in paths}
+        for path in paths:
+            # logrotate may briefly keep both access.log.N and its compressed copy.
+            if path.suffix == '.gz' and path.with_suffix('').name in names:
+                continue
+            raw = stack.enter_context(path.open('rb'))
+            stat = os.fstat(raw.fileno())
+            identity = (stat.st_dev, stat.st_ino)
+            if identity in seen:
+                continue
+            seen.add(identity)
+            data = gzip.GzipFile(fileobj=raw) if path.suffix == '.gz' else raw
+            streams.append(stack.enter_context(io.TextIOWrapper(data, encoding='utf-8', errors='replace')))
+        yield streams
+
+
+def collect_traffic(log_directory, host, now, history=None, store=None):
     now = now.astimezone(TZ)
     dates = report_dates(now.date())
     history = history if history is not None else {
@@ -84,13 +110,13 @@ def collect_traffic(log_directory, host, now, history=None):
     pages = defaultdict(Counter)
     hours = defaultdict(Counter)
     actions = defaultdict(Counter)
+    events = {}
     logs = sorted(path for path in log_directory.iterdir() if LOG_NAME.fullmatch(path.name))
-    if not logs:
+    if not logs and store is None:
         raise FileNotFoundError('No nginx access logs')
 
-    for path in logs:
-        opener = gzip.open if path.suffix == '.gz' else open
-        with opener(path, 'rt', encoding='utf-8', errors='replace') as log:
+    with open_logs(logs) as streams:
+        for log in streams:
             for line in log:
                 match = LOG_LINE.match(line)
                 if not match:
@@ -138,15 +164,25 @@ def collect_traffic(log_directory, host, now, history=None):
                 previous = history['first_seen'].get(key)
                 history['first_seen'][key] = min(previous, date) if previous else date
                 history['since'] = min(history['since'], date) if history.get('since') else date
-                if date not in dates:
-                    continue
-                counts[date][page] += 1
-                sources[date].add(key)
-                source_opens[date][key] += 1
-                source_pages[date][key].add(page)
                 view = ('range' if parse_qs(referrer.query).get('mode') == ['range'] else 'now')
-                pages[date][page if page == 'timetable' else view] += 1
-                hours[date][stamp.hour] += 1
+                event_key = hmac.new(bytes.fromhex(history['key']), line.rstrip('\r\n').encode(),
+                                     hashlib.sha256).hexdigest()
+                event = events.setdefault(event_key, {
+                    'day': date, 'happened': stamp.isoformat(timespec='seconds'),
+                    'source': key, 'page': page, 'view': view, 'hour': stamp.hour, 'count': 0,
+                })
+                event['count'] += 1
+
+    for event in events.values():
+        date, key, page, count = (event[k] for k in ('day', 'source', 'page', 'count'))
+        if date not in dates:
+            continue
+        counts[date][page] += count
+        sources[date].add(key)
+        source_opens[date][key] += count
+        source_pages[date][key].add(page)
+        pages[date][page if page == 'timetable' else event['view']] += count
+        hours[date][event['hour']] += count
 
     days = {
         date: {
@@ -171,14 +207,19 @@ def collect_traffic(log_directory, host, now, history=None):
             'openings': sum(sum(counts[date].values()) for date in complete_dates),
             'sources': len(set().union(*(sources[date] for date in complete_dates))),
         }
-    return {
-        'version': 2,
+    result = {
+        'version': 3,
         'date': dates[-1],
         'as_of': now.isoformat(timespec='seconds'),
         'source_history_since': history.get('since'),
         'days': days,
         'week': week,
     }
+    if store is not None:
+        store.save_sources(history)
+        store.save_openings(events)
+        result['totals'] = store.totals()
+    return result
 
 
 def dashboard(db, traffic_path, timestamp):
@@ -191,6 +232,7 @@ def dashboard(db, traffic_path, timestamp):
         traffic = json.loads(traffic_path.read_text(encoding='utf-8'))
     except (OSError, ValueError):
         traffic = None
+    totals = traffic.get('totals') if isinstance(traffic, dict) else None
     if not isinstance(traffic, dict) or traffic.get('date') != dates[-1]:
         traffic = None
     course_total, course_accounts = db.execute(
@@ -209,6 +251,7 @@ def dashboard(db, traffic_path, timestamp):
         'accounts': sum(registrations.values()),
         'registrations': {date: registrations.get(date, 0) for date in dates},
         'traffic': traffic,
+        'totals': totals,
         'usage': {
             'course_accounts': course_accounts,
             'courses': course_total,
@@ -231,18 +274,45 @@ def write_snapshot(path, traffic):
         temporary.unlink(missing_ok=True)
 
 
+def refresh_traffic(log_directory, host, now, output, history_path=None, store_path=None,
+                    seed_snapshots=()):
+    output = Path(output)
+    history_path = history_path or output.with_name('admin-source-history.json')
+    store_path = store_path or output.with_name('admin-statistics.sqlite3')
+    # Keep the ledger and both published snapshots in order across concurrent runs.
+    lock = os.open(str(store_path) + '.lock', os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            previous = json.loads(output.read_text(encoding='utf-8'))
+        except FileNotFoundError:
+            previous = None
+        with TrafficStore(store_path, lambda: load_history(history_path), now,
+                          [*seed_snapshots, previous]) as store:
+            history = store.history()
+            traffic = collect_traffic(log_directory, host, now, history, store)
+        # A failed snapshot write is recoverable: the next run reads the committed
+        # ledger, and re-reading the same requests never increments them again.
+        write_snapshot(Path(history_path), history)
+        write_snapshot(output, traffic)
+        return traffic
+    finally:
+        os.close(lock)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--logs', type=Path, default=Path('/var/log/nginx'))
     parser.add_argument('--host', default='39.96.206.228')
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--history', type=Path)
+    parser.add_argument('--store', type=Path)
+    parser.add_argument('--seed-openings', type=Path,
+                        help='JSON list of dated historical snapshots; imported only on first initialization')
     args = parser.parse_args()
-    history_path = args.history or args.output.with_name('admin-source-history.json')
-    history = load_history(history_path)
-    traffic = collect_traffic(args.logs, args.host, datetime.now(TZ), history)
-    write_snapshot(history_path, history)
-    write_snapshot(args.output, traffic)
+    seeds = json.loads(args.seed_openings.read_text()) if args.seed_openings else []
+    refresh_traffic(args.logs, args.host, datetime.now(TZ), args.output,
+                    args.history, args.store, seeds)
 
 
 if __name__ == '__main__':

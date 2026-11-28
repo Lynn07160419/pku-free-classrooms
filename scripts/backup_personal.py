@@ -7,14 +7,16 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 
-def backup(database, directory, keep=7):
+def backup(database, directory, keep=7, *, prefix='personal'):
     database, directory = Path(database).resolve(), Path(directory).resolve()
     if not database.is_file():
-        raise ValueError('Personal database does not exist')
+        raise ValueError('Database does not exist')
+    if prefix not in ('personal', 'traffic'):
+        raise ValueError('Invalid backup prefix')
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     os.chmod(directory, 0o700)
-    target = directory / ('personal-' + datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ') + '.sqlite3')
-    fd, temporary = tempfile.mkstemp(prefix='.personal-', suffix='.tmp', dir=directory)
+    target = directory / (prefix + '-' + datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ') + '.sqlite3')
+    fd, temporary = tempfile.mkstemp(prefix='.' + prefix + '-', suffix='.tmp', dir=directory)
     os.close(fd)
     try:
         with sqlite3.connect(database.as_uri() + '?mode=ro', uri=True) as source:
@@ -24,7 +26,7 @@ def backup(database, directory, keep=7):
                     raise ValueError('Backup integrity check failed')
         os.chmod(temporary, 0o600)
         os.replace(temporary, target)
-        for old in sorted(directory.glob('personal-*.sqlite3'), reverse=True)[keep:]:
+        for old in sorted(directory.glob(prefix + '-*.sqlite3'), reverse=True)[keep:]:
             old.unlink()
         return target
     finally:
@@ -38,3 +40,6 @@ if __name__ == '__main__':
     parser.add_argument('--directory', default='/var/backups/pku-classrooms-personal')
     args = parser.parse_args()
     print('Personal database backup saved:', backup(args.database, args.directory))
+    traffic = Path(args.database).with_name('admin-statistics.sqlite3')
+    if traffic.is_file():
+        print('Traffic statistics backup saved:', backup(traffic, args.directory, prefix='traffic'))

@@ -10,7 +10,7 @@
   <link rel="icon" href="/assets/quna-zixi-house-book.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/brand.css">
-  <link rel="stylesheet" href="/admin/admin.css?v=20261124-records">
+  <link rel="stylesheet" href="/admin/admin.css?v=20261128-totals">
 </head>
 <body class="admin-page">
   <header>
@@ -67,6 +67,10 @@
       </details>
     </section>
     <section id="admin-stats" aria-label="统计数据" hidden>
+      <dl class="stats-lifetime" aria-label="累计访问统计">
+        <div><dt>累计打开次数</dt><dd id="total-openings">—</dd><p id="total-openings-note" class="stats-note"></p></div>
+        <div><dt>累计去重来源</dt><dd id="total-sources">—</dd><p id="total-sources-note" class="stats-note"></p></div>
+      </dl>
       <div class="stats-toolbar">
         <label class="stats-date">查看日期 <select id="stats-date" aria-label="查看日期"></select></label>
         <p class="stats-period" id="stats-period"></p>
@@ -118,6 +122,7 @@
         <ul>
           <li>日期和时段均为北京时间。打开次数按页面脚本加载估算，不去重；已过滤可识别的自动化访问。</li>
           <li>去重来源按 IP 和浏览器标识合并，不等于人数；同一个来源打开多个页面，当天只算一个来源。</li>
+          <li>累计统计跨日期保存，不随查看日期变化；已统计的打开次数和去重来源在清理访问日志后仍会保留。累计来源对整个统计期间去重，不是每日来源之和。</li>
           <li id="source-method"></li>
           <li>新增账号按当前保留账号的注册日期统计。课表录入情况是当前存量，不随上方日期切换。</li>
           <li>页面分布按打开时的入口统计，不包含页内模式切换。“更换推荐或调整偏好”合并统计，因为现有日志不能区分这两类保存。</li>
@@ -126,6 +131,6 @@
       </details>
     </section>
   </main>
-  <script type="module" src="/admin/admin.mjs?v=20261124-records"></script>
+  <script type="module" src="/admin/admin.mjs?v=20261128-totals"></script>
 </body>
 </html>
