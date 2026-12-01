@@ -1,4 +1,6 @@
 import {verifyCampusNetwork} from './campus-verification.mjs';
+import {presentNotice} from './release-notice.mjs';
+import {announce,transitionContent} from './motion.mjs';
 
 let current = null, pending = null, startup = null, polling = false, activeNotice = null;
 let verifying = null, lastVerification = -Infinity;
@@ -17,8 +19,8 @@ export function acceptCampusStatus(state) {
       const justVerified = !current?.browser_verified && !current?.account_verified
         && (result.browser_verified || result.account_verified);
       acceptCampusStatus(result);
-      // A delayed network response may arrive after the transition notice closed.
-      if (justVerified && startup && !activeNotice) void showNotice(result);
+      // A delayed verification result must not reopen a notice the user dismissed.
+      if (justVerified && startup && !activeNotice) announce('校园网验证成功。' + recognizedMessage, {visual:false});
     }).catch(() => {}).finally(() => {verifying = null;});
   }
   if (!polling) {
@@ -48,62 +50,52 @@ export function campusStatus(refresh = false) {
   return pending;
 }
 
-function updateNotice(dialog, state) {
-  const recognized = state.browser_verified || state.account_verified;
-  dialog.dataset.recognized = String(Boolean(recognized));
-  dialog.querySelector('#campus-notice-title').textContent = recognized ? '校园网验证成功' : '访问方式调整';
-  dialog.querySelector('#campus-notice-message').textContent = recognized
-    ? '该来源已通过校园网验证，可以放心使用。如果你有别的设备、别的浏览器也需要验证哦'
-    : state.transition.message;
+const recognizedMessage = '该来源已通过校园网验证，可以放心使用。如果你有别的设备、别的浏览器也需要验证哦';
+const noticeSeconds = state => state.transition?.auto_close_seconds
+  ?? (state.browser_verified || state.account_verified ? 10 : 30);
+
+function updateNotice(active, state) {
+  const {element, handle} = active;
+  const recognized = String(Boolean(state.browser_verified || state.account_verified));
+  const title = recognized === 'true' ? '校园网验证成功' : '访问方式调整';
+  const message = recognized === 'true' ? recognizedMessage : state.transition?.message || '';
+  const changed = element.dataset.recognized !== recognized;
+  if (element.querySelector('#campus-notice-title').textContent !== title
+      || element.querySelector('#campus-notice-message').textContent !== message) {
+    const update = () => {
+      element.querySelector('#campus-notice-title').textContent = title;
+      element.querySelector('#campus-notice-message').textContent = message;
+    };
+    if (handle) {
+      transitionContent(element.querySelector('.campus-notice-content'), update);
+      announce(title + '。' + message, {visual:false});
+    } else update();
+  }
+  element.dataset.recognized = recognized;
+  if (changed) handle?.reset(noticeSeconds(state));
 }
 
 function showNotice(state) {
-  if (activeNotice) return Promise.resolve();
-  return new Promise(resolve => {
-    const dialog = document.createElement('dialog');
-    activeNotice = dialog;
-    dialog.className = 'release-notice campus-notice';
-    dialog.setAttribute('aria-labelledby','campus-notice-title');
-    dialog.setAttribute('aria-describedby','campus-notice-message');
-    dialog.innerHTML = `<button type="button" class="release-notice-close" aria-label="关闭访问提示">×</button>
-      <h2 id="campus-notice-title" tabindex="-1" autofocus></h2><p id="campus-notice-message"></p>
-      <div class="campus-actions"><button type="button" class="primary campus-dismiss">知道了</button></div>
-      <p class="release-notice-countdown" hidden></p>`;
-    updateNotice(dialog, state);
-    const countdown = dialog.querySelector('.release-notice-countdown');
-    let recognized = dialog.dataset.recognized;
-    let remaining = state.transition.auto_close_seconds ?? (recognized === 'true' ? 10 : 30), timer;
-    const show = () => {
-      if (document.hidden || dialog.open) return;
-      document.removeEventListener('visibilitychange',show);
-      dialog.showModal();
-      if (remaining) {
-        countdown.hidden = false;
-        countdown.textContent = `${remaining} 秒后自动关闭`;
-        timer = setInterval(() => {
-          if (document.hidden) return;
-          if (dialog.dataset.recognized !== recognized) {
-            recognized = dialog.dataset.recognized;
-            remaining = recognized === 'true' ? 10 : 30;
-          } else remaining--;
-          if (remaining <= 0) dialog.close();
-          else countdown.textContent = `${remaining} 秒后自动关闭`;
-        },1000);
-      }
-    };
-    const close = () => dialog.close();
-    dialog.querySelector('.release-notice-close').onclick = close;
-    dialog.querySelector('.campus-dismiss').onclick = close;
-    const pageHide = () => {if (dialog.open) dialog.close();};
-    window.addEventListener('pagehide',pageHide);
-    dialog.addEventListener('close', () => {
-      clearInterval(timer);document.removeEventListener('visibilitychange',show);
-      window.removeEventListener('pagehide',pageHide);dialog.remove();activeNotice=null;resolve();
-    },{once:true});
-    document.body.append(dialog);
-    document.addEventListener('visibilitychange',show);
-    show();
+  if (activeNotice) return activeNotice.handle.closed;
+  const element = document.createElement('aside');
+  element.className = 'release-notice campus-notice';
+  element.setAttribute('role','region');
+  element.setAttribute('aria-labelledby','campus-notice-title');
+  element.setAttribute('aria-describedby','campus-notice-message');
+  element.innerHTML = `<button type="button" class="release-notice-close" aria-label="关闭访问提示">×</button>
+    <div class="campus-notice-content"><h2 id="campus-notice-title"></h2><p id="campus-notice-message"></p></div>
+    <div class="campus-actions"><button type="button" class="campus-dismiss">知道了</button></div>
+    <div class="release-notice-timing"><p class="release-notice-countdown" aria-hidden="true"></p>
+      <button type="button" class="release-notice-pause" aria-pressed="false">保留提示</button></div>`;
+  const active = {element, handle:null};
+  activeNotice = active;
+  updateNotice(active, state);
+  active.handle = presentNotice(element, {
+    seconds:noticeSeconds(state),
+    announcement:element.querySelector('#campus-notice-title').textContent + '。'
+      + element.querySelector('#campus-notice-message').textContent,
   });
+  return active.handle.closed.then(() => { if (activeNotice === active) activeNotice = null; });
 }
 
 export function showStartupNotices(showReleaseNotice) {
@@ -125,6 +117,7 @@ window.addEventListener('pageshow', async event => {
 
 export function renderCampusGate(container, state, retry) {
   container.replaceChildren();
+  if (state?.allowed !== false) return;
   const panel = document.createElement('div');panel.className = 'campus-gate';
   const heading = document.createElement('h2');
   heading.textContent = state.mode === 'strict' ? '请连接校园网后使用' : '请先完成校园网识别';
@@ -134,7 +127,11 @@ export function renderCampusGate(container, state, retry) {
     : '在校园网打开一次即可识别当前浏览器；已经验证过账号的用户，登录后也可以使用。';
   const actions = document.createElement('div');actions.className = 'campus-actions';
   const button = document.createElement('button');button.type='button';button.className='primary';button.textContent='重新检测';
-  button.onclick = async () => {button.disabled=true;await campusStatus(true);await retry?.();button.disabled=false;};
+  button.onclick = async () => {
+    button.disabled = true;button.setAttribute('aria-busy','true');button.textContent = '正在检测…';
+    try { await campusStatus(true);await retry?.(); }
+    finally { button.disabled = false;button.removeAttribute('aria-busy');button.textContent = '重新检测'; }
+  };
   actions.append(button);
   if (state.mode !== 'strict') {
     const link = document.createElement('a');link.href='/my/?account=1';link.textContent='登录已验证账号';actions.append(link);

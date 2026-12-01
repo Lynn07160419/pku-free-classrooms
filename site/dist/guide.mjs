@@ -1,6 +1,7 @@
 import {showReleaseNotice} from './release-notice.mjs';
 import {installMobileShell} from './mobile-shell.mjs';
 import {showStartupNotices,watchCampusStatus} from './campus-access.mjs';
+import {announce,scrollBehavior,transitionContent} from './motion.mjs';
 
 const rangeLink = '.site-nav a[href="/?mode=range"]';
 const timetableLink = '.site-nav a[href="/my/"]';
@@ -75,9 +76,22 @@ const signInSteps = [
 ];
 
 const completionKey = 'xushi-guide:done';
+const idleDelay = 1800;
+
+function hasSeenGuide() {
+  for (const name of ['localStorage', 'sessionStorage']) {
+    try {
+      if (window[name].getItem(completionKey) === 'seen'
+        || ['classrooms', 'sign-in', 'timetable'].some(stage =>
+          window[name].getItem('xushi-guide:' + stage) === 'seen')) return true;
+    } catch {}
+  }
+  return false;
+}
 
 export function installGuide(page) {
   const main = document.querySelector('main');
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const entry = document.createElement('div');
   entry.className = 'guide-entry';
   entry.innerHTML = '<button type="button" aria-haspopup="dialog">新手教程</button>';
@@ -118,13 +132,15 @@ export function installGuide(page) {
   const skip = dialog.querySelector('.guide-skip');
   const back = dialog.querySelector('.guide-back');
   const next = dialog.querySelector('.guide-next');
-  let completed = false, releaseReady = false, campusAllowed = true;
+  let completed = hasSeenGuide(), releaseReady = false, campusAllowed = true;
+  let steps, index, frame, autoTimer, stepMotion;
+  let lastActivity = Date.now(), pointerHeld = false, composing = false, restoreOnClose = false;
+  let pageReady = document.documentElement.dataset.pageReady === 'true';
   watchCampusStatus(state => {
-    campusAllowed = state.allowed;
-    if (!campusAllowed && dialog.open) dialog.close();
+    campusAllowed = state.allowed !== false;
+    if (!campusAllowed && dialog.open) { restoreOnClose = false; dialog.close(); }
     updateEntry();
   });
-  let steps, index, frame;
 
   function currentStage() {
     if (page === 'classrooms') return 'classrooms';
@@ -134,13 +150,32 @@ export function installGuide(page) {
   function updateEntry() {
     entry.hidden = !campusAllowed || (page !== 'classrooms' && document.getElementById('auth').hidden
       && document.getElementById('timetable').hidden);
-    if (!releaseReady || entry.hidden || dialog.open || completed) return;
-    try {
-      completed = localStorage.getItem(completionKey) === 'seen'
-        || ['classrooms', 'sign-in', 'timetable'].some(stage =>
-          localStorage.getItem('xushi-guide:' + stage) === 'seen');
-    } catch {}
-    if (!completed) openGuide();
+    scheduleAutoStart();
+  }
+
+  function interactionInProgress() {
+    if (pointerHeld || composing || document.hidden || !document.hasFocus()) return true;
+    if (document.activeElement?.matches('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return true;
+    const selection = document.getSelection();
+    if (selection && !selection.isCollapsed) return true;
+    return [...document.querySelectorAll('dialog[open]:not(.guide-dialog), .release-notice, .field-picker, details[open]')]
+      .some(element => element.getClientRects().length > 0);
+  }
+
+  function scheduleAutoStart() {
+    clearTimeout(autoTimer);
+    if (completed || !releaseReady || !pageReady || entry.hidden || dialog.open) return;
+    autoTimer = setTimeout(() => {
+      autoTimer = null;
+      if (completed || !releaseReady || !pageReady || entry.hidden || dialog.open || interactionInProgress()) return;
+      if (Date.now() - lastActivity < idleDelay) { scheduleAutoStart(); return; }
+      openGuide({automatic:true});
+    }, Math.max(50, idleDelay - (Date.now() - lastActivity)));
+  }
+
+  function recordActivity() {
+    lastActivity = Date.now();
+    scheduleAutoStart();
   }
 
   function findTarget() {
@@ -152,7 +187,10 @@ export function installGuide(page) {
   }
 
   const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
-  function position() {
+  function position(animate = false) {
+    const previous = animate ? card.getBoundingClientRect() : null;
+    stepMotion?.cancel();
+    stepMotion = null;
     const margin = 12, gap = 13;
     const width = dialog.clientWidth, height = dialog.clientHeight;
     const target = findTarget();
@@ -202,6 +240,15 @@ export function installGuide(page) {
     card.style.top = y + 'px';
     card.style.setProperty('--arrow-x', clamp(centerX - x, 18, cardWidth - 18) + 'px');
     card.style.setProperty('--arrow-y', clamp(centerY - y, 18, cardHeight - 18) + 'px');
+    if (previous && !reducedMotion.matches && card.animate) {
+      const dx = clamp(previous.left - x, -24, 24), dy = clamp(previous.top - y, -24, 24);
+      const style = getComputedStyle(card);
+      const duration = parseFloat(style.getPropertyValue('--motion-duration-content')) || 160;
+      if (Math.abs(dx) + Math.abs(dy) > 1) stepMotion = card.animate([
+        {transform:`translate(${dx}px, ${dy}px)`, opacity:.92},
+        {transform:'none', opacity:1},
+      ], {duration, easing:style.getPropertyValue('--motion-ease-out').trim() || 'cubic-bezier(.2, .8, .2, 1)'});
+    }
   }
 
   function requestPosition() {
@@ -212,43 +259,61 @@ export function installGuide(page) {
     });
   }
 
-  function showStep() {
+  function showStep({automatic = false, animate = true} = {}) {
     const {title: heading, description: detail} = steps[index];
-    title.textContent = heading;
-    description.textContent = detail;
-    description.classList.remove('guide-feedback');
-    progress.textContent = '第 ' + (index + 1) + ' 步，共 ' + steps.length + ' 步';
+    transitionContent(dialog.querySelector('.guide-content'), () => {
+      title.textContent = heading;
+      description.textContent = detail;
+      description.classList.remove('guide-feedback');
+      progress.textContent = '第 ' + (index + 1) + ' 步，共 ' + steps.length + ' 步';
+    });
     back.hidden = index === 0;
     next.textContent = index === steps.length - 1 ? '完成' : '下一步';
     dialog.querySelector('.guide-content').scrollTop = 0;
     const target = findTarget();
-    if (target && !header.contains(target)) target.scrollIntoView({block:'center', inline:'nearest', behavior:'instant'});
-    position();
-    title.focus({preventScroll:true});
+    let revealing = false;
+    if (!automatic && target && !header.contains(target)) {
+      const rect = target.getBoundingClientRect();
+      const top = getComputedStyle(header).position === 'sticky' ? header.getBoundingClientRect().bottom : 0;
+      revealing = rect.top < top + 12 || rect.bottom > innerHeight - 12;
+      if (revealing) target.scrollIntoView({block:'nearest', inline:'nearest', behavior:scrollBehavior()});
+    }
+    position(animate && !revealing);
+    if (!automatic) title.focus({preventScroll:true});
   }
 
-  function openGuide() {
+  function openGuide({automatic = false} = {}) {
+    if (dialog.open || entry.hidden) return;
+    clearTimeout(autoTimer);
     const stage = currentStage();
     steps = stage === 'classrooms' ? classroomSteps() : stage === 'timetable' ? timetableSteps : signInSteps;
     index = 0;
-    dialog.show();
-    showStep();
+    rememberCompletion();
+    // Native show() moves focus. An automatic introduction must keep the user's
+    // position and focus, including when the page became ready after a request.
+    if (automatic) dialog.setAttribute('open','');
+    else dialog.show();
+    showStep({automatic, animate:false});
+    if (automatic) announce('新手教程已开始，可随时跳过。' + steps[0].title, {visual:false});
   }
   function rememberCompletion() {
     completed = true;
-    try { localStorage.setItem(completionKey, 'seen'); } catch {}
+    for (const name of ['localStorage', 'sessionStorage']) {
+      try { window[name].setItem(completionKey, 'seen'); } catch {}
+    }
   }
-  function dismissGuide() {
+  function dismissGuide({restoreFocus = true} = {}) {
     rememberCompletion();
+    restoreOnClose = restoreFocus && dialog.contains(document.activeElement);
     dialog.close();
   }
-  start.addEventListener('click', openGuide);
+  start.addEventListener('click', () => openGuide());
   back.addEventListener('click', () => { index--; showStep(); });
   next.addEventListener('click', () => {
     if (index === steps.length - 1) dismissGuide();
     else { index++; showStep(); }
   });
-  skip.addEventListener('click', dismissGuide);
+  skip.addEventListener('click', () => dismissGuide());
   document.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || event.defaultPrevented || !dialog.open
       || document.querySelector('dialog[open]:not(.guide-dialog)')) return;
@@ -261,18 +326,41 @@ export function installGuide(page) {
     const control = step.action && event.target.closest(step.action);
     if (!control) return;
     if (step.finishOnClick) {
-      if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) dismissGuide();
+      if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) dismissGuide({restoreFocus:false});
       return;
     }
-    description.textContent = step.feedback(control);
-    description.classList.add('guide-feedback');
+    transitionContent(description, () => {
+      description.textContent = step.feedback(control);
+      description.classList.add('guide-feedback');
+    });
     requestPosition();
   });
   dialog.addEventListener('close', () => {
     if (!completed && campusAllowed) rememberCompletion();
+    stepMotion?.cancel();
     updateEntry();
-    if (!entry.hidden) start.focus({preventScroll:header.getBoundingClientRect().bottom>0});
+    if (restoreOnClose && !entry.hidden) start.focus({preventScroll:true});
+    restoreOnClose = false;
   });
+  reducedMotion.addEventListener?.('change', () => { if (reducedMotion.matches) stepMotion?.cancel(); });
+  document.addEventListener('page-ready', () => { pageReady = true; recordActivity(); });
+  document.addEventListener('noticechange', recordActivity);
+  document.addEventListener('pointerdown', () => { pointerHeld = true; recordActivity(); }, {passive:true});
+  document.addEventListener('pointerup', () => { pointerHeld = false; recordActivity(); }, {passive:true});
+  document.addEventListener('pointercancel', () => { pointerHeld = false; recordActivity(); }, {passive:true});
+  document.addEventListener('compositionstart', () => { composing = true; recordActivity(); });
+  document.addEventListener('compositionend', () => { composing = false; recordActivity(); });
+  for (const type of ['keydown', 'input', 'change', 'focusin', 'selectionchange', 'wheel']) {
+    document.addEventListener(type, recordActivity, {passive:true});
+  }
+  document.addEventListener('focusout', () => queueMicrotask(recordActivity));
+  document.addEventListener('close', () => { recordActivity(); requestPosition(); }, true);
+  document.addEventListener('toggle', recordActivity, true);
+  document.addEventListener('visibilitychange', recordActivity);
+  window.addEventListener('focus', recordActivity);
+  window.addEventListener('blur', () => { pointerHeld = false; recordActivity(); });
+  window.addEventListener('storage', () => { completed = hasSeenGuide(); scheduleAutoStart(); });
+  window.addEventListener('scroll', recordActivity, {passive:true});
   window.addEventListener('scroll', requestPosition, {passive:true});
   window.addEventListener('resize', requestPosition, {passive:true});
   new ResizeObserver(requestPosition).observe(card);
@@ -286,5 +374,5 @@ export function installGuide(page) {
   }
   syncHeaderHeight();
   updateEntry();
-  void showStartupNotices(showReleaseNotice).then(() => { releaseReady = true; updateEntry(); });
+  void showStartupNotices(showReleaseNotice).then(() => { releaseReady = true; recordActivity(); updateEntry(); });
 }

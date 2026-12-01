@@ -1,0 +1,182 @@
+/* Shared motion follows state changes. Load after the page styles. */
+:root {
+  --motion-duration-press: 90ms;
+  --motion-duration-fast: 120ms;
+  --motion-duration-content: 160ms;
+  --motion-duration-enter: 180ms;
+  --motion-duration-exit: 120ms;
+  --motion-ease-out: cubic-bezier(.2, .8, .2, 1);
+  --motion-ease-in: cubic-bezier(.4, 0, 1, 1);
+  --motion-distance-content: 8px;
+  --motion-distance-overlay: 6px;
+  --motion-error: var(--red, #8d2035);
+  --motion-success: var(--green, #19765f);
+  --motion-notice-background: var(--surface, #fff);
+  --motion-notice-text: var(--text, #202a36);
+}
+
+html { scrollbar-gutter: stable; }
+
+/* The hit area stays in place, including for absolute timetable buttons. */
+:is(button, summary, a[data-motion-press]):not(:disabled):not([aria-disabled="true"]):not([data-motion="off"]):active {
+  opacity: .8;
+}
+
+.motion-feedback { opacity: 1; }
+.motion-feedback[data-tone="error"] { color: var(--motion-error); }
+.motion-feedback[data-tone="success"] { color: var(--motion-success); }
+.motion-feedback:empty:not([data-reserve-space]) { display: none; }
+.motion-feedback[data-reserve-space] { min-block-size: 1.5em; }
+
+/* A reserved indicator keeps short busy/success labels on the same baseline. */
+.motion-status {
+  display: inline-flex;
+  align-items: center;
+  gap: .45em;
+  min-block-size: 1.5em;
+  min-inline-size: var(--motion-status-min-width, 0px);
+  font-variant-numeric: tabular-nums;
+}
+.motion-status::before {
+  content: '';
+  box-sizing: border-box;
+  inline-size: .8em;
+  block-size: .8em;
+  flex: 0 0 .8em;
+  border: 1.5px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  opacity: 0;
+}
+.motion-status[aria-busy="true"] { cursor: progress; }
+.motion-status[aria-busy="true"]::before { opacity: .75; }
+.motion-status[data-state="success"]::before {
+  content: '✓';
+  display: grid;
+  place-content: center;
+  border: 0;
+  color: var(--motion-success);
+  opacity: 1;
+  line-height: 1;
+}
+
+.motion-live {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+.motion-announcement {
+  position: fixed;
+  inset: auto 12px max(16px, env(safe-area-inset-bottom));
+  z-index: 1001;
+  width: max-content;
+  max-width: min(36rem, calc(100vw - 24px));
+  margin: 0 auto;
+  padding: 10px 16px;
+  border: 0;
+  border-inline-start: 2px solid var(--red, #8d2035);
+  border-radius: 8px;
+  background: var(--motion-notice-background);
+  color: var(--motion-notice-text);
+  box-shadow: 0 4px 20px #202a361f;
+  font: inherit;
+  font-size: .9375rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  button, summary, a {
+    transition:
+      color var(--motion-duration-fast) var(--motion-ease-out),
+      background-color var(--motion-duration-fast) var(--motion-ease-out),
+      border-color var(--motion-duration-fast) var(--motion-ease-out),
+      opacity var(--motion-duration-press) var(--motion-ease-out);
+  }
+  .segmented-control::before {
+    transition: transform var(--motion-duration-content) var(--motion-ease-out);
+  }
+  .building-selector[open] > .building-options,
+  .mobile-menu[open] > .mobile-menu-panel {
+    animation-duration: var(--motion-duration-fast);
+    animation-timing-function: var(--motion-ease-out);
+  }
+  .motion-reveal {
+    transition: opacity var(--motion-duration-content) var(--motion-ease-out);
+  }
+  .motion-status[aria-busy="true"]:not([data-state="success"])::before {
+    animation: motion-busy-turn 850ms linear infinite;
+  }
+  @keyframes motion-busy-turn { to { transform: rotate(1turn); } }
+  @starting-style {
+    .motion-reveal:not([hidden]) { opacity: .35; }
+  }
+}
+
+/* Without discrete transitions native open/close remains immediate and usable. */
+@supports (transition-behavior: allow-discrete) and (overlay: auto) {
+  @media (prefers-reduced-motion: no-preference) {
+    :is(dialog, [popover]):not(.guide-dialog):not([data-motion="off"]) {
+      opacity: 0;
+      transform: translateY(var(--motion-distance-overlay));
+      transition:
+        opacity var(--motion-duration-exit) var(--motion-ease-in),
+        transform var(--motion-duration-exit) var(--motion-ease-in),
+        display var(--motion-duration-exit) allow-discrete,
+        overlay var(--motion-duration-exit) allow-discrete;
+    }
+    :is(dialog[open], [popover]:popover-open):not(.guide-dialog):not([data-motion="off"]) {
+      opacity: 1;
+      transform: none;
+      transition-duration: var(--motion-duration-enter);
+      transition-timing-function: var(--motion-ease-out);
+    }
+    :is(dialog:not([open]):not([popover]), [popover]:not(:popover-open)):not(.guide-dialog):not([data-motion="off"]) {
+      pointer-events: none;
+    }
+    :is(dialog, [popover]):not(.guide-dialog):not([data-motion="off"])::backdrop {
+      opacity: 0;
+      transition:
+        opacity var(--motion-duration-exit) var(--motion-ease-in),
+        display var(--motion-duration-exit) allow-discrete,
+        overlay var(--motion-duration-exit) allow-discrete;
+    }
+    :is(dialog[open], [popover]:popover-open):not(.guide-dialog):not([data-motion="off"])::backdrop {
+      opacity: 1;
+      transition-duration: var(--motion-duration-enter);
+      transition-timing-function: var(--motion-ease-out);
+    }
+    @starting-style {
+      :is(dialog[open], [popover]:popover-open):not(.guide-dialog):not([data-motion="off"]) {
+        opacity: 0;
+        transform: translateY(var(--motion-distance-overlay));
+      }
+      :is(dialog[open], [popover]:popover-open):not(.guide-dialog):not([data-motion="off"])::backdrop {
+        opacity: 0;
+      }
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-duration-press: 0ms;
+    --motion-duration-fast: 0ms;
+    --motion-duration-content: 0ms;
+    --motion-duration-enter: 0ms;
+    --motion-duration-exit: 0ms;
+  }
+  html { scroll-behavior: auto; }
+  .motion-reveal, .motion-feedback, .motion-status::before,
+  :is(dialog, [popover]):not(.guide-dialog) {
+    animation: none;
+    transition: none;
+  }
+}

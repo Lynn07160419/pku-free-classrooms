@@ -1,4 +1,8 @@
 .campus-notice #campus-notice-message { white-space:pre-line; }
+.campus-notice .campus-actions { margin-top:12px; }
+.campus-notice .campus-dismiss { border:0; border-radius:var(--control-radius, 6px); padding:8px 14px; background:var(--surface-subtle, #f5f6f7); color:var(--red); font:inherit; font-weight:600; }
+.campus-notice .campus-dismiss:hover { background:var(--line, #e4e7eb); }
+.campus-notice .campus-dismiss:active { background:var(--control-border, #d5dae0); }
 .campus-actions { display:flex; align-items:center; flex-wrap:wrap; gap:12px 20px; margin-top:20px; }
 .campus-actions button,.campus-actions a { min-height:44px; display:inline-flex; align-items:center; justify-content:center; }
 .campus-actions a { color:var(--red); }

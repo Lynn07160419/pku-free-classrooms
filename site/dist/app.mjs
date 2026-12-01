@@ -1,4 +1,5 @@
 import {compactViewport,readView,saveView} from './view-preferences.mjs';
+import {transitionContent} from './motion.mjs';
 import {installGuide} from './guide.mjs';
 import {campusStatus,watchCampusStatus,acceptCampusStatus,renderCampusGate} from './campus-access.mjs';
 import {installPickers,syncPickers} from './field-pickers.mjs';
@@ -9,6 +10,7 @@ import {roomCapacity,capacityRange,matchesCapacity,capacityLabel} from './capaci
 import {locations,validatePosition,formatDistance,rankBuildings} from './geo.mjs';
 import {minute,clock,beijingNow,roomsFor,currentStatus,covers,planTransfers} from './engine.mjs';
 const $=id=>document.getElementById(id);
+$('start').value=beijingNow().time;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ALL_BUILDINGS='all';
 const buildingLabel=name=>name===ALL_BUILDINGS?'不限教学楼':name;
@@ -55,7 +57,9 @@ document.addEventListener('keydown',event=>{
   closeLocationOptions();
 });
 for(const button of document.querySelectorAll('[data-result-view]'))button.onclick=()=>{
-  resultView=button.dataset.resultView;saveView('classrooms',resultView);render();
+  if(resultView===button.dataset.resultView)return;
+  resultView=button.dataset.resultView;saveView('classrooms',resultView);
+  transitionContent($('results'),render);
 };
 compactViewport.addEventListener('change',()=>{
   resultView=readView('classrooms',['list','timeline'],compactViewport.matches?'list':'timeline');
@@ -133,7 +137,7 @@ function syncStatus(status){
  let message='';
  if(status?.status==='blocked')message=status.message;
  else if(status?.status==='retry')message=status.message;
- else if(status?.connected===false)message='自动同步未连接，请保持 Chrome 与采集扩展开启';
+ else if(status?.connected===false)message='数据暂未更新，正在显示上次获取的课表。';
  el.hidden=!message;el.textContent=message;
  if(status?.status==='blocked'){
   const link=document.createElement('a');link.href='https://portal.pku.edu.cn/publicQuery/#/freeClassroom';link.target='_blank';link.rel='noreferrer';link.textContent=' 打开门户';el.append(link);
@@ -461,6 +465,8 @@ async function load(preserve=false){
       $('start').value=saved.start;
     }else if(mode==='range'&&$('end').value<=$('start').value)$('end').value='';
     render();
+    document.documentElement.dataset.pageReady='true';
+    document.dispatchEvent(new Event('page-ready'));
     return true;
   }catch(e){
     const message=e.name==='TimeoutError'?'读取课表超时，请重试。':e.message;
@@ -486,9 +492,8 @@ for(const [value,link] of Object.entries(modeLinks))link.addEventListener('click
   event.preventDefault();
   if(mode===value)return;
   history.pushState(null,'',link.href);
-  setMode(value);
+  transitionContent($('results'),()=>setMode(value),{direction:value==='range'?1:-1});
   $('query-page-title').focus({preventScroll:true});
-  window.scrollTo(0,0);
 });
 window.addEventListener('popstate',()=>{
   const value=modeFromURL();

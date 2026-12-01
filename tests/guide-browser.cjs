@@ -6,6 +6,7 @@ async function visit(page, path) {
   await page.goto(base + path);
   await page.getByRole('button', {name:'新手教程', exact:true, includeHidden:true}).waitFor({state:'attached'});
   if (path === '/my/') await page.waitForSelector('#auth:not([hidden]), #timetable:not([hidden])');
+  await page.locator('html[data-page-ready="true"]').waitFor();
 }
 
 async function checkRangeSpotlight(page, guide) {
@@ -22,6 +23,7 @@ async function scenario(browser, viewport, test) {
   await context.addInitScript(() => localStorage.setItem('quna:release:2026-11-17-capacity-mobile','seen'));
   try {
     const page = await context.newPage();
+    await page.bringToFront();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     const guide = page.locator('.guide-dialog');
@@ -37,6 +39,19 @@ async function scenario(browser, viewport, test) {
 (async () => {
   const browser = await chromium.launch({channel:'chrome', headless:true});
   try {
+    await scenario(browser, {width:1440,height:900}, async (page, guide, skip) => {
+      await page.clock.install();
+      await page.clock.pauseAt(new Date(Date.now()+1000));
+      await visit(page, '/');
+      const before=await page.evaluate(()=>({focus:document.activeElement?.id||document.activeElement?.tagName,x:scrollX,y:scrollY}));
+      await page.clock.runFor(1799);assert.equal(await guide.isVisible(),false,'Automatic onboarding waits for 1.8 seconds of idle time');
+      await page.clock.runFor(1);await guide.waitFor();
+      assert.deepEqual(await page.evaluate(()=>({focus:document.activeElement?.id||document.activeElement?.tagName,x:scrollX,y:scrollY})),before);
+      assert.equal(await page.evaluate(()=>localStorage.getItem('xushi-guide:done')),'seen','Displaying the first guide consumes the automatic introduction');
+      await skip.click();
+      await visit(page, '/');await page.clock.runFor(2000);
+      assert.equal(await guide.isVisible(),false,'A refresh does not replay a skipped guide');
+    });
     await scenario(browser, {width:1440,height:900}, async (page, guide, skip, replay) => {
       await visit(page, '/');
       await guide.getByRole('heading', {name:'选好自习时间'}).waitFor();
@@ -116,7 +131,7 @@ async function scenario(browser, viewport, test) {
       await replay.click();
       await guide.waitFor();
     });
-    console.log('First visit, live practice and feedback, finish/skip, cross-page persistence, replay, and legacy records passed.');
+    console.log('Page readiness, idle first visit without focus/scroll changes, live practice and feedback, finish/skip, cross-page persistence, replay, and legacy records passed.');
   } finally {
     await browser.close();
   }

@@ -23,6 +23,9 @@ async function mockAccount(page){
       const {context,page,notice}=await pageFor(browser,width);
       if(width===390)await mockAccount(page);
       await page.goto(base+(width===390?'/my/':width===320?'/?mode=range':'/'));await notice.waitFor();
+      assert.equal(await notice.evaluate(element=>element.tagName),'ASIDE');
+      assert.equal(await notice.getAttribute('role'),'region');
+      assert.equal(await notice.evaluate(element=>element.contains(document.activeElement)),false,'A notice must not take focus');
       assert.equal(await notice.locator('h2').innerText(),'版本更新');
       assert.equal(await notice.locator('#release-notice-message').innerText(),'新版本已发布，现在可以按照座位数挑教室啦\n手机端界面优化，欢迎体验～\n截图/Excel/csv 识别课表火热测试中，蹲蹲反馈！');
       if(width===390){
@@ -50,11 +53,16 @@ async function mockAccount(page){
     {
       const {context,page,notice}=await pageFor(browser,390,false);
       await page.clock.install();await page.clock.pauseAt(new Date(Date.now()+1000));
-      await page.goto(base+'/');await notice.waitFor();
+      await page.goto(base+'/');await page.bringToFront();await notice.waitFor();
+      await page.locator('html[data-page-ready="true"]').waitFor();
+      const position=await page.evaluate(()=>({focus:document.activeElement?.id||document.activeElement?.tagName,x:scrollX,y:scrollY}));
       assert(!(await page.locator('.guide-dialog').isVisible()),'The tutorial waits for the notice');
       await page.clock.runFor(4999);assert(await notice.isVisible(),'Does not close before five seconds');
       await page.clock.runFor(1);await notice.waitFor({state:'detached'});
+      await page.clock.runFor(1799);assert(!(await page.locator('.guide-dialog').isVisible()),'The tutorial waits for an idle moment after the notice');
+      await page.clock.runFor(1);
       await page.locator('.guide-dialog[open]').waitFor();
+      assert.deepEqual(await page.evaluate(()=>({focus:document.activeElement?.id||document.activeElement?.tagName,x:scrollX,y:scrollY})),position,'Automatic onboarding preserves focus and scroll');
       await page.locator('.guide-skip').click();
       await page.reload();await page.locator('.guide-entry').waitFor();
       assert.equal(await notice.count(),0);
@@ -68,12 +76,15 @@ async function mockAccount(page){
       await mockAccount(page);
       await page.goto(base+'/my/?account=1');await notice.waitFor();
       await page.locator('#timetable').waitFor();
-      assert(!(await page.locator('#account-dialog').isVisible()));
-      await page.keyboard.press('Escape');await notice.waitFor({state:'detached'});
       await page.locator('#account-dialog[open]').waitFor();
+      assert(await notice.isVisible(),'A background notice does not delay the requested account action');
+      await page.waitForFunction(()=>document.querySelector('.release-notice')?.dataset.paused==='true');
+      await page.keyboard.press('Escape');await page.locator('#account-dialog').waitFor({state:'hidden'});
+      assert(await notice.isVisible(),'The notice stays available after editing');
+      await notice.getByRole('button',{name:'关闭更新提示'}).click();await notice.waitFor({state:'detached'});
       await context.close();
     }
     assert.deepEqual(errors,[]);
-    console.log(JSON.stringify({manual_close:true,five_second_auto_close:true,once_per_browser_version:true,previous_version_seen:true,all_three_entry_pages:true,new_tab_no_repeat:true,tutorial_order:true,existing_account:true,account_link:true,desktop_mobile_320:true,large_text:true}));
+    console.log(JSON.stringify({non_modal:true,focus_preserved:true,manual_close:true,five_second_auto_close:true,once_per_browser_version:true,previous_version_seen:true,all_three_entry_pages:true,new_tab_no_repeat:true,tutorial_idle_delay:true,existing_account:true,account_link:true,desktop_mobile_320:true,large_text:true}));
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

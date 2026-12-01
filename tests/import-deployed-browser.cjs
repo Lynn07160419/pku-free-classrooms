@@ -11,7 +11,7 @@ const book=XLSX.utils.book_new();XLSX.utils.book_append_sheet(book,XLSX.utils.ao
 const xlsx={name:'课程.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(XLSX.write(book,{type:'array',bookType:'xlsx'}))};
 const csv={name:'课程.csv',mimeType:'text/csv',buffer:Buffer.from('\ufeff'+XLSX.utils.sheet_to_csv(book.Sheets['课程']))};
 async function review(page,count){
-  await page.waitForFunction(n=>document.querySelectorAll('.import-course').length===n||document.getElementById('import-error').textContent,count,{timeout:180000});
+  await page.waitForFunction(n=>document.getElementById('import-review').getAttribute('aria-busy')==='false'&&(document.querySelectorAll('.import-course').length===n||document.getElementById('import-error').textContent),count,{timeout:180000});
   assert.equal(await page.locator('#import-error').innerText(),'');
   assert.equal(await page.locator('.import-course').count(),count);
 }
@@ -52,9 +52,14 @@ async function review(page,count){
       await page.locator('#course-image').setInputFiles('tests/fixtures/timetable-import.png');await review(page,5);
       assert(requests.slice(start).every(r=>r.method==='GET'&&(r.url.startsWith(base)||r.url.startsWith('blob:'+base))),'OCR stays on origin and uploads nothing');
       await page.screenshot({path:`${out}/screenshot-${width}.png`});
-      await page.locator('#import-semester').fill('2026-09-07');await page.locator('#import-confirm').check();await page.locator('#confirm-import').click();
+      await page.locator('#import-semester').fill('2026-09-07');await page.locator('#confirm-import').click();
       await page.locator('#course-import-dialog').waitFor({state:'hidden'});
       assert.equal(batches[0].length,5);assert.equal(batches[0][0].title,'高等数学');
+      await page.locator('#add-course').click();await page.locator('#import-image').click();
+      assert.equal(await page.locator('.import-select:disabled').count(),5);
+      assert(await page.locator('#confirm-import').isHidden());
+      await page.locator('#import-close').click();await page.locator('#course-import-dialog').waitFor({state:'hidden'});
+      assert.equal(batches.length,1,'Reviewing saved rows does not submit another batch');
       for(const file of [xlsx,csv]){
         await page.locator('#add-course').click();await page.locator('#import-table').click();
         assert.equal(await page.locator('.import-beta').innerText(),'正在测试中，欢迎反馈');
@@ -65,7 +70,7 @@ async function review(page,count){
         assert(requests.slice(before).every(r=>r.method==='GET'&&r.url.startsWith(base)),'Spreadsheet parsing sends no file');
         assert(await page.locator('.course-import-body').evaluate(e=>e.scrollWidth<=e.clientWidth));
         await page.screenshot({path:`${out}/${file.name.endsWith('.csv')?'csv':'excel'}-${width}.png`});
-        await page.locator('#import-semester').fill('2026-09-07');await page.locator('#import-confirm').check();await page.locator('#confirm-import').click();
+        await page.locator('#import-semester').fill('2026-09-07');await page.locator('#confirm-import').click();
         await page.locator('#course-import-dialog').waitFor({state:'hidden'});
       }
       assert.equal(batches.length,3);assert(batches.slice(1).every(batch=>batch.length===1&&batch[0].end_time==='09:50'));

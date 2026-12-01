@@ -65,7 +65,7 @@ const pageErrors=[];
         if(path.endsWith('.mjs'))return route.fulfill({contentType:'text/javascript',
           body:readFileSync(resolve('site/dist',path.slice(1)),'utf8')});
         return route.fulfill({contentType:'text/html',body:`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
-          <h1>教室查询</h1><p id="content">查询结果仍可使用</p><output id="state"></output>
+          <h1>教室查询</h1><p id="content">查询结果仍可使用</p><input id="ongoing-input" aria-label="正在输入"><output id="state"></output>
           <script type="module">import {showStartupNotices,watchCampusStatus} from '/campus-access.mjs';
           watchCampusStatus(s=>document.querySelector('#state').textContent=JSON.stringify(s));
           void showStartupNotices(async()=>{});</script>`});
@@ -88,16 +88,20 @@ const pageErrors=[];
     let release; hold=new Promise(resolve=>{release=resolve;});
     await page.goto(origin);
     await page.getByRole('heading',{name:'访问方式调整'}).waitFor();
+    assert.equal(await page.locator('.campus-notice').evaluate(element=>element.tagName),'ASIDE');
     await page.getByRole('button',{name:'关闭访问提示'}).click();
-    await page.locator('dialog').waitFor({state:'detached'});
+    await page.locator('.campus-notice').waitFor({state:'detached'});
     assert.equal(await page.locator('dialog').count(),0);
+    await page.locator('#ongoing-input').fill('继续输入');
     release();hold=null;
-    await page.getByRole('heading',{name:'校园网验证成功'}).waitFor();
-    assert.equal(await page.locator('dialog').count(),1);
+    await page.waitForFunction(()=>JSON.parse(document.querySelector('#state').textContent).browser_verified);
+    await page.waitForFunction(()=>document.querySelector('.motion-live')?.textContent.includes('校园网验证成功'));
+    assert.equal(await page.locator('.campus-notice,dialog,.motion-announcement').count(),0,'Late success is announced without reopening a notice');
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'ongoing-input');
+    assert.equal(await page.locator('#ongoing-input').inputValue(),'继续输入');
     const grant=(await c.cookies(origin)).find(cookie=>cookie.name==='__Host-pku_campus');
     assert(grant?.httpOnly&&grant?.secure&&grant.sameSite==='Lax');
     assert.equal(await page.evaluate(()=>JSON.parse(document.querySelector('#state').textContent).signed_in),false);
-    await page.getByRole('button',{name:'知道了'}).click();
     // Leave campus, keep browser grant and avoid redundant third-party requests.
     source='198.51.100.42';observed='198.51.100.42';
     await api({settings:{mode:'verified'}});
@@ -123,13 +127,18 @@ const pageErrors=[];
     await visitor.reload();
     await visitor.getByRole('heading',{name:'访问方式调整'}).waitFor();
     await visitor.getByRole('button',{name:'关闭访问提示'}).click();
+    await visitor.locator('.campus-notice').waitFor({state:'detached'});
     assert(await visitor.locator('#content').isVisible());
     assert.equal((await fresh.cookies(origin)).some(cookie=>cookie.name==='__Host-pku_campus'),false);
     // Reconnect to campus: the online event retries without another user step.
     failed=false;observed='2001:da8:201:12::34';
+    await visitor.locator('#ongoing-input').fill('继续查询');
     await visitor.evaluate(()=>dispatchEvent(new Event('online')));
-    await visitor.getByRole('heading',{name:'校园网验证成功'}).waitFor();
-    assert.equal(await visitor.locator('dialog').count(),1);
+    await visitor.waitForFunction(()=>JSON.parse(document.querySelector('#state').textContent).browser_verified);
+    await visitor.waitForFunction(()=>document.querySelector('.motion-live')?.textContent.includes('校园网验证成功'));
+    assert.equal(await visitor.locator('.campus-notice,dialog,.motion-announcement').count(),0);
+    assert.equal(await visitor.evaluate(()=>document.activeElement.id),'ongoing-input');
+    assert.equal(await visitor.locator('#ongoing-input').inputValue(),'继续查询');
     assert.deepEqual(pageErrors,[]);
     await fresh.close();await c.close();
     console.log('Browser integration passed: anonymous automatic proof, late success, secure cookie, off-campus reuse, fresh browser isolation, failure and online retry.');

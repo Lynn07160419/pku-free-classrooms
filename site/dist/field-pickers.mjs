@@ -1,5 +1,8 @@
 // Shared page-owned selectors. Native fields keep values and validation only.
+import {transitionContent} from './motion.mjs';
 const fields=new Map(),nativePopover=typeof HTMLElement.prototype.showPopover==='function';let active=null,panel=null,serial=0;
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)'),retiring=new Map();
+let positionFrame=0;
 const button=(text,action,cls='')=>{const b=document.createElement('button');b.type='button';b.textContent=text;b.className=cls;b.onclick=action;return b;};
 const localToday=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -18,10 +21,27 @@ function sync(entry){
   trigger.setAttribute('aria-invalid',el.getAttribute('aria-invalid')||'false');
 }
 export function syncPickers(){for(const entry of fields.values())sync(entry);}
+function clearRetiring(){for(const finish of [...retiring.values()])finish();}
+function retire(current){
+  if(nativePopover&&current.matches(':popover-open'))current.hidePopover();
+  current.inert=true;
+  current.style.pointerEvents='none';
+  const animations=nativePopover&&!reducedMotion.matches&&!document.hidden
+    ? (current.getAnimations?.()||[]).filter(animation=>animation.playState!=='finished'&&animation.playState!=='idle') : [];
+  if(!animations.length){current.remove();return;}
+  let timer;
+  const finish=()=>{clearTimeout(timer);retiring.delete(current);current.remove();};
+  retiring.set(current,finish);
+  // Finished includes a canceled transition. The timer also covers a paused tab.
+  timer=setTimeout(finish,500);
+  void Promise.allSettled(animations.map(animation=>animation.finished)).then(finish);
+}
 function close(restore=true){
-  const previous=active;active=null;
-  if(panel){if(nativePopover&&panel.matches(':popover-open'))panel.hidePopover();panel.remove();panel=null;}
-  if(previous){previous.trigger.setAttribute('aria-expanded','false');if(restore)previous.trigger.focus();}
+  const previous=active,current=panel;active=null;panel=null;
+  cancelAnimationFrame(positionFrame);positionFrame=0;
+  if(previous){previous.trigger.setAttribute('aria-expanded','false');previous.trigger.removeAttribute('aria-controls');}
+  if(current)retire(current);
+  if(restore&&previous?.trigger.isConnected)previous.trigger.focus({preventScroll:true});
 }
 function choose(value){
   const entry=active;if(!entry)return;
@@ -32,13 +52,26 @@ function choose(value){
 }
 function position(){
   if(!panel||!active)return;
+  if(!panel.isConnected||!active.trigger.isConnected){close(false);return;}
+  if(nativePopover&&!panel.matches(':popover-open'))return;
+  const viewport=window.visualViewport;
+  const left=viewport?.offsetLeft||0,top=viewport?.offsetTop||0;
+  const width=viewport?.width||innerWidth,height=viewport?.height||innerHeight;
   const stickyOffset=active.trigger.closest('dialog')?0:parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)||0;
-  const topInset=Math.max(8,stickyOffset);
-  panel.style.maxHeight=stickyOffset?`min(420px, calc(100dvh - ${topInset+8}px))`:'';
-  const r=active.trigger.getBoundingClientRect(),p=panel.getBoundingClientRect();
-  const top=r.bottom+p.height+14<=innerHeight?r.bottom+6:r.top-p.height-6;
-  panel.style.left=Math.max(8,Math.min(r.left,innerWidth-p.width-8))+'px';
-  panel.style.top=Math.max(topInset,Math.min(top,innerHeight-p.height-8))+'px';
+  const topInset=Math.max(top+8,Math.min(stickyOffset,top+height-48));
+  const availableWidth=Math.max(1,width-16),availableHeight=Math.max(1,top+height-topInset-8);
+  const r=active.trigger.getBoundingClientRect();
+  panel.style.maxHeight=Math.min(420,availableHeight)+'px';
+  panel.style.maxWidth=availableWidth+'px';
+  panel.style.minWidth=Math.min(140,availableWidth)+'px';
+  const p=panel.getBoundingClientRect();
+  const desiredTop=r.bottom+p.height+14<=top+height?r.bottom+6:r.top-p.height-6;
+  panel.style.left=Math.max(left+8,Math.min(r.left,left+width-p.width-8))+'px';
+  panel.style.top=Math.max(topInset,Math.min(desiredTop,top+height-p.height-8))+'px';
+}
+function requestPosition(){
+  if(!active||positionFrame)return;
+  positionFrame=requestAnimationFrame(()=>{positionFrame=0;position();});
 }
 function options(entry){
   panel.setAttribute('role','listbox');
@@ -59,15 +92,17 @@ function calendar(entry){
   panel.setAttribute('role','dialog');panel.classList.add('calendar-picker');
   let month=dateOf(entry.el.value||localToday());month.setDate(1);
   const allowed=value=>(!entry.el.min||value>=entry.el.min)&&(!entry.el.max||value<=entry.el.max);
-  function draw(focusDate){
-    panel.replaceChildren();const heading=document.createElement('div');heading.className='picker-heading';
-    const prev=button('‹',()=>{month.setMonth(month.getMonth()-1);draw();},'picker-month');prev.setAttribute('aria-label','上个月');
-    const next=button('›',()=>{month.setMonth(month.getMonth()+1);draw();},'picker-month');next.setAttribute('aria-label','下个月');
-    const label=document.createElement('strong');label.textContent=`${month.getFullYear()}年 ${month.getMonth()+1}月`;
-    heading.append(prev,label,next);panel.append(heading);
-    const week=document.createElement('div');week.className='picker-week';
-    for(const text of ['一','二','三','四','五','六','日']){const s=document.createElement('span');s.textContent=text;week.append(s);}panel.append(week);
-    const grid=document.createElement('div');grid.className='picker-days';grid.setAttribute('role','grid');
+  const heading=document.createElement('div');heading.className='picker-heading';
+  const prev=button('‹',()=>{month.setMonth(month.getMonth()-1);draw(null,-1);prev.focus({preventScroll:true});},'picker-month');prev.setAttribute('aria-label','上个月');
+  const next=button('›',()=>{month.setMonth(month.getMonth()+1);draw(null,1);next.focus({preventScroll:true});},'picker-month');next.setAttribute('aria-label','下个月');
+  const label=document.createElement('strong');heading.append(prev,label,next);panel.append(heading);
+  const week=document.createElement('div');week.className='picker-week';
+  for(const text of ['一','二','三','四','五','六','日']){const s=document.createElement('span');s.textContent=text;week.append(s);}panel.append(week);
+  const grid=document.createElement('div');grid.className='picker-days';grid.setAttribute('role','grid');panel.append(grid);
+  const today=button('今天',()=>choose(localToday()),'picker-today');today.disabled=!allowed(localToday());panel.append(today);
+  function draw(focusDate,direction=0){
+    label.textContent=`${month.getFullYear()}年 ${month.getMonth()+1}月`;
+    const days=[];
     const start=new Date(month);start.setDate(1-(start.getDay()+6)%7);
     for(let i=0;i<42;i++){
       const day=new Date(start);day.setDate(start.getDate()+i);const value=iso(day);
@@ -75,11 +110,11 @@ function calendar(entry){
       b.classList.toggle('outside-month',day.getMonth()!==month.getMonth());b.classList.toggle('selected',value===entry.el.value);
       b.setAttribute('role','gridcell');b.setAttribute('aria-selected',String(value===entry.el.value));b.setAttribute('aria-label',value);
       if(value===localToday())b.setAttribute('aria-current','date');
-      b.onkeydown=e=>{const step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7}[e.key];if(step){e.preventDefault();const d=new Date(day);d.setDate(d.getDate()+step);if(!allowed(iso(d)))return;month=new Date(d.getFullYear(),d.getMonth(),1);draw(iso(d));}};
-      grid.append(b);
+      b.onkeydown=e=>{const step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7}[e.key];if(step){e.preventDefault();const d=new Date(day);d.setDate(d.getDate()+step);if(!allowed(iso(d)))return;const nextMonth=new Date(d.getFullYear(),d.getMonth(),1),direction=Math.sign(nextMonth-month);month=nextMonth;draw(iso(d),direction);}};
+      days.push(b);
     }
-    panel.append(grid);const today=button('今天',()=>choose(localToday()),'picker-today');today.disabled=!allowed(localToday());panel.append(today);
-    if(focusDate)grid.querySelector(`[data-date="${focusDate}"]`)?.focus();position();
+    if(direction)transitionContent(grid,()=>grid.replaceChildren(...days),{direction});else grid.replaceChildren(...days);
+    if(focusDate)grid.querySelector(`[data-date="${focusDate}"]`)?.focus();requestPosition();
   }
   draw();
 }
@@ -90,28 +125,36 @@ function timePicker(entry){
   const input=document.createElement('input');input.type='text';input.inputMode='numeric';input.placeholder='时:分，如 10:10';input.value=entry.el.value;input.maxLength=5;input.setAttribute('aria-label','时间，时冒号分');
   const error=document.createElement('p');error.className='picker-error';error.setAttribute('role','status');
   const value=()=>/^\d{4}$/.test(input.value)?input.value.slice(0,2)+':'+input.value.slice(2):input.value;
-  const apply=()=>{if(/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value()))choose(value());else{error.textContent='请填写 00:00–23:59 内的时间';input.focus();}};
+  const apply=()=>{if(/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value()))choose(value());else{error.textContent='请填写 00:00–23:59 内的时间';input.focus({preventScroll:true});requestPosition();}};
   row.append(input,button('确定',apply,'picker-apply'));panel.append(row,error);
   input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();apply();}};
   const caption=document.createElement('span');caption.className='picker-time-label';caption.textContent='小时';panel.append(caption);
   const hours=document.createElement('div');hours.className='picker-time-grid';panel.append(hours);
   const minutes=document.createElement('div');minutes.className='picker-time-grid';minutes.hidden=true;panel.append(minutes);
-  for(let hour=0;hour<24;hour++)hours.append(button(String(hour).padStart(2,'0'),()=>{
-    caption.textContent=`${String(hour).padStart(2,'0')} 时 选择分钟`;hours.hidden=true;minutes.hidden=false;minutes.replaceChildren();
-    for(let minute=0;minute<60;minute+=5)minutes.append(button(String(minute).padStart(2,'0'),()=>choose(`${String(hour).padStart(2,'0')}:${String(minute).padStart(2,'0')}`)));
-    minutes.append(button('返回小时',()=>{hours.hidden=false;minutes.hidden=true;caption.textContent='小时';position();},'picker-time-back'));position();minutes.firstElementChild.focus();
-  }));
+  for(let hour=0;hour<24;hour++){
+    const hourButton=button(String(hour).padStart(2,'0'),()=>{
+      transitionContent(minutes,()=>{
+        caption.textContent=`${String(hour).padStart(2,'0')} 时 选择分钟`;hours.hidden=true;minutes.hidden=false;minutes.replaceChildren();
+        for(let minute=0;minute<60;minute+=5)minutes.append(button(String(minute).padStart(2,'0'),()=>choose(`${String(hour).padStart(2,'0')}:${String(minute).padStart(2,'0')}`)));
+        minutes.append(button('返回小时',()=>{
+          transitionContent(hours,()=>{hours.hidden=false;minutes.hidden=true;caption.textContent='小时';});
+          requestPosition();hourButton.focus();
+        },'picker-time-back'));
+      });
+      requestPosition();minutes.firstElementChild.focus();
+    });hours.append(hourButton);
+  }
 }
 function open(entry){
   if(entry.el.disabled)return;
-  if(active===entry){close();return;}close(false);active=entry;
+  if(active===entry){close();return;}close(false);clearRetiring();active=entry;
   panel=document.createElement('div');panel.className='field-picker';panel.id=`field-picker-${++serial}`;if(nativePopover)panel.setAttribute('popover','auto');
   panel.setAttribute('aria-label',nameOf(entry.el));entry.trigger.setAttribute('aria-controls',panel.id);entry.trigger.setAttribute('aria-expanded','true');
   (entry.el.closest('dialog')||document.body).append(panel);
   if(entry.el.tagName==='SELECT')options(entry);else if(entry.el.type==='date')calendar(entry);else timePicker(entry);
   panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close();}});
   const currentPanel=panel;
-  panel.addEventListener('toggle',e=>{if(e.newState==='closed'&&panel===currentPanel&&active===entry){entry.trigger.setAttribute('aria-expanded','false');active=null;}});
+  panel.addEventListener('toggle',e=>{if(e.newState==='closed'&&panel===currentPanel&&active===entry)close(false);});
   if(nativePopover)panel.showPopover();position();
   (panel.querySelector('[aria-selected="true"]:not(:disabled)')||panel.querySelector('button:not(:disabled),input'))?.focus();
 }
@@ -128,7 +171,13 @@ export function installPickers(root=document){
     new MutationObserver(()=>sync(entry)).observe(el,{attributes:true,childList:true,subtree:true});
   }
 }
-document.addEventListener('close',()=>close(false),true);
+document.addEventListener('close',()=>{close(false);clearRetiring();},true);
 document.addEventListener('pointerdown',e=>{if(active&&!panel.contains(e.target)&&!active.trigger.contains(e.target))close(false);});
-document.addEventListener('scroll',e=>{if(active&&!panel.contains(e.target))position();},true);
-window.addEventListener('resize',position);
+document.addEventListener('scroll',e=>{if(active&&!panel.contains(e.target))requestPosition();},{capture:true,passive:true});
+window.addEventListener('resize',requestPosition,{passive:true});
+window.visualViewport?.addEventListener('resize',requestPosition,{passive:true});
+window.visualViewport?.addEventListener('scroll',requestPosition,{passive:true});
+const finishReducedMotion=()=>{if(reducedMotion.matches)clearRetiring();};
+if(reducedMotion.addEventListener)reducedMotion.addEventListener('change',finishReducedMotion);
+else reducedMotion.addListener(finishReducedMotion);
+window.addEventListener('pagehide',()=>{close(false);clearRetiring();});

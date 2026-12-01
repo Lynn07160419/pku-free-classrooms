@@ -1,4 +1,5 @@
-import {loadAccessAdmin} from './access.mjs?v=20261124-records';
+import {loadAccessAdmin,clearAccessAdmin} from './access.mjs?v=20261201-feedback';
+import {announce} from '../motion.mjs';
 const byId = id => document.getElementById(id);
 const stats = byId('admin-stats');
 const status = byId('admin-status');
@@ -13,7 +14,7 @@ const timeFormat = new Intl.DateTimeFormat('zh-CN', {
 const dateSelect = byId('stats-date');
 const percentFormat = new Intl.NumberFormat('zh-CN', {style: 'percent', maximumFractionDigits: 0});
 const averageFormat = new Intl.NumberFormat('zh-CN', {maximumFractionDigits: 1});
-let currentData;
+let currentData,loadVersion=0;
 
 function shortDate(date) {
   const [, month, day] = date.split('-').map(Number);
@@ -137,6 +138,7 @@ function renderUsage(data) {
 
 function renderSelectedDate() {
   const data = currentData;
+  if (!data) return;
   const date = dateSelect.value;
   const day = data.traffic?.days?.[date];
   byId('day-openings').textContent = count(openings(day));
@@ -202,33 +204,69 @@ function request(path, options = {}) {
   });
 }
 
+function clearStats() {
+  currentData = null;
+  stats.hidden = true;
+  stats.setAttribute('aria-busy', 'false');
+  dateSelect.replaceChildren();
+  for (const id of ['total-openings', 'total-sources', 'day-openings', 'day-sources', 'day-new-sources', 'day-registrations', 'repeat-sources', 'both-pages-sources', 'opens-per-source']) byId(id).textContent = '—';
+  for (const id of ['total-openings-note', 'total-sources-note', 'stats-period', 'source-method', 'usage-summary', 'usage-detail', 'hour-summary', 'hour-detail', 'page-distribution', 'action-counts', 'hour-chart', 'stats-rows']) byId(id).replaceChildren();
+  byId('usage-fill').style.width = '0%';
+}
+
+function requireLogin(code) {
+  loadVersion++;
+  clearStats();
+  clearAccessAdmin();
+  refresh.hidden = true;
+  refresh.disabled = false;
+  refresh.textContent = '刷新';
+  status.hidden = false;
+  status.textContent = code === 401
+    ? '请使用站内管理员账号登录。'
+    : '当前账号没有查看统计的权限，请使用管理员账号登录。';
+  login.hidden = false;
+}
+
+window.addEventListener('admin-auth-required', event => requireLogin(event.detail.status));
+
 async function load() {
+  const version = ++loadVersion;
+  const hadData = !!currentData;
   void loadAccessAdmin();
   refresh.disabled = true;
-  stats.hidden = true;
+  refresh.textContent = '刷新中…';
+  stats.setAttribute('aria-busy', 'true');
   login.hidden = true;
   status.hidden = false;
-  status.textContent = '正在读取统计…';
+  status.textContent = hadData ? '正在刷新统计，当前显示上次结果…' : '正在读取统计…';
   try {
     const response = await request('/api/me/admin-stats');
+    if (version !== loadVersion) return;
     if (response.status === 401 || response.status === 403) {
-      refresh.hidden = true;
-      status.textContent = response.status === 401
-        ? '请使用站内管理员账号登录。'
-        : '当前账号没有查看统计的权限，请使用管理员账号登录。';
-      login.hidden = false;
+      requireLogin(response.status);
       return;
     }
     if (!response.ok) throw new Error('统计接口暂不可用');
-    render(await response.json());
+    const data = await response.json();
+    if (version !== loadVersion) return;
+    const previous = currentData;
+    try { render(data); }
+    catch (error) { if (previous) render(previous); else clearStats(); throw error; }
     status.hidden = true;
     stats.hidden = false;
     refresh.hidden = false;
+    if (hadData) announce('统计已更新');
   } catch {
-    status.textContent = '暂时无法读取统计，请刷新重试。';
+    if (version !== loadVersion) return;
+    status.textContent = currentData ? '刷新失败，已保留上次统计结果。请重试。' : '暂时无法读取统计，请刷新重试。';
     refresh.hidden = false;
   } finally {
-    refresh.disabled = false;
+    if (version === loadVersion) {
+      refresh.disabled = false;
+      refresh.textContent = '刷新';
+      stats.setAttribute('aria-busy', 'false');
+    }
   }
 }
 
@@ -262,7 +300,7 @@ login.addEventListener('submit', async event => {
 
 refresh.addEventListener('click', load);
 dateSelect.addEventListener('change', renderSelectedDate);
-window.addEventListener('pagehide', () => { stats.hidden = true; });
+window.addEventListener('pagehide', () => { loadVersion++; clearStats(); clearAccessAdmin(); });
 window.addEventListener('pageshow', event => {
   if (event.persisted) void load();
 });

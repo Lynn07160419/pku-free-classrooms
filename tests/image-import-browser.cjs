@@ -6,7 +6,7 @@ const out='.runtime/ocr-research/qa';fs.mkdirSync(out,{recursive:true});
 const image='tests/fixtures/timetable-import.png';
 async function recognize(page,file=image){
   await page.locator('#course-image').setInputFiles(file);
-  await page.waitForFunction(()=>document.querySelectorAll('.import-course').length===5||document.getElementById('import-error').textContent,null,{timeout:120000});
+  await page.waitForFunction(()=>document.getElementById('import-review').getAttribute('aria-busy')==='false'&&(document.querySelectorAll('.import-course').length===5||document.getElementById('import-error').textContent),null,{timeout:120000});
   assert.equal(await page.locator('#import-error').innerText(),'');
   assert.equal(await page.locator('.import-course').count(),5);
 }
@@ -33,7 +33,7 @@ async function adjacentFixture(page){
   });
   return {name:'adjacent-periods.png',mimeType:'image/png',buffer:Buffer.from(data,'base64')};
 }
-async function confirm(page){await page.locator('#import-semester').fill('2026-09-07');await page.locator('#import-confirm').check();await page.locator('#confirm-import').click();}
+async function confirm(page){await page.locator('#import-semester').fill('2026-09-07');await page.locator('#confirm-import').click();}
 (async()=>{
   const browser=await chromium.launch({channel:'chrome',headless:true});const errors=[];
   try{
@@ -66,7 +66,8 @@ async function confirm(page){await page.locator('#import-semester').fill('2026-0
       await page.locator('#import-semester').fill('2026-09-08');await page.locator('#confirm-import').click();assert.match(await page.locator('#import-error').innerText(),/周一/);
       await page.locator('#import-semester').fill('2026-09-07');
       const room=page.locator('.import-course').first().locator('[name=room]');await room.fill('');await page.locator('#confirm-import').click();assert.match(await page.locator('#import-error').innerText(),/教室号/);await room.fill('203');
-      await page.locator('#confirm-import').click();assert.match(await page.locator('#import-error').innerText(),/勾选确认/);
+      assert.equal(await page.locator('#confirm-import').innerText(),'导入 5 门课程');
+      assert(await page.locator('#confirm-import').isEnabled(),'Editing a valid field keeps import available');
       if(width===1440){
         // The initialized browser engine continues without any network connection.
         await context.setOffline(true);await recognize(page);await context.setOffline(false);
@@ -90,7 +91,10 @@ async function confirm(page){await page.locator('#import-semester').fill('2026-0
       assert.equal(saved.find(c=>c.title==='体育').room,'');
       await page.screenshot({path:`${out}/saved-${width}.png`});
       if(width===1440){
-        await page.locator('#add-course').click();await page.locator('#import-image').click();await recognize(page);await confirm(page);await page.locator('#course-import-dialog').waitFor({state:'hidden'});
+        await page.locator('#add-course').click();await page.locator('#import-image').click();
+        assert.equal(await page.locator('.import-select:disabled').count(),5,'Reopening keeps already-saved rows out of the next batch');
+        assert(await page.locator('#confirm-import').isHidden());
+        await recognize(page);await confirm(page);await page.locator('#course-import-dialog').waitFor({state:'hidden'});
         assert.match(await page.locator('#notice').innerText(),/跳过 5 条/);
         assert.equal((await (await page.request.get(base+'/api/me/courses')).json()).courses.length,5);
       }

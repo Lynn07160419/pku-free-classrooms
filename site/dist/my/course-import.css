@@ -9,7 +9,7 @@
 .course-entry-options svg { width:26px; height:26px; flex-shrink:0; color:var(--red); }
 .course-entry-options span { min-width:0; }
 .course-entry-options strong { display:block; font-size:1.125rem; font-weight:600; }
-.course-entry-options small { display:block; font-size:.875rem; color:var(--muted); line-height:1.5; margin-top:6px; }
+.course-entry-options small { display:block; overflow-wrap:anywhere; font-size:.875rem; color:var(--muted); line-height:1.5; margin-top:6px; }
 #course-import-dialog { width:940px; max-width:calc(100vw - 32px); padding:0; overflow:hidden; }
 #course-import-dialog[data-mode=table] { width:760px; }
 #course-import-dialog[open] { display:flex; flex-direction:column; }
@@ -41,7 +41,7 @@
 .import-review-layout { display:grid; grid-template-columns:minmax(0, .85fr) minmax(0, 1.15fr); gap:24px; align-items:start; }
 #course-import-dialog[data-mode=table] .import-review-layout { grid-template-columns:minmax(0,1fr); }
 #import-original { position:sticky; top:0; min-width:0; }
-#import-original summary, #import-text summary, .import-source summary { min-height:44px; display:flex; align-items:center; color:var(--muted); text-decoration:underline; text-underline-offset:4px; }
+#import-original summary, #import-text summary, #import-failed-text summary, .import-source summary { min-height:44px; display:flex; align-items:center; color:var(--muted); text-decoration:underline; text-underline-offset:4px; }
 #import-preview { display:block; width:100%; height:auto; }
 .import-course { padding:12px 0; border-bottom:1px solid var(--line); }
 .import-course:first-child { padding-top:0; }
@@ -53,12 +53,10 @@
 .import-edit-hint { color:var(--red); font-size:.875rem; white-space:nowrap; font-weight:400; }
 .import-row-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
 #import-original-link { display:block; font-size:.875rem; }
-.import-select, .import-confirm input { accent-color:var(--red); }
+.import-select { accent-color:var(--red); }
 .import-row-fields label, .import-semester label { font-size:.875rem; color:var(--muted); min-width:0; }
 #course-import-dialog input:not([type=checkbox]), #course-import-dialog select { font-size:1rem; color:#202a36; min-width:0; max-width:100%; }
 #course-import-dialog [aria-invalid=true] { border-color:var(--red); }
-.import-confirm { display:flex; align-items:center; gap:8px; min-height:44px; margin-top:16px; font-size:.875rem; }
-.import-confirm input { width:20px; height:20px; flex-shrink:0; }
 .import-warning { color:#815d20; font-size:.875rem; line-height:1.6; }
 #course-import-dialog pre { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; font-size:.875rem; color:var(--muted); }
 #course-import-dialog .form-actions { margin:0; padding:12px 20px; border-top:1px solid var(--line); flex-shrink:0; flex-wrap:wrap; }

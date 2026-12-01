@@ -15,17 +15,20 @@ function workbook(type='xlsx'){
 }
 async function openTable(page){
   await page.locator('#add-course').click();
-  assert.equal(await page.locator('#import-table small').innerText(),'正在测试中，欢迎反馈');
   await page.locator('#import-table').click();
   assert.equal(await page.locator('.import-beta').innerText(),'正在测试中，欢迎反馈');
 }
 async function load(page,file){
   await page.locator('#course-table').setInputFiles(file);
-  await page.waitForFunction(()=>document.querySelectorAll('.import-course').length>0||document.getElementById('import-error').textContent);
+  await page.waitForFunction(name=>document.getElementById('import-review').getAttribute('aria-busy')==='false'&&(document.getElementById('import-error').textContent||(document.getElementById('import-file-name').textContent===name&&document.querySelectorAll('.import-course').length>0)),file.name);
   assert.equal(await page.locator('#import-error').innerText(),'');
 }
-async function confirm(page){await page.locator('#import-semester').fill('2026-09-07');await page.locator('#import-confirm').check();await page.locator('#confirm-import').click();}
-async function close(page){await page.locator('#import-close').click();await page.waitForFunction(()=>document.querySelectorAll('.import-course').length===0);}
+async function confirm(page){await page.locator('#import-semester').fill('2026-09-07');await page.locator('#confirm-import').click();}
+async function close(page){
+  const count=await page.locator('.import-course').count();
+  await page.locator('#import-close').click();await page.locator('#course-import-dialog').waitFor({state:'hidden'});
+  assert.equal(await page.locator('.import-course').count(),count,'Closing retains the in-memory draft');
+}
 (async()=>{
   const browser=await chromium.launch({channel:'chrome',headless:true}),errors=[];
   try{
@@ -56,6 +59,9 @@ async function close(page){await page.locator('#import-close').click();await pag
       assert.equal(await page.locator('#confirm-import').isVisible(),false);
       await page.locator('#import-sheet').selectOption('1');
       assert.equal(await page.locator('.import-course').first().locator('[name=title]').inputValue(),'高等数学（核对）','Sheet changes preserve edits');
+      await close(page);await openTable(page);
+      assert.equal(await page.locator('.import-course').first().locator('[name=title]').inputValue(),'高等数学（核对）','Reopening retains reviewed fields');
+      assert.equal(await page.locator('#import-sheet').inputValue(),'1');
       await page.locator('.import-course').first().locator('[name=title]').fill('高等数学');
       assert(requests.slice(requestStart).every(r=>r.method==='GET'&&r.url.startsWith(base)),'Only same-origin public assets fetched');
       assert.equal((await (await page.request.get(base+'/api/me/courses')).json()).courses.length,0,'Reading never saves');
@@ -63,7 +69,8 @@ async function close(page){await page.locator('#import-close').click();await pag
       await page.locator('#import-semester').fill('2026-09-07');
       const day=page.locator('.import-course').first().locator('[name=weekday]');await day.selectOption('');await page.locator('#confirm-import').click();
       assert.match(await page.locator('#import-error').innerText(),/周几/);assert.equal(await day.inputValue(),'');await day.selectOption('0');
-      await page.locator('#confirm-import').click();assert.match(await page.locator('#import-error').innerText(),/勾选确认/);
+      assert.equal(await page.locator('#confirm-import').innerText(),'导入 3 门课程');
+      assert(await page.locator('#confirm-import').isEnabled(),'Validated selections can be imported directly');
       if(width===1440){
         let failed=false;await page.route('**/api/me/import/courses',route=>{if(!failed){failed=true;return route.fulfill({status:503,json:{error:'临时保存失败'}});}return route.continue();});
         await confirm(page);await page.waitForFunction(()=>document.getElementById('import-error').textContent==='临时保存失败');
@@ -82,7 +89,10 @@ async function close(page){await page.locator('#import-close').click();await pag
       const saved=(await (await page.request.get(base+'/api/me/courses')).json()).courses;
       assert.equal(saved.length,3);assert.equal(saved.find(c=>c.title==='大学英语').start_date,'2026-09-17');assert.equal(saved.find(c=>c.title==='体育').room,'');
       if(width===1440){
-        await openTable(page);await load(page,workbook('biff8'));await confirm(page);await page.locator('#course-import-dialog').waitFor({state:'hidden'});
+        await openTable(page);
+        assert.equal(await page.locator('.import-select:disabled').count(),3,'Saved rows remain marked when the draft reopens');
+        assert(await page.locator('#confirm-import').isHidden());
+        await load(page,workbook('biff8'));await confirm(page);await page.locator('#course-import-dialog').waitFor({state:'hidden'});
         assert.match(await page.locator('#notice').innerText(),/跳过 3 条/);
         await openTable(page);
         const csv=fs.readFileSync('site/dist/downloads/course-template.csv');
@@ -90,12 +100,17 @@ async function close(page){await page.locator('#import-close').click();await pag
         await openTable(page);const corrupt={name:'损坏.xlsx',mimeType:'application/octet-stream',buffer:Buffer.from([0x50,0x4b,0x03,0x04,0,0])};
         await page.locator('#course-table').setInputFiles(corrupt);await page.waitForFunction(()=>document.getElementById('import-error').textContent);
         assert.match(await page.locator('#import-error').innerText(),/无法读取/);
+        assert.equal(await page.locator('#import-file-name').innerText(),'课程.csv','Failed replacement retains the accepted filename');
+        assert.equal(await page.locator('.import-course').count(),3,'Failed replacement retains the previous review');
         await load(page,{name:'重试.csv',mimeType:'text/csv',buffer:csv});await close(page);
         const gb=Buffer.from('课程名称,星期,节次,地点,教室号,周数\n中文课程,周二,3-4,一教,101,1-16');
         await openTable(page);await load(page,{name:'课程.csv',mimeType:'text/csv',buffer:gb});
         assert.equal(await page.locator('.import-course').first().locator('[name=title]').inputValue(),'中文课程');
         await page.locator('#import-back').click();await page.locator('#course-entry-dialog').waitFor({state:'visible'});await page.locator('#manual-course').click();
         await page.locator('#course-dialog .close-dialog').click();
+        await openTable(page);
+        assert.equal(await page.locator('.import-course').first().locator('[name=title]').inputValue(),'中文课程','Changing entry method retains the table draft');
+        await close(page);
       }
       console.log(JSON.stringify({width,imported:saved.length,format:'xlsx',fileUploads:0}));await context.close();
     }

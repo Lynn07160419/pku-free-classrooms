@@ -366,6 +366,8 @@ button.first-study:hover { background: #f5faf7; }
 #study-dialog .study-seat-range input { width: 88px; min-width: 0; flex: 1; min-height: 40px; margin: 0; padding: 6px 8px; }
 #study-capacity-error { grid-column: 2; margin: 0; }
 #study-capacity-error:empty, #study-choice-error:empty { display: none; }
+.removal-confirmation { padding-block: 12px; border-top: 1px solid var(--line); }
+.removal-confirmation p { margin: 0 0 12px; line-height: 1.6; }
 .study-item .study-capacity { font-size: .75rem; }
 .study-item.tiny .event-details { flex: 1; flex-wrap: nowrap; gap: 4px; }
 .study-item.tiny .study-capacity { display: block; flex-shrink: 0; }

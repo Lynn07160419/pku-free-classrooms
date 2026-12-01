@@ -18,6 +18,8 @@
   <link rel="stylesheet" href="/mobile.css">
   <link rel="stylesheet" href="/release-notice.css">
   <link rel="stylesheet" href="/campus-access.css">
+  <link rel="stylesheet" href="/theme.css?v=20261201">
+  <link rel="stylesheet" href="/motion.css?v=20261201">
 </head>
 <body class="timetable-page">
 <nav class="site-switcher" aria-label="站点切换">
@@ -160,6 +162,7 @@
 <dialog id="event-dialog" aria-labelledby="event-title">
   <div class="dialog-heading"><h2 id="event-title">课程</h2><button type="button" class="quiet close-dialog" aria-label="关闭课程详情">×</button></div>
   <p id="event-description"></p><label id="scope-label">操作范围<select id="edit-scope"><option value="one">仅本次</option><option value="future">本次及以后</option><option value="all">整个系列</option></select></label>
+  <div id="event-remove-confirm" class="removal-confirmation" hidden><p id="event-remove-message"></p><div class="form-actions"><button type="button" id="keep-course" class="quiet">保留课程</button><button type="button" id="confirm-remove-course" class="quiet danger">确认取消</button></div></div>
   <p id="event-error" class="error" role="alert"></p><div class="form-actions"><button type="button" id="cancel-occurrence" class="quiet danger">取消课程</button><button type="button" id="edit-course" class="primary">修改课程</button></div>
 </dialog>
 

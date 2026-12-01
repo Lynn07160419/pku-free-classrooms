@@ -94,6 +94,12 @@
 .access-modes span { font-size:.875rem; color:var(--muted); margin-top:8px; line-height:1.5; }
 .access-modes [aria-pressed=true] { border-color:var(--red); background:#fbf2f5; }
 #access-feedback { min-height:24px; font-size:.875rem; color:var(--red); }
+.access-confirmation { margin-block:12px; }
+.access-confirmation p { margin:0 0 10px; line-height:1.6; }
+.access-confirmation-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.admin-page .quiet { min-height:44px; padding:8px 16px; border:1px solid var(--control-border); border-radius:var(--control-radius); background:var(--surface-subtle); color:var(--text); font:inherit; }
+.admin-page .quiet:hover:not(:disabled) { color:var(--red); border-color:var(--red); }
+.access-confirmation-actions .text-button { min-height:44px; padding:8px 12px; font-size:1rem; }
 .access-form { display:grid; gap:12px; margin-block:20px; }
 .access-form label { display:grid; gap:8px; font-size:.875rem; }
 .access-form .access-check { display:flex; align-items:center; gap:10px; font-size:1rem; min-height:44px; }
