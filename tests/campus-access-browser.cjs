@@ -6,7 +6,7 @@ const errors=[];
 const recognizedMessage='该来源已通过校园网验证，可以放心使用。如果你有别的设备、别的浏览器也需要验证哦';
 async function noticeMessage(page,message){
   await page.locator('.campus-notice').waitFor();
-  assert.equal(await page.locator('#campus-notice-message').innerText(),message);
+  assert.equal(await page.locator('#campus-notice-message').innerText(),message+'\n\n批量优化了操作问题，欢迎使用&反馈～');
   assert.equal(await page.locator('#campus-notice-title').innerText(),message===recognizedMessage?'校园网验证成功':'访问方式调整');
   assert.equal(await page.locator('.campus-notice').count(),1);
   assert.equal(await page.locator('.campus-notice').evaluate(element=>element.tagName),'ASIDE');

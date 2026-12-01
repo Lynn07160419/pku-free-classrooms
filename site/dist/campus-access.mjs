@@ -58,7 +58,8 @@ function updateNotice(active, state) {
   const {element, handle} = active;
   const recognized = String(Boolean(state.browser_verified || state.account_verified));
   const title = recognized === 'true' ? '校园网验证成功' : '访问方式调整';
-  const message = recognized === 'true' ? recognizedMessage : state.transition?.message || '';
+  const message = (recognized === 'true' ? recognizedMessage : state.transition?.message || '')
+    + '\n\n批量优化了操作问题，欢迎使用&反馈～';
   const changed = element.dataset.recognized !== recognized;
   if (element.querySelector('#campus-notice-title').textContent !== title
       || element.querySelector('#campus-notice-message').textContent !== message) {
