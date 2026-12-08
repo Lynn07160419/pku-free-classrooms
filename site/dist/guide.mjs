@@ -96,7 +96,7 @@ export function installGuide(page) {
   entry.className = 'guide-entry';
   entry.innerHTML = '<button type="button" aria-haspopup="dialog">新手教程</button>';
   const header=document.querySelector('body > header');
-  header.insertBefore(entry,header.querySelector('.header-right, #account-button'));
+  header.insertBefore(entry,header.querySelector('.theme-picker, .header-right, #account-button'));
   installMobileShell(header);
   const start = entry.querySelector('button');
   function syncHeaderHeight() {

@@ -1,6 +1,14 @@
-/* Follow the system appearance; the existing styles remain the light theme. */
-@media (prefers-color-scheme: dark) {
-  :root {
+/* The small head script resolves light / dark / system before first paint. */
+:root {
+  color-scheme: light;
+  --page: #fff;
+  --text: #202a36;
+  --surface-raised: #fff;
+  --notice-surface: #fcf8fa;
+  --notice-border: #d9c6cd;
+  --notice-shadow: 0 3px 10px #202a3614, 0 16px 40px #202a362b;
+}
+:root[data-theme="dark"] {
     color-scheme: dark;
     --page: #18222d;
     --text: #e6ecf2;
@@ -31,211 +39,281 @@
     --study-hover: #315448;
     --study-mark: #7bc4a3;
     --occupied-mark: #cb8296;
+    --notice-surface: #2c3945;
+    --notice-border: #677682;
+    --notice-shadow: 0 4px 14px #00000033, 0 18px 44px #00000066;
     --popup-shadow: 0 12px 40px #0b152466, 0 0 0 1px #637a8b29;
     color: var(--text);
     background: var(--page);
   }
-
-  body { color: var(--text); background: var(--page); }
-  ::selection { color: var(--text); background: #704758; }
-
-  /* Keep the existing house-and-book artwork legible on the darker header. */
-  .brand .brand-logo { filter: saturate(.25) brightness(3); }
-
-  /* Native controls, text entry and keyboard focus share the same palette. */
-  input, select, textarea { color: var(--text); caret-color: var(--red); }
-  input[type=checkbox], input[type=radio] { accent-color: var(--red); }
-  input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
-  input:-webkit-autofill {
+:root[data-theme="dark"] body { color: var(--text); background: var(--page); }
+:root[data-theme="dark"] ::selection { color: var(--text); background: #704758; }
+/* Keep the existing house-and-book artwork legible on the darker header. */
+:root[data-theme="dark"] .brand .brand-logo { filter: saturate(.25) brightness(3); }
+/* Native controls, text entry and keyboard focus share the same palette. */
+:root[data-theme="dark"] input,
+:root[data-theme="dark"] select,
+:root[data-theme="dark"] textarea { color: var(--text); caret-color: var(--red); }
+:root[data-theme="dark"] input[type=checkbox],
+:root[data-theme="dark"] input[type=radio] { accent-color: var(--red); }
+:root[data-theme="dark"] input::placeholder,
+:root[data-theme="dark"] textarea::placeholder { color: var(--muted); opacity: 1; }
+:root[data-theme="dark"] input:-webkit-autofill {
     -webkit-text-fill-color: var(--text);
     caret-color: var(--red);
     box-shadow: 0 0 0 1000px var(--surface) inset;
   }
-  #course-form input:not([type=checkbox]), #course-form select,
-  :root #course-import-dialog input:not([type=checkbox]),
-  :root #course-import-dialog select { color: var(--text); }
-  .access-form input:not([type=checkbox]), .access-form textarea,
-  .field-picker .picker-time-entry input {
+:root[data-theme="dark"] #course-form input:not([type=checkbox]),
+:root[data-theme="dark"] #course-form select,
+:root[data-theme="dark"] #course-import-dialog input:not([type=checkbox]),
+:root[data-theme="dark"] #course-import-dialog select { color: var(--text); }
+:root[data-theme="dark"] .access-form input:not([type=checkbox]),
+:root[data-theme="dark"] .access-form textarea,
+:root[data-theme="dark"] .field-picker .picker-time-entry input {
     color: var(--text);
     background: var(--surface);
     border-color: var(--control-border);
   }
-  :is(button, a, input, select, textarea, summary):focus-visible,
-  .schedule-event:focus-visible, .study-option:focus-visible,
-  #course-form .weekday-inputs input:focus-visible + span {
+:root[data-theme="dark"] :is(button, a, input, select, textarea, summary):focus-visible,
+:root[data-theme="dark"] .schedule-event:focus-visible,
+:root[data-theme="dark"] .study-option:focus-visible,
+:root[data-theme="dark"] #course-form .weekday-inputs input:focus-visible + span {
     outline-color: var(--focus);
   }
-  .error, .field-error, #course-form .field-error,
-  .picker-error, .danger, .conflict-note, #delete-account > summary,
-  #weekly-fields[aria-invalid=true] legend,
-  #start-status-label[aria-invalid=true] > .field-label { color: var(--danger); }
-  .capacity-inputs input[aria-invalid=true],
-  #course-form input[aria-invalid=true], .web-trigger[aria-invalid=true],
-  :root #course-import-dialog [aria-invalid=true] { border-color: var(--danger); }
-  :root .import-warning { color: var(--warning); }
-
-  /* Filled actions stay wine red; links and selected text use a lighter tint. */
-  .primary, .guide-next {
+:root[data-theme="dark"] .error,
+:root[data-theme="dark"] .field-error,
+:root[data-theme="dark"] #course-form .field-error,
+:root[data-theme="dark"] .picker-error,
+:root[data-theme="dark"] .danger,
+:root[data-theme="dark"] .conflict-note,
+:root[data-theme="dark"] #delete-account > summary,
+:root[data-theme="dark"] #weekly-fields[aria-invalid=true] legend,
+:root[data-theme="dark"] #start-status-label[aria-invalid=true] > .field-label { color: var(--danger); }
+:root[data-theme="dark"] .capacity-inputs input[aria-invalid=true],
+:root[data-theme="dark"] #course-form input[aria-invalid=true],
+:root[data-theme="dark"] .web-trigger[aria-invalid=true],
+:root[data-theme="dark"] #course-import-dialog [aria-invalid=true] { border-color: var(--danger); }
+:root[data-theme="dark"] .import-warning { color: var(--warning); }
+/* Filled actions stay wine red; links and selected text use a lighter tint. */
+:root[data-theme="dark"] .primary,
+:root[data-theme="dark"] .guide-next {
     color: var(--action-text);
     background: var(--action-fill);
   }
-  .primary:hover:not(:disabled), .guide-next:hover {
+:root[data-theme="dark"] .primary:hover:not(:disabled),
+:root[data-theme="dark"] .guide-next:hover {
     color: var(--action-text);
     background: var(--action-hover);
   }
-  .guide-entry button, .guide-back { color: var(--text); }
-  .guide-entry button:hover, .guide-back:hover {
+:root[data-theme="dark"] .guide-entry button,
+:root[data-theme="dark"] .guide-back { color: var(--text); }
+:root[data-theme="dark"] .guide-entry button:hover,
+:root[data-theme="dark"] .guide-back:hover {
     background: var(--surface-hover);
     border-color: var(--control-border);
   }
-  .web-trigger.placeholder, .picker-week, .picker-time-label { color: var(--muted); }
-  .web-trigger:hover { border-color: #8498aa; }
-  .web-trigger[aria-expanded=true] { border-color: var(--red); }
-  .query-panel .fields .web-trigger,
-  .building-selector > summary,
-  .calendar-toolbar .date-stepper { background: var(--surface-subtle); }
-  .building-selector[open] > summary { background: var(--selected); }
-  #locate { border-color: #845569; }
-  #locate:hover:not(:disabled) { background: var(--selected-hover); }
-  .segmented-control { background: var(--surface-subtle); }
-  .segmented-control::before {
+:root[data-theme="dark"] .web-trigger.placeholder,
+:root[data-theme="dark"] .picker-week,
+:root[data-theme="dark"] .picker-time-label { color: var(--muted); }
+:root[data-theme="dark"] .web-trigger:hover { border-color: #8498aa; }
+:root[data-theme="dark"] .web-trigger[aria-expanded=true] { border-color: var(--red); }
+:root[data-theme="dark"] .query-panel .fields .web-trigger,
+:root[data-theme="dark"] .building-selector > summary,
+:root[data-theme="dark"] .calendar-toolbar .date-stepper { background: var(--surface-subtle); }
+:root[data-theme="dark"] .building-selector[open] > summary { background: var(--selected); }
+:root[data-theme="dark"] #locate { border-color: #845569; }
+:root[data-theme="dark"] #locate:hover:not(:disabled) { background: var(--selected-hover); }
+:root[data-theme="dark"] .segmented-control { background: var(--surface-subtle); }
+:root[data-theme="dark"] .segmented-control::before {
     background: var(--surface-hover);
     box-shadow: 0 1px 4px #0b152447;
   }
-
-  /* Menus and dialogs sit one tonal step above the page. */
-  .building-options, .mobile-menu-panel {
+/* Menus and dialogs sit one tonal step above the page. */
+:root[data-theme="dark"] .building-options,
+:root[data-theme="dark"] .mobile-menu-panel {
     background: var(--surface-raised);
     box-shadow: var(--popup-shadow);
   }
-  dialog:not(.guide-dialog), .field-picker {
+:root[data-theme="dark"] dialog:not(.guide-dialog),
+:root[data-theme="dark"] .field-picker {
     color: var(--text);
     background: var(--surface-raised);
     box-shadow: var(--popup-shadow);
   }
-  .field-picker { border-color: var(--control-border); }
-  dialog::backdrop, .release-notice::backdrop { background: #0b15249c; }
-  .release-notice h2 { color: var(--red); }
-  .release-notice p { color: var(--text); }
-  .guide-dialog { color: var(--text); }
-  .guide-dialog.guide-no-spotlight { background: #0b15249c; }
-  .guide-spotlight {
+:root[data-theme="dark"] .field-picker { border-color: var(--control-border); }
+:root[data-theme="dark"] dialog::backdrop,
+:root[data-theme="dark"] .release-notice::backdrop { background: #0b15249c; }
+:root[data-theme="dark"] .release-notice h2 { color: var(--red); }
+:root[data-theme="dark"] .release-notice p { color: var(--text); }
+:root[data-theme="dark"] .guide-dialog { color: var(--text); }
+:root[data-theme="dark"] .guide-dialog.guide-no-spotlight { background: #0b15249c; }
+:root[data-theme="dark"] .guide-spotlight {
     border-color: #d9e7f7;
     box-shadow: 0 0 0 200vmax #0b15249c, 0 0 22px #abcaf747;
   }
-  .guide-card { background: var(--surface-raised); box-shadow: var(--popup-shadow); }
-  .guide-arrow { background: var(--surface-raised); }
-
-  .field-picker button:hover, .field-picker button:focus-visible,
-  .picker-option[aria-selected=true] {
+:root[data-theme="dark"] .guide-card { background: var(--surface-raised); box-shadow: var(--popup-shadow); }
+:root[data-theme="dark"] .guide-arrow { background: var(--surface-raised); }
+:root[data-theme="dark"] .field-picker button:hover,
+:root[data-theme="dark"] .field-picker button:focus-visible,
+:root[data-theme="dark"] .picker-option[aria-selected=true] {
     color: var(--red);
     background: var(--selected);
     outline-color: var(--red);
   }
-  .field-picker button:focus-visible { outline-color: var(--focus); }
-  .picker-days .outside-month { color: var(--muted); }
-  .field-picker .picker-days .selected {
+:root[data-theme="dark"] .field-picker button:focus-visible { outline-color: var(--focus); }
+:root[data-theme="dark"] .picker-days .outside-month { color: var(--muted); }
+:root[data-theme="dark"] .field-picker .picker-days .selected {
     color: var(--action-text);
     background: var(--action-fill);
   }
-  .field-picker .picker-days .selected:hover { background: var(--action-hover); }
-  /* The picker supplies these two colors as important declarations. */
-  .picker-today { color: var(--red) !important; }
-  .picker-apply {
+:root[data-theme="dark"] .field-picker .picker-days .selected:hover { background: var(--action-hover); }
+/* The picker supplies these two colors as important declarations. */
+:root[data-theme="dark"] .picker-today { color: var(--red) !important; }
+:root[data-theme="dark"] .picker-apply {
     color: var(--action-text) !important;
     background: var(--action-fill) !important;
   }
-  .picker-apply:hover { background: var(--action-hover) !important; }
-
-  /* Classroom availability, including sticky labels and the crosshair. */
-  .room-board { background: var(--surface); }
-  .ruler-scroll, .room-meta, .ruler-corner, .query-time-label {
+:root[data-theme="dark"] .picker-apply:hover { background: var(--action-hover) !important; }
+/* Classroom availability, including sticky labels and the crosshair. */
+:root[data-theme="dark"] .room-board { background: var(--surface); }
+:root[data-theme="dark"] .ruler-scroll,
+:root[data-theme="dark"] .room-meta,
+:root[data-theme="dark"] .ruler-corner,
+:root[data-theme="dark"] .query-time-label {
     background: var(--surface-subtle);
   }
-  .room-name, .ruler-tick.major .ruler-label { color: var(--text); }
-  .ruler-label { color: var(--muted); }
-  .ruler-tick::after { border-color: #718597; }
-  .timeline .segment, .legend .occupied::before { background: var(--occupied-mark); }
-  .timeline .segment.free, .legend span::before { background: var(--study-mark); }
-  .query-marker { background: #c4d3e3; }
-  .query-range { border-right-color: #c4d3e3; }
-  .room.crosshair-room { background: #273e52; }
-  .crosshair-room .room-meta { background: #324c65; }
-  .crosshair-room .room-name, .ruler-tick.crosshair-time .ruler-label { color: #d3e8ff; }
-  .ruler-tick.crosshair-time::after { border-color: var(--course-mark); }
-  .has-crosshair .timeline-highlight::after, .has-crosshair .ruler-axis::before {
+:root[data-theme="dark"] .room-name,
+:root[data-theme="dark"] .ruler-tick.major .ruler-label { color: var(--text); }
+:root[data-theme="dark"] .ruler-label { color: var(--muted); }
+:root[data-theme="dark"] .ruler-tick::after { border-color: #718597; }
+:root[data-theme="dark"] .timeline .segment,
+:root[data-theme="dark"] .legend .occupied::before { background: var(--occupied-mark); }
+:root[data-theme="dark"] .timeline .segment.free,
+:root[data-theme="dark"] .legend span::before { background: var(--study-mark); }
+:root[data-theme="dark"] .query-marker { background: #c4d3e3; }
+:root[data-theme="dark"] .query-range { border-right-color: #c4d3e3; }
+:root[data-theme="dark"] .room.crosshair-room { background: #273e52; }
+:root[data-theme="dark"] .crosshair-room .room-meta { background: #324c65; }
+:root[data-theme="dark"] .crosshair-room .room-name,
+:root[data-theme="dark"] .ruler-tick.crosshair-time .ruler-label { color: #d3e8ff; }
+:root[data-theme="dark"] .ruler-tick.crosshair-time::after { border-color: var(--course-mark); }
+:root[data-theme="dark"] .has-crosshair .timeline-highlight::after,
+:root[data-theme="dark"] .has-crosshair .ruler-axis::before {
     background: #9bc6f512;
     border-inline-color: #9bc6f547;
   }
-  .crosshair-interval { color: var(--course-text); background: var(--course-fill); }
-  .plan h3 { color: var(--course-text); }
-  .plan-step { background: var(--surface-subtle); }
-  .plan p, .plan small, .range-note, .walk-step { color: #b8cadb; }
-
-  /* Course editing keeps unselected choices quiet and selected ranges clear. */
-  .direct-choices button { color: var(--text); background: var(--surface-subtle); }
-  .place-choices button, .period-choices button,
-  .study-filter-choices button, #course-form .weekday-inputs span {
+:root[data-theme="dark"] .crosshair-interval { color: var(--course-text); background: var(--course-fill); }
+:root[data-theme="dark"] .plan h3 { color: var(--course-text); }
+:root[data-theme="dark"] .plan-step { background: var(--surface-subtle); }
+:root[data-theme="dark"] .plan p,
+:root[data-theme="dark"] .plan small,
+:root[data-theme="dark"] .range-note,
+:root[data-theme="dark"] .walk-step { color: #b8cadb; }
+/* Course editing keeps unselected choices quiet and selected ranges clear. */
+:root[data-theme="dark"] .direct-choices button { color: var(--text); background: var(--surface-subtle); }
+:root[data-theme="dark"] .place-choices button,
+:root[data-theme="dark"] .period-choices button,
+:root[data-theme="dark"] .study-filter-choices button,
+:root[data-theme="dark"] #course-form .weekday-inputs span {
     color: var(--text);
     background: transparent;
   }
-  .inline-action { background: transparent; }
-  .direct-choices button:hover, .place-choices button:hover,
-  .period-choices button:hover, .study-filter-choices button:hover {
+:root[data-theme="dark"] .inline-action { background: transparent; }
+:root[data-theme="dark"] .direct-choices button:hover,
+:root[data-theme="dark"] .place-choices button:hover,
+:root[data-theme="dark"] .period-choices button:hover,
+:root[data-theme="dark"] .study-filter-choices button:hover {
     background: var(--surface-hover);
   }
-  .direct-choices button[aria-pressed=true], .place-choices button[aria-pressed=true],
-  .period-choices button[aria-pressed=true], .study-filter-choices button[aria-pressed=true] {
+:root[data-theme="dark"] .direct-choices button[aria-pressed=true],
+:root[data-theme="dark"] .place-choices button[aria-pressed=true],
+:root[data-theme="dark"] .period-choices button[aria-pressed=true],
+:root[data-theme="dark"] .study-filter-choices button[aria-pressed=true] {
     color: var(--red);
     background: var(--selected);
   }
-  .period-choices button.range-start, .period-choices button.range-end {
+:root[data-theme="dark"] .period-choices button.range-start,
+:root[data-theme="dark"] .period-choices button.range-end {
     color: var(--action-text);
     background: var(--action-fill);
   }
-
-  /* Blue courses and green study slots retain their established meaning. */
-  .calendar-toolbar .quiet:hover, .calendar-toolbar #today:hover,
-  .calendar-toolbar .date-jump .web-trigger:hover { background: var(--surface-hover); }
-  .course-key::before { background: var(--course-mark); }
-  .study-key::before { background: var(--study-mark); }
-  .day-column.is-today { background-color: #a7cfff08; }
-  .schedule-event::before { opacity: .95; }
-  .course-item { --event-fill: var(--course-fill); color: var(--course-text); }
-  .course-item:hover { --event-fill: var(--course-hover); }
-  .study-item { --event-fill: var(--study-fill); color: var(--study-text); }
-  .study-item:hover { --event-fill: var(--study-hover); }
-  .study-item.unavailable { --event-fill: #293744; color: var(--muted); }
-  .study-item.unavailable:hover { --event-fill: #30404f; }
-  .current-time, .current-time::before { background: var(--red); }
-  .current-time { color: var(--red); }
-  .current-time > span { background: var(--selected); }
-  .agenda-item { background: transparent; }
-  .agenda-item:hover { background: var(--surface-subtle); }
-  .agenda-kind { color: var(--course-text); }
-  .first-study strong { color: var(--green); }
-  button.first-study:hover { background: var(--study-fill); }
-  .study-option { color: var(--study-text); background: transparent; }
-  .study-option:hover { background: var(--study-fill); }
-  .study-option[aria-pressed=true], .study-option[aria-pressed=true]:hover {
+/* Blue courses and green study slots retain their established meaning. */
+:root[data-theme="dark"] .calendar-toolbar .quiet:hover,
+:root[data-theme="dark"] .calendar-toolbar #today:hover,
+:root[data-theme="dark"] .calendar-toolbar .date-jump .web-trigger:hover { background: var(--surface-hover); }
+:root[data-theme="dark"] .course-key::before { background: var(--course-mark); }
+:root[data-theme="dark"] .study-key::before { background: var(--study-mark); }
+:root[data-theme="dark"] .day-column.is-today { background-color: #a7cfff08; }
+:root[data-theme="dark"] .schedule-event::before { opacity: .95; }
+:root[data-theme="dark"] .course-item { --event-fill: var(--course-fill); color: var(--course-text); }
+:root[data-theme="dark"] .course-item:hover { --event-fill: var(--course-hover); }
+:root[data-theme="dark"] .study-item { --event-fill: var(--study-fill); color: var(--study-text); }
+:root[data-theme="dark"] .study-item:hover { --event-fill: var(--study-hover); }
+:root[data-theme="dark"] .study-item.unavailable { --event-fill: #293744; color: var(--muted); }
+:root[data-theme="dark"] .study-item.unavailable:hover { --event-fill: #30404f; }
+:root[data-theme="dark"] .current-time,
+:root[data-theme="dark"] .current-time::before { background: var(--red); }
+:root[data-theme="dark"] .current-time { color: var(--red); }
+:root[data-theme="dark"] .current-time > span { background: var(--selected); }
+:root[data-theme="dark"] .agenda-item { background: transparent; }
+:root[data-theme="dark"] .agenda-item:hover { background: var(--surface-subtle); }
+:root[data-theme="dark"] .agenda-kind { color: var(--course-text); }
+:root[data-theme="dark"] .first-study strong { color: var(--green); }
+:root[data-theme="dark"] button.first-study:hover { background: var(--study-fill); }
+:root[data-theme="dark"] .study-option { color: var(--study-text); background: transparent; }
+:root[data-theme="dark"] .study-option:hover { background: var(--study-fill); }
+:root[data-theme="dark"] .study-option[aria-pressed=true],
+:root[data-theme="dark"] .study-option[aria-pressed=true]:hover {
     color: #b4ead2;
     background: var(--study-hover);
     border-bottom-color: var(--line);
   }
+/* Statistics and access settings use the same status colors. */
+:root[data-theme="dark"] .distribution-track,
+:root[data-theme="dark"] .usage-track { background: var(--surface-subtle); }
+:root[data-theme="dark"] .distribution-fill { background: var(--occupied-mark); }
+:root[data-theme="dark"] .distribution-row:nth-child(2) .distribution-fill,
+:root[data-theme="dark"] #usage-fill { background: var(--study-mark); }
+:root[data-theme="dark"] .distribution-row:nth-child(3) .distribution-fill { background: var(--course-mark); }
+:root[data-theme="dark"] .hour-fill { background: #95687b; }
+:root[data-theme="dark"] .stats-table .selected,
+:root[data-theme="dark"] .access-modes [aria-pressed=true] { background: var(--selected); }
+:root[data-theme="dark"] .campus-record-status[data-status=verified] { color: var(--green); }
+@media (max-width: 760px) {
+:root[data-theme="dark"] body > header { background: #1e2b36ed; }
+/* Expanded mobile filters remain part of the page, without a popup shadow. */
+:root[data-theme="dark"] .building-options { background: transparent; box-shadow: none; }
+:root[data-theme="dark"] #locate { border-color: transparent; }
+}
 
-  /* Statistics and access settings use the same status colors. */
-  .distribution-track, .usage-track { background: var(--surface-subtle); }
-  .distribution-fill { background: var(--occupied-mark); }
-  .distribution-row:nth-child(2) .distribution-fill, #usage-fill { background: var(--study-mark); }
-  .distribution-row:nth-child(3) .distribution-fill { background: var(--course-mark); }
-  .hour-fill { background: #95687b; }
-  .stats-table .selected, .access-modes [aria-pressed=true] { background: var(--selected); }
-  .campus-record-status[data-status=verified] { color: var(--green); }
-
-  @media (max-width: 760px) {
-    body > header { background: #1e2b36ed; }
-    /* Expanded mobile filters remain part of the page, without a popup shadow. */
-    .building-options { background: transparent; box-shadow: none; }
-    #locate { border-color: transparent; }
-  }
+/* One appearance control, moved into More on phones. */
+.theme-picker { position: relative; flex: none; min-width: 44px; min-height: 44px; }
+.theme-trigger { min-width: 44px; min-height: 44px; padding-inline: 6px; }
+.theme-options {
+  position: absolute; inset: calc(100% + 6px) 0 auto auto; z-index: 60;
+  display: grid; min-width: 10rem; margin: 0; padding: 8px;
+  border: 1px solid var(--line); border-radius: 10px;
+  color: var(--text); background: var(--surface-raised);
+  box-shadow: var(--notice-shadow);
+}
+.theme-options legend {
+  position: absolute; width: 1px; height: 1px; padding: 0;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+.theme-options label { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 10px; cursor: pointer; border-radius: 6px; font-size: .875rem; }
+.theme-options label:hover { background: var(--surface-subtle); }
+.theme-options label:has(input:checked) { background: var(--selected); color: var(--red); }
+.theme-options input { width: 16px; height: 16px; margin: 0; accent-color: var(--red); }
+.theme-options span { white-space: nowrap; }
+.theme-inline { padding-block: 8px 12px; }
+.theme-inline .theme-options { position: static; min-width: 0; padding: 0; grid-template-columns: 1fr 1fr 1.5fr; gap: 3px; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
+.theme-inline .theme-options legend { position: static; width: auto; height: auto; clip-path: none; padding: 0 0 6px; font-size: .875rem; color: var(--muted); }
+.theme-inline .theme-options label { position: relative; justify-content: center; padding: 0; }
+.theme-inline .theme-options input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.theme-inline .theme-options span { display: flex; align-items: center; justify-content: center; min-height: 44px; width: 100%; border-radius: 6px; }
+.theme-inline .theme-options input:checked + span { box-shadow: inset 0 -2px var(--red); }
+.theme-inline .theme-options input:focus-visible + span { outline: 2px solid var(--focus, #4278bb); outline-offset: -2px; }
+.admin-page .theme-picker { margin-left: auto; }
+@media (forced-colors: active) {
+  .theme-inline .theme-options input:checked + span { outline: 2px solid Highlight; outline-offset: -2px; }
 }

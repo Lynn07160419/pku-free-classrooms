@@ -1,6 +1,7 @@
 import {verifyCampusNetwork} from './campus-verification.mjs';
 import {presentNotice} from './release-notice.mjs';
 import {announce,transitionContent} from './motion.mjs';
+import {shouldShowStartupNotice} from './notice-navigation.mjs';
 
 let current = null, pending = null, startup = null, polling = false, activeNotice = null;
 let verifying = null, lastVerification = -Infinity;
@@ -102,8 +103,8 @@ function showNotice(state) {
 export function showStartupNotices(showReleaseNotice) {
   if (startup) return startup;
   startup = campusStatus().then(async state => {
+    if (!shouldShowStartupNotice()) return;
     if (state?.transition?.active) {
-      // Deliberately no localStorage/sessionStorage/date-based suppression.
       await showNotice(state);
     } else await showReleaseNotice();
   });
@@ -112,8 +113,8 @@ export function showStartupNotices(showReleaseNotice) {
 
 window.addEventListener('pageshow', async event => {
   if (!event.persisted) return;
-  const state = await campusStatus(true);
-  if (state?.transition?.active) await showNotice(state);
+  // Returning to a cached page refreshes access status without another notice.
+  await campusStatus(true);
 });
 
 export function renderCampusGate(container, state, retry) {

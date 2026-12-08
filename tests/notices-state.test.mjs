@@ -186,6 +186,7 @@ function fixture({seed = {}, reduced = true} = {}) {
     ResizeObserver:class { observe() {} }, MutationObserver:class { observe() {} },
     transitionContent:(_element, change) => change(), scrollBehavior:() => reduced ? 'instant' : 'smooth',
     announce:(message, options) => announcements.push({message, options}),
+    shouldShowStartupNotice:() => true,
   });
   return {
     context, document, window, media, Element, store, focusCalls, scrollCalls, animations, announcements,
@@ -291,6 +292,27 @@ test('late verification announces success without reopening or disturbing an inp
   assert.match(f.announcements.at(-1).message, /校园网验证成功/);
   assert.equal(f.announcements.at(-1).options.visual, false);
   assert.equal(f.document.activeElement, input); assert.equal(input.value, '正在写的内容'); assert.equal(f.focusCalls.length, focusCount);
+});
+
+test('internal navigation keeps access checks but does not present another startup notice', async () => {
+  const f = campusFixture();
+  let releaseCalls = 0;
+  f.context.shouldShowStartupNotice = () => false;
+  await f.api.showStartupNotices(async () => { releaseCalls++; });
+  assert.equal(f.document.querySelector('.campus-notice'), null);
+  assert.equal(releaseCalls, 0);
+  f.verification.resolve(verifiedStatus); await flush();
+  assert.equal((await f.api.campusStatus()).browser_verified, true);
+  assert.equal(f.document.querySelector('.campus-notice'), null);
+});
+
+test('restoring a cached page checks current access without reopening its dismissed notice', async () => {
+  const f = campusFixture(), startup = f.api.showStartupNotices(async () => {}); await flush();
+  f.document.querySelector('.campus-dismiss').click(); await startup;
+  f.context.fetch = async () => ({ok:true, json:async () => verifiedStatus});
+  f.emit(f.window, 'pageshow', {persisted:true}); await flush();
+  assert.equal((await f.api.campusStatus()).browser_verified, true);
+  assert.equal(f.document.querySelector('.campus-notice'), null);
 });
 
 test('only an explicit access refusal creates the campus gate', () => {

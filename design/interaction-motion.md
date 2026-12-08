@@ -93,6 +93,6 @@ target.scrollIntoView({block: 'nearest', behavior: scrollBehavior()});
 
 接线后在 320 / 390 / 768 / 1440px、200% 字号和 reduced-motion 下检查连续切换、展开、打开后立刻关闭、错误转成功、加载后更换日期。录制性能轨迹确认动画没有每帧触发布局；测试最终 DOM、焦点、滚动位置及无残留动画。文档不宣称帧率或延迟测试已经通过。
 
-共享层颜色来自现有表面与文字 token。它没有建立全站深色主题；当前硬编码浅色背景应由页面主题层统一处理。
+共享层颜色来自现有表面与文字 token。页面主题由 `theme.js` 与 `theme.css` 统一管理：提供亮色、暗色、跟随系统三种偏好，在首屏绘制前设置 `data-theme`，并记忆用户选择。弹窗使用独立的表面、边框和阴影 token，在两种配色下保持可辨识的层次；动效层不另行决定主题。
 
 参考：[原生 dialog 的动画](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/dialog)、[@starting-style](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@starting-style)、[离散过渡](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/transition-behavior)、[动画取消](https://developer.mozilla.org/en-US/docs/Web/API/Animation/cancel)。

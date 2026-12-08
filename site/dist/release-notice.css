@@ -7,11 +7,11 @@
   max-height: min(70dvh, calc(100dvh - var(--site-header-height, 80px) - 32px));
   margin: 0;
   padding: 22px 22px 12px;
-  border: 0;
+  border: 1px solid var(--notice-border, #d9c6cd);
   border-radius: 12px;
-  background: var(--surface, #fff);
+  background: var(--notice-surface, #fcf8fa);
   color: var(--red);
-  box-shadow: 0 8px 36px #202a3621;
+  box-shadow: var(--notice-shadow, 0 3px 10px #202a3614, 0 16px 40px #202a362b);
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
