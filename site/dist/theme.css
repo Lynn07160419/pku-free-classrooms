@@ -306,7 +306,7 @@
 .theme-options input { width: 16px; height: 16px; margin: 0; accent-color: var(--red); }
 .theme-options span { white-space: nowrap; }
 .theme-inline { padding-block: 8px 12px; }
-.theme-inline .theme-options { position: static; min-width: 0; padding: 0; grid-template-columns: 1fr 1fr 1.5fr; gap: 3px; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
+.theme-inline .theme-options { position: static; min-width: 0; padding: 0; grid-template-columns: repeat(3, 1fr); gap: 3px; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
 .theme-inline .theme-options legend { position: static; width: auto; height: auto; clip-path: none; padding: 0 0 6px; font-size: .875rem; color: var(--muted); }
 .theme-inline .theme-options label { position: relative; justify-content: center; padding: 0; }
 .theme-inline .theme-options input { position: absolute; opacity: 0; width: 1px; height: 1px; }

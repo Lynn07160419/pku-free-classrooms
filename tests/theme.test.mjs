@@ -9,7 +9,7 @@ function fixture({saved, dark=false, blocked=false}={}) {
   const root = {dataset:{}};
   const window = new EventTarget(), document = new EventTarget(), system = new EventTarget(), compact = new EventTarget();
   system.matches = dark; compact.matches = false;
-  const inputs = ['light','dark','system'].map(value => ({value,checked:false,matches:() => true}));
+  const inputs = ['light','dark','system'].map(value => ({value,checked:false,nextElementSibling:{textContent:''},matches:() => true}));
   const options = new EventTarget(); options.querySelectorAll = () => inputs;
   const trigger = new EventTarget(); trigger.setAttribute = () => {}; trigger.focus = () => {};
   const picker = new EventTarget(); picker.querySelector = selector => selector==='.theme-trigger' ? trigger : options;
@@ -22,7 +22,7 @@ function fixture({saved, dark=false, blocked=false}={}) {
   vm.runInContext(source,context);
   const beforePaint = {...root.dataset};
   document.dispatchEvent(new Event('DOMContentLoaded'));
-  return {root,store,inputs,beforePaint,
+  return {root,store,inputs,beforePaint,labels:()=>inputs.map(input=>input.nextElementSibling.textContent),
     open() { trigger.dispatchEvent(new Event('click')); },
     isOpen() { return !options.hidden; },
     blur(target=null) { const event=new Event('focusout');Object.defineProperty(event,'relatedTarget',{value:target});picker.dispatchEvent(event); },
@@ -40,15 +40,21 @@ test('saved choice is applied before the body paints, with system as the default
   assert.equal(fixture({saved:'invalid',dark:true}).beforePaint.themePreference,'system');
 });
 test('all three choices update immediately, persist, and only system responds to OS changes', () => {
-  const f=fixture();f.choose('dark');assert.equal(f.root.dataset.theme,'dark');assert.equal(f.store.get('quna:theme'),'dark');
+  const f=fixture();assert.deepEqual(f.labels(),['光明地爬行','阴暗地爬行','跟随地自习']);
+  f.choose('dark');assert.equal(f.root.dataset.theme,'dark');assert.equal(f.store.get('quna:theme'),'dark');
+  assert.deepEqual(f.labels(),['光明地爬行','阴暗地自习','跟随地爬行']);
   f.systemDark(false);assert.equal(f.root.dataset.theme,'dark');
   f.choose('light');f.systemDark(true);assert.equal(f.root.dataset.theme,'light');
+  assert.deepEqual(f.labels(),['光明地自习','阴暗地爬行','跟随地爬行']);
   f.choose('system');assert.equal(f.root.dataset.theme,'dark');f.systemDark(false);assert.equal(f.root.dataset.theme,'light');
   assert.deepEqual(f.inputs.filter(input=>input.checked).map(input=>input.value),['system']);
+  assert.deepEqual(f.labels(),['光明地爬行','阴暗地爬行','跟随地自习']);
 });
 test('other tabs and restored pages synchronize their preference without reloading', () => {
   const f=fixture();f.otherTab('dark');assert.equal(f.root.dataset.theme,'dark');
+  assert.deepEqual(f.labels(),['光明地爬行','阴暗地自习','跟随地爬行']);
   f.restore('light');assert.equal(f.root.dataset.theme,'light');
+  assert.deepEqual(f.labels(),['光明地自习','阴暗地爬行','跟随地爬行']);
 });
 test('blocked storage still allows theme selection for the current page', () => {
   const f=fixture({blocked:true});f.choose('dark');assert.equal(f.root.dataset.theme,'dark');

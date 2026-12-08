@@ -4,6 +4,7 @@
   const root = document.documentElement;
   const system = matchMedia('(prefers-color-scheme: dark)');
   const compact = matchMedia('(max-width: 760px)');
+  const labels = {light:'光明地', dark:'阴暗地', system:'跟随地'};
   const valid = value => ['light', 'dark', 'system'].includes(value) ? value : 'system';
   const read = () => { try { return valid(localStorage.getItem(key)); } catch { return 'system'; } };
   let preference = read(), picker, trigger, options;
@@ -11,7 +12,10 @@
   function apply() {
     root.dataset.themePreference = preference;
     root.dataset.theme = preference === 'system' ? (system.matches ? 'dark' : 'light') : preference;
-    if (options) for (const input of options.querySelectorAll('input')) input.checked = input.value === preference;
+    if (options) for (const input of options.querySelectorAll('input')) {
+      input.checked = input.value === preference;
+      input.nextElementSibling.textContent = labels[input.value] + (input.checked ? '自习' : '爬行');
+    }
   }
   function inline() { return compact.matches && picker?.closest('.mobile-menu-panel'); }
   function close(restoreFocus = false) {
@@ -42,9 +46,7 @@
     if (!picker) return;
     picker.innerHTML = `<button type="button" class="theme-trigger text-button" aria-expanded="false" aria-controls="theme-options">外观</button>
       <fieldset class="theme-options" id="theme-options" hidden><legend>外观</legend>
-        <label><input type="radio" name="site-theme" value="light"><span>亮色</span></label>
-        <label><input type="radio" name="site-theme" value="dark"><span>暗色</span></label>
-        <label><input type="radio" name="site-theme" value="system"><span>跟随系统</span></label>
+        ${Object.keys(labels).map(value => `<label><input type="radio" name="site-theme" value="${value}"><span></span></label>`).join('')}
       </fieldset>`;
     trigger = picker.querySelector('.theme-trigger');
     options = picker.querySelector('.theme-options');
