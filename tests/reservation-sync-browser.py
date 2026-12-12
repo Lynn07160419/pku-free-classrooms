@@ -125,6 +125,8 @@ async def check(browser, folder):
     dialog = page.locator('.reservation-dialog')
     assert await dialog.locator('select').input_value() == '2026-12-20'
     assert await dialog.locator('.reservation-slot').first.get_attribute('data-state') == 'R'
+    assert await dialog.locator('.reservation-slot span').all_text_contents() == [
+        '08:00–08:50', '09:00–09:50', '10:10–22:30']
     await dialog.locator('.reservation-equipment summary').click()
     assert '今日 5 个时段' in await dialog.locator('.reservation-equipment').inner_text()
     at += timedelta(hours=3)
@@ -134,12 +136,18 @@ async def check(browser, folder):
     request('/api/mobile/upload',snapshot)
     await page.evaluate("window.dispatchEvent(new Event('pageshow'))")
     await dialog.locator('.reservation-slot[data-state=F]').first.wait_for(timeout=5000)
+    assert await dialog.locator('.reservation-slot span').all_text_contents() == ['08:00–22:30']
     assert await dialog.locator('select').input_value() == '2026-12-20'
     assert await dialog.locator('.reservation-equipment[open]').count() == 1
     assert '12:00' in await dialog.locator('.reservation-updated').inner_text()
     assert await page.locator('#room-kind').input_value() == 'reservation'
     assert await page.locator('#date').input_value() == '2026-12-20'
     assert request('/api/data')['snapshot']['fetched_at'] == NOW.isoformat()
+    await dialog.locator('[data-close-reservation]').click()
+    await page.set_viewport_size({'width':1440,'height':900})
+    views = await page.locator('.result-views').bounding_box()
+    kind = await page.locator('.room-type-filter .web-trigger').bounding_box()
+    assert views['y'] == kind['y'] and views['height'] == kind['height']
     print('Replaced just bookings, open list and detail received update and preserved selection')
     await context.close()
 

@@ -1,4 +1,4 @@
-import {reservationLabels} from './reservation-engine.mjs';
+import {reservationLabels,reservationSpans} from './reservation-engine.mjs';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const capturedTime=value=>value?new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(value)):'尚未更新';
 export function reservationBadge(room){
@@ -17,7 +17,7 @@ export function showReservation(room,capture,date){
   }
   let info=room.reservation;
   dialog.innerHTML=`<header><div><span class="reservation-eyebrow">预约教室 · ${room.floor} 层</span><h2 id="reservation-title">${esc(room.building)} ${esc(room.room)}</h2></div><button type="button" data-close-reservation aria-label="关闭预约详情" autofocus>×</button></header>
-    <div class="reservation-body"><p class="reservation-intro">${room.cap} 座 · 至少 ${room.minimum_people} 人起约，需在北大空间完成预约。</p>
+    <div class="reservation-body"><p class="reservation-intro">${room.cap} 座 · ${room.minimum_people} 人起约 · 单次最多 2 节</p>
     <p class="reservation-updated"></p>
     <label class="reservation-date">预约日期 <select aria-label="预约日期"></select></label>
     <div class="reservation-slots" aria-live="polite"></div>
@@ -27,8 +27,9 @@ export function showReservation(room,capture,date){
   const select=dialog.querySelector('select');
   function showSlots(){
     const day=info.days.find(d=>d.date===select.value),target=dialog.querySelector('.reservation-slots');
-    if(!day){target.innerHTML='<p>这一天的预约数据尚未更新，可前往北大空间查看。</p>';return;}
-    target.innerHTML=capture.slots.map((slot,i)=>`<div class="reservation-slot" data-state="${day.states[i]}"><span>${slot.start}–${slot.end}</span><strong>${reservationLabels[day.states[i]]}</strong></div>`).join('');
+    const spans=reservationSpans(capture.slots,day?.states);
+    if(!spans.length){target.innerHTML='<p>这一天的预约数据尚未更新，可前往北大空间查看。</p>';return;}
+    target.innerHTML=spans.map(({start,end,state})=>`<div class="reservation-slot" data-state="${state}"><span>${start}–${end}</span><strong>${reservationLabels[state]}</strong></div>`).join('');
   }
   let stamp;
   updateOpen=next=>{

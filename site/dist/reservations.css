@@ -1,4 +1,5 @@
 .room-type-filter { display: inline-flex; align-items: center; margin-right: auto; min-width: 0; }
+.room-type-filter > .web-field { margin-top: 0; }
 .room-type-filter .web-trigger { min-height: 44px; width: auto; font-size: .875rem; }
 .reservation-note { margin: 4px 0 12px; color: var(--muted); font-size: .875rem; line-height: 1.6; }
 .reservation-badge { border: 0; border-radius: 5px; color: var(--red); background: var(--selected); padding: 4px 7px; font: inherit; font-size: .75rem; line-height: 1.4; cursor: pointer; position: relative; white-space: nowrap; }
@@ -22,10 +23,11 @@
 .reservation-dialog header button { flex: none; width: 44px; height: 44px; padding: 0; font-size: 1.75rem; background: transparent; color: var(--muted); border: 0; }
 .reservation-body { padding: 0 24px 16px; overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
 .reservation-intro { margin: 4px 0 8px; line-height: 1.6; }
-.reservation-updated { margin: 0 0 14px; line-height: 1.6; }
+.reservation-updated { margin: 0 0 14px; line-height: 1.6; text-wrap: balance; }
 .reservation-date { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .reservation-date select { width: auto; min-height: 44px; font: inherit; color: inherit; background: var(--surface-subtle); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
 .reservation-slots { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 24px; margin: 12px 0; font-size: .875rem; }
+.reservation-slots:not(:has(> :nth-child(6))) { grid-template-columns: 1fr; }
 .reservation-slot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; padding: 10px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
 .reservation-slot strong { font-weight: 500; color: var(--muted); }
 .reservation-slot[data-state=F] strong { color: var(--green); }
