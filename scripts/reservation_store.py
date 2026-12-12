@@ -17,9 +17,9 @@ def reservation_data(root, data_dir):
         return None
     result = json.loads(catalog.read_text())
     path = Path(data_dir) / 'reservations/latest.json'
-    if not path.exists():
-        return result
     try:
+        if not path.exists():
+            return result
         if path.stat().st_size > 1024 * 1024:
             raise ValueError('Reservation capture too large')
         captured = json.loads(path.read_text())

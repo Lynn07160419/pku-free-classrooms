@@ -2,6 +2,7 @@ import copy
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from reservation_store import reservation_data, with_reservations
 
@@ -44,6 +45,17 @@ class ReservationTests(unittest.TestCase):
             self.assertEqual(len(result['rooms']),25)
             self.assertIsNone(result['fetched_at'])
             self.assertTrue(all(not r['days'] for r in result['rooms']))
+
+    def test_capture_permission_failure_does_not_break_classroom_query(self):
+        exists = Path.exists
+        def checked_exists(path):
+            if path == self.path:
+                raise PermissionError('synthetic unreadable capture')
+            return exists(path)
+        with patch.object(Path, 'exists', checked_exists):
+            result = reservation_data(ROOT,self.data)
+        self.assertEqual(len(result['rooms']),25)
+        self.assertTrue(all(not r['days'] for r in result['rooms']))
 
     def test_partial_duplicate_unknown_slot_and_inconsistent_dates_reject_whole_batch(self):
         original = copy.deepcopy(self.capture)
