@@ -27,6 +27,8 @@
 
 服务器浏览器需要单独完成北大统一认证。先运行 `sudo pku-browser login-reservations`，按[服务器采集说明](server-collector/README.md)使用 SSH 隧道打开临时远程画面。进入北大空间的“空间”页，看到教室列表后，在服务器终端执行 `sudo pku-browser finish-reservations`，关闭远程入口并立即采集。登录操作 30 分钟内未完成会自动退出，恢复调度。服务不会填写学校账号密码。学校要求重新登录时重复此流程。
 
+如果关闭了本地终端或连接中断，再运行一次 `login-reservations` 就能重连当前登录画面，保留已填写的内容。30 分钟从首次打开计算。已通过 SSH 转发端口的桌面工具可以添加 `--tunnel-ready`，只在本机终端显示连接提示。noVNC 使用终端提示的连接密码，学校账号只在北大统一认证页填写。采集已开始时，在旧终端重复确认不会再启动一批。
+
 | 服务器命令 | 用途 |
 | --- | --- |
 | `sudo pku-browser status` | 查看 `reservations` 中的计划、最近尝试、最近成功和下次执行时间 |

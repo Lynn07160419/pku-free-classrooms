@@ -4,9 +4,21 @@ set -euo pipefail
 if [[ $(id -u) != 0 ]]; then echo '请在服务器终端用 sudo 运行。'; exit 1; fi
 collector_root=/opt/pku-classrooms-collector
 ctl() { "$collector_root/venv/bin/python" "$collector_root/server_collector.py" "$@"; }
+reservation_login_open() {
+  ctl status | python3 -c '
+import json,sys
+state=json.load(sys.stdin)
+sys.exit(0 if state.get("reservations",{}).get("status")=="login"
+         and state.get("browser_open") and not state.get("running")
+         and state.get("status")!="login" else 1)'
+}
 case "${1:-status}" in
   status) ctl status ;;
   run|finish-login|run-reservations|finish-reservations)
+    if [[ $1 == finish-reservations ]] && ! reservation_login_open; then
+      echo '登录窗口已关闭或采集已经开始。' >&2
+      exit 1
+    fi
     if [[ $1 == finish-login || $1 == finish-reservations ]]; then
       systemctl stop pku-browser-view.service pku-browser-vnc.service
     fi
@@ -27,14 +39,28 @@ case "${1:-status}" in
     exit 1
     ;;
   login|login-reservations)
-    ctl "$1"
+    # Closing the local SSH tunnel does not end the server's 30-minute login.
+    # Only reattach to the matching, idle reservation login. Never navigate
+    # away from an existing sign-in form or interrupt an active collection.
+    if [[ $1 == login-reservations ]] && reservation_login_open; then
+      echo '已重新连接上次的北大空间登录画面，原来的登录时限不变。'
+    elif [[ ${2:-} == --tunnel-ready ]]; then
+      ctl "$1" >/dev/null || { echo '当前有其他采集或登录任务，请稍后重试。' >&2; exit 1; }
+    else
+      ctl "$1"
+    fi
     systemctl start pku-browser-vnc.service pku-browser-view.service
-    echo '在 Mac 的另一个终端运行以下命令，并保持该终端打开：'
-    echo 'ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:6087:127.0.0.1:6087 root@39.96.206.228'
-    echo '然后在 Mac 浏览器打开 http://127.0.0.1:6087/vnc.html'
-    echo '点击 Connect，输入下面的远程画面密码（不需要发给任何人）：'
+    if [[ ${2:-} != --tunnel-ready ]]; then
+      echo '在 Mac 的另一个终端运行以下命令，并保持该终端打开：'
+      echo 'ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:6087:127.0.0.1:6087 root@39.96.206.228'
+      echo '然后在 Mac 浏览器打开 http://127.0.0.1:6087/vnc.html'
+      echo '点击 Connect，输入下面的远程画面密码（不需要发给任何人）：'
+    else
+      echo '请把下一行的连接密码输入 noVNC，不要发给任何人。'
+    fi
     cat /var/lib/pku-classrooms-collector/vnc-password
     echo
+    if [[ ${2:-} == --tunnel-ready ]]; then exit 0; fi
     if [[ $1 == login-reservations ]]; then
       echo '在画面中登录北大空间。完成后回服务器终端运行 sudo pku-browser finish-reservations'
       echo '30 分钟后自动关闭远程画面并结束本次登录操作。'
