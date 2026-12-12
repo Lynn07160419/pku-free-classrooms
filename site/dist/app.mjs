@@ -420,7 +420,7 @@ function render(){
     $('reservation-note').textContent=hasReservations?`${!coverage.walkin?'当天仅有预约教室数据 · ':''}预约教室至少 3 人 · ${capturedTime(data.snapshot.reservations?.fetched_at)} 采集`:'';
     $('only-free-label').textContent=o.roomKind==='reservation'?'只看可预约':mode==='range'?'只看全程可用':'只看可用';
     $('timeline-legend').firstElementChild.textContent=o.roomKind==='reservation'?'可预约':hasReservations?'可用 / 可预约':'可用';
-    renderPlans(plans,walkin,o.end!==null&&o.roomKind!=='reservation'&&coverage.walkin);
+    renderPlans(plans,available.length,o.end!==null&&o.roomKind!=='reservation'&&coverage.walkin);
     renderRoomResults(o,rooms,available);
   } catch(e) {
     clearQueryResults();

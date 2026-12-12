@@ -133,6 +133,9 @@ async def check(browser, folder):
     snapshot['fetched_at'] = at.isoformat()
     for row in snapshot['rooms']:
         row['days'][-1]['states'] = 'F'*13
+        # On a date covered by both sources, only 504 is free for the entire day in 四教.
+        if row['building'] == '四教' and row['room'] == '504':
+            next(day for day in row['days'] if day['date'] == '2026-12-14')['states'] = 'F'*13
     request('/api/mobile/upload',snapshot)
     await page.evaluate("window.dispatchEvent(new Event('pageshow'))")
     await dialog.locator('.reservation-slot[data-state=F]').first.wait_for(timeout=5000)
@@ -149,6 +152,22 @@ async def check(browser, folder):
     kind = await page.locator('.room-type-filter .web-trigger').bounding_box()
     assert views['y'] == kind['y'] and views['height'] == kind['height']
     print('Replaced just bookings, open list and detail received update and preserved selection')
+    # The two-period limit applies at booking time, never to availability searches.
+    await page.locator('#range-mode').click()
+    await page.locator('#room-kind').select_option('all',force=True)
+    await page.locator('#date').select_option('2026-12-14',force=True)
+    await page.locator('#start').fill('08:00',force=True)
+    await page.locator('#end').fill('22:30',force=True)
+    await page.locator('#building-selector summary').click()
+    await page.locator('[data-choose="四教"]').click()
+    await page.locator('#building-selector summary').click()
+    await page.locator('#only-free').check()
+    assert await page.locator('#building-count').inner_text() == '0 间可自习 · 1 间可预约'
+    assert await page.locator('[data-reservation="四教-504"]').count() == 1
+    assert '没有全程空闲' not in await page.locator('#plans').inner_text()
+    await page.locator('[data-reservation="四教-504"]').click()
+    assert '单次最多 2 节' in await dialog.locator('.reservation-intro').inner_text()
+    print('Full-day booking matches count alongside walk-in rooms with a separate booking rule')
     await context.close()
 
 
