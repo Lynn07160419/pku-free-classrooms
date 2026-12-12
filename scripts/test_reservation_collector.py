@@ -22,6 +22,11 @@ class ReservationDates(unittest.TestCase):
         result = check_card(card, expected)
         for field in ('door','screen','usage','booking_label'):
             self.assertEqual(result[field],card[field])
+        for n in (5, 11):
+            card.update(booking_label=f'今日{n}个时段')
+            self.assertEqual(check_card(card, expected)['booking_label'], f'今日 {n} 个时段')
+        card.update(booking_label='今日5个时段：非状态内容')
+        self.assertEqual(check_card(card, expected)['booking_label'], '暂无信息')
         card.update(usage='使用中：不应公开的活动名', booking_label='今日剩余3个时段')
         result = check_card(card, expected)
         self.assertEqual(result['usage'], '暂无信息')

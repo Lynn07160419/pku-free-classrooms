@@ -26,7 +26,7 @@ def preview():
     for building in dict.fromkeys(room['building'] for room in rooms):
         cards = ''.join(f"""
           <div class="sp-card" data-room-name="{r['room']}">
-            <span class="cr-room-name">{r['room']}</span><span class="sp-free-tag">今日可约</span>
+            <span class="cr-room-name">{r['room']}</span><span class="sp-free-tag">今日 5 个时段</span>
             <ul class="sp-features"><li>{r['floor']}层</li><li>可容纳 {r['cap']} 人</li>
               <li>至少 {r['minimum_people']} 人起约</li><li>热度 17%</li></ul>
             <span class="sp-dev">门禁<b class="sp-dev-state">常开</b></span>
@@ -34,9 +34,10 @@ def preview():
             <span class="sp-usage">当前空闲</span>
             <button class="sp-btn-preview" data-room-name="{r['room']}" onclick="show('{r['room']}',0)">预览</button>
           </div>""" for r in rooms if r['building'] == building)
+        # The first building may already be open while aria-expanded still lags.
         sections.append(f"""<section class="sp-panel"><button class="sp-toggle" aria-expanded="false"
-            onclick="this.nextElementSibling.hidden=false"><span class="sp-toggle-title">{building}</span></button>
-            <div hidden>{cards}</div></section>""")
+            data-toggles="0" onclick="changePanel(this)"><span class="sp-toggle-title">{building}</span></button>
+            <div {'hidden' if sections else ''}>{cards}</div></section>""")
     return """<!doctype html><meta charset="utf-8"><div id="spaceAccordion">""" + ''.join(sections) + """
        </div><dialog id="previewModal"><h5 id="previewModalLabel"></h5>
        <b class="sp-preview-week-label">2026年12月</b>
@@ -45,6 +46,20 @@ def preview():
        <script>
        const days=""" + json.dumps(released_dates(NOW)) + """,slots=""" + json.dumps(CATALOG['slots']) + """;
        const modal=document.querySelector('dialog');let activeRoom;
+       function changePanel(button) {
+         const body=button.nextElementSibling;
+         button.dataset.toggles=Number(button.dataset.toggles)+1;
+         body.className='collapsing';
+         body.hidden=!body.hidden;
+         setTimeout(()=>{
+           body.className='collapse';
+           button.setAttribute('aria-expanded', String(!body.hidden));
+         },50);
+         // A late page initialization can collapse a just-opened building.
+         if(button===document.querySelectorAll('.sp-toggle')[1] && button.dataset.toggles==='1'){
+           setTimeout(()=>{body.hidden=true;button.setAttribute('aria-expanded','false');},220);
+         }
+       }
        function show(room,i) {
          activeRoom=room;
          if (!modal.open) modal.showModal();
@@ -93,6 +108,7 @@ async def check(browser, folder):
     await context.route('**/*', respond)
     source = await context.new_page()
     snapshot = await capture_reservations(source, at, lambda completed,total: None)
+    assert await source.locator('.sp-toggle').evaluate_all('(buttons)=>buttons.map(b=>b.dataset.toggles)') == ['0','2','1']
     assert len(snapshot['rooms']) == 25 and all(r['days'][-1]['states']=='RU'+'R'*11 for r in snapshot['rooms'])
     request('/api/mobile/upload',snapshot)
     print('Published 25 rooms, 14 days, 4550 states to fixture API',flush=True)
@@ -110,6 +126,7 @@ async def check(browser, folder):
     assert await dialog.locator('select').input_value() == '2026-12-20'
     assert await dialog.locator('.reservation-slot').first.get_attribute('data-state') == 'R'
     await dialog.locator('.reservation-equipment summary').click()
+    assert '今日 5 个时段' in await dialog.locator('.reservation-equipment').inner_text()
     at += timedelta(hours=3)
     snapshot['fetched_at'] = at.isoformat()
     for row in snapshot['rooms']:

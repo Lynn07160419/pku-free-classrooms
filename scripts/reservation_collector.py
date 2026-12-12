@@ -127,21 +127,44 @@ def check_card(raw, expected):
     for key, pattern in CARD_LABELS.items():
         value = raw.get(key)
         metadata[key] = value if isinstance(value, str) and re.fullmatch(pattern, value) else '暂无信息'
+    # The card uses “今日 5 个时段” for a non-empty day and “今日已约满” otherwise.
+    label = raw.get('booking_label')
+    count = re.fullmatch(r'今日([0-9]{1,2})个时段', label) if isinstance(label, str) else None
+    if count:
+        metadata['booking_label'] = f'今日 {count[1]} 个时段'
     return {**expected, **metadata, 'popularity': int(raw['popularity']), 'days': []}
 
 
+async def open_panel(panel):
+    """Wait for Bootstrap to finish opening or closing before checking visibility."""
+    transition = panel.locator('.collapsing').first
+    first_link = panel.locator(PREVIEW).first
+    await transition.wait_for(state='detached', timeout=5000)
+    if not await first_link.is_visible():
+        await panel.locator('.sp-toggle').click(timeout=6000)
+        await transition.wait_for(state='detached', timeout=5000)
+    await first_link.wait_for(state='visible', timeout=6000)
+
+
 async def read_room(page, card, expected, dates, slots):
-    room = check_card(await card.evaluate(CARD), expected)
     modal = page.locator(MODAL)
-    await card.locator(PREVIEW).click(timeout=8000)
-    await modal.wait_for(state='visible', timeout=8000)
+    preview = card.locator(PREVIEW)
+    stage = 'card'
     try:
+        room = check_card(await card.evaluate(CARD, timeout=8000), expected)
+        stage = 'preview-button'
+        await preview.wait_for(state='visible', timeout=8000)
+        await preview.click(timeout=8000)
+        stage = 'preview-dialog'
+        await modal.wait_for(state='visible', timeout=8000)
         for offset in range(0, len(dates), 7):
             week = dates[offset:offset + 7]
             if offset:
+                stage = 'next-week'
                 await asyncio.sleep(0.6)
                 await modal.locator('.sp-next-week').click(timeout=8000)
             # The modal is reused by the site. Wait for this room AND this week.
+            stage = 'second-week-grid' if offset else 'first-week-grid'
             await page.wait_for_function("""([room, monday, rows]) => {
                 const m = document.querySelector('#previewModal');
                 return m?.querySelector('#previewModalLabel')?.textContent.trim().startsWith(room + ' ')
@@ -150,10 +173,18 @@ async def read_room(page, card, expected, dates, slots):
                     && m.querySelectorAll('tbody .sp-pt-cell').length === rows * 7;
             }""", arg=[room['room'], week[0][5:], len(slots)], timeout=10000)
             room['days'].extend(parse_week(await modal.evaluate(WEEK), room['room'], week, slots))
+    except Exception as exc:
+        # Raw browser errors can include account information and redirect URLs.
+        print('预约预览未完成', expected['building'], expected['room'], stage, type(exc).__name__, flush=True)
+        raise
     finally:
         if await modal.is_visible():
-            await modal.locator('.modal-footer button').click(timeout=5000)
-            await modal.wait_for(state='hidden', timeout=5000)
+            try:
+                await modal.locator('.modal-footer button').click(timeout=5000)
+                await modal.wait_for(state='hidden', timeout=5000)
+            except Exception:
+                print('预约预览未完成', expected['building'], expected['room'], 'close', flush=True)
+                raise
     return room
 
 
@@ -163,6 +194,7 @@ async def capture_reservations(page, started, progress):
     catalog = json.loads(catalog_path.read_text())
     dates = released_dates(started)
     await enter_space(page)
+    await page.wait_for_load_state('load', timeout=20000)
     panels = page.locator(PANEL)
     await panels.first.wait_for(state='visible', timeout=10000)
     buildings = list(dict.fromkeys(r['building'] for r in catalog['rooms']))
@@ -171,10 +203,7 @@ async def capture_reservations(page, started, progress):
     rooms = []
     for building in buildings:
         panel = panels.filter(has=page.locator('.sp-toggle-title', has_text=building))
-        toggle = panel.locator('.sp-toggle')
-        if await toggle.get_attribute('aria-expanded', timeout=6000) != 'true':
-            await toggle.click(timeout=6000)
-        await panel.locator(PREVIEW).first.wait_for(state='visible', timeout=8000)
+        await open_panel(panel)
         expected_rooms = [r for r in catalog['rooms'] if r['building'] == building]
         if await panel.locator(PREVIEW).count() != len(expected_rooms):
             raise ValueError('Room inventory changed')
@@ -183,6 +212,8 @@ async def capture_reservations(page, started, progress):
             for attempt in range(2):
                 try:
                     await asyncio.sleep(0.6 if not attempt else 2)
+                    if not await card.locator(PREVIEW).is_visible():
+                        await open_panel(panel)
                     room = await read_room(page, card, expected, dates, catalog['slots'])
                     break
                 except Exception:
