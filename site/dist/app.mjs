@@ -1,3 +1,4 @@
+import {queryCoverage,hasQueryDate,queryDates} from './query-dates.mjs';
 import {reservationMatches,reservationSummary} from './reservation-engine.mjs';
 import {reservationBadge,showReservation,capturedTime} from './reservations.mjs';
 import {compactViewport,readView,saveView} from './view-preferences.mjs';
@@ -158,7 +159,7 @@ function options(){
     seats:selectedCapacity(),
   };
 }
-function valid(o){if(!Number.isFinite(o.start))throw Error('请选择开始时间。');if(!data.snapshot.queries.some(q=>q.date===o.date))throw Error('这一天暂无课表，等待门户提供数据。');if(o.end!==null&&o.end<=o.start)throw Error('结束时间须晚于开始时间，暂不支持跨天查询。');if(o.start>=1440)throw Error('开始时间须早于 24:00。');}
+function valid(o){if(!Number.isFinite(o.start))throw Error('请选择开始时间。');if(!hasQueryDate(data.snapshot,o.date,o.roomKind))throw Error('这一天暂无对应教室数据。');if(o.end!==null&&o.end<=o.start)throw Error('结束时间须晚于开始时间，暂不支持跨天查询。');if(o.start>=1440)throw Error('开始时间须早于 24:00。');}
 const timelineLabels={free:'可自习',occupied:'课表占用',closed:'未开放',unknown:'未确认',bookable:'可预约（需先预约）',reserved:'已预约',unavailable:'不可预约'};
 const rulerObserver=new ResizeObserver(()=>layoutRuler());
 let rulerLayout,rulerLayoutKey='',rulerViewKey='',rulerScrollLeft=null,timelineHover;
@@ -185,6 +186,7 @@ function syncRoomRows() {
   timelineHover?.reset();
 }
 $('results').addEventListener('click',event=>{
+  if(event.target.closest('[data-show-reservations]')){$('room-kind').value='reservation';render();return;}
   const badge=event.target.closest('[data-reservation]');
   if(badge){const room=displayedRooms?.rooms.find(r=>r.id===badge.dataset.reservation);if(room)showReservation(room,data.snapshot.reservations,displayedRooms.query.date);return;}
   const toggle=event.target.closest('.room-toggle');if(!toggle)return;
@@ -355,7 +357,17 @@ function clearQueryResults(){
   renderPlans([],0,false);
   lastResult=null;
 }
+function syncQueryDates(){
+  const now=beijingNow(),select=$('date'),selected=select.value||now.date;
+  const choices=queryDates(data.snapshot,$('room-kind').value,now.date,selected);
+  const signature=JSON.stringify(choices.map(({date,label})=>[date,label]));
+  if(select.dataset.dates!==signature){
+    select.innerHTML=choices.map(({date,label})=>`<option value="${date}">${esc(label)}</option>`).join('');
+    select.value=selected;select.dataset.dates=signature;
+  }
+}
 function render(){
+  if(data)syncQueryDates();
   syncPickers();
   for(const button of document.querySelectorAll('[data-result-view]'))button.setAttribute('aria-pressed',String(button.dataset.resultView===resultView));
   document.body.dataset.classroomView=resultView;
@@ -366,7 +378,7 @@ function render(){
   syncBuildingButtons();
 
   try {
-    const o=options(),allBuildings=!o.buildings.length;
+    const o=options(),allBuildings=!o.buildings.length,coverage=queryCoverage(data.snapshot,o.date);
     const allRooms=roomsFor(data.snapshot,data.config,o.date,o.estimate);
     const typedRooms=allRooms.filter(r=>o.roomKind==='all'||(o.roomKind==='reservation')===!!r.requiresReservation);
     const scopedRooms=allBuildings?typedRooms:typedRooms.filter(r=>o.buildings.includes(r.building));
@@ -402,19 +414,21 @@ function render(){
     $('building-hours').textContent=access?(access.hours?`开放 ${access.hours.open}–${access.hours.close}`:access.kind==='override'?'临时封楼':'开放时间待核实')+(distance!=null?` 直线约 ${formatDistance(distance)}`:''):'';
     $('building-count').hidden=!scopedRooms.length;
     const bookable=available.filter(r=>r.requiresReservation).length,walkin=available.length-bookable;
-    $('building-count').textContent=o.roomKind==='reservation'?`${bookable} / ${rooms.length} 间可预约`:bookable?`${walkin} 间可自习 · ${bookable} 间可预约`:`${walkin} / ${rooms.length} 间可用`;
+    $('building-count').textContent=o.roomKind==='reservation'||!coverage.walkin?`${bookable} / ${rooms.length} 间可预约`:bookable?`${walkin} 间可自习 · ${bookable} 间可预约`:`${walkin} / ${rooms.length} 间可用`;
     const hasReservations=rooms.some(r=>r.requiresReservation);
     $('reservation-note').hidden=!hasReservations;
-    $('reservation-note').textContent=hasReservations?`预约教室至少 3 人 · ${capturedTime(data.snapshot.reservations?.fetched_at)} 采集`:'';
+    $('reservation-note').textContent=hasReservations?`${!coverage.walkin?'当天仅有预约教室数据 · ':''}预约教室至少 3 人 · ${capturedTime(data.snapshot.reservations?.fetched_at)} 采集`:'';
     $('only-free-label').textContent=o.roomKind==='reservation'?'只看可预约':mode==='range'?'只看全程可用':'只看可用';
     $('timeline-legend').firstElementChild.textContent=o.roomKind==='reservation'?'可预约':hasReservations?'可用 / 可预约':'可用';
-    renderPlans(plans,walkin,o.end!==null&&o.roomKind!=='reservation');
+    renderPlans(plans,walkin,o.end!==null&&o.roomKind!=='reservation'&&coverage.walkin);
     renderRoomResults(o,rooms,available);
   } catch(e) {
     clearQueryResults();
-    const missing=!data.snapshot.queries.some(q=>q.date===$('date').value);
+    const date=$('date').value,kind=$('room-kind').value;
+    const missing=!hasQueryDate(data.snapshot,date,kind),coverage=queryCoverage(data.snapshot,date);
     $('form-error').textContent=missing?'':e.message;
-    $('results').innerHTML=missing?'<div class="empty">这一天暂无完整课表，请选择其他日期。</div>':'';
+    const hint=kind==='walkin'&&coverage.reservation?'这一天尚无免预约教室数据。<button type="button" class="text-button" data-show-reservations>查看预约教室</button>':kind==='reservation'?'这一天的预约数据尚未更新，请选择其他日期。':'这一天暂无教室数据，请选择其他日期。';
+    $('results').innerHTML=missing?`<div class="empty">${hint}</div>`:'';
     if(position)$('location-status').textContent='';
   }
 }
@@ -460,14 +474,8 @@ async function load(preserve=false){
     syncStatus(data.collector);
     if(!refreshing)$('refresh').textContent=refreshLabel();
     $('refresh').title=data.sync_mode==='mobile'?'读取最新数据':'更新课表';
-    const dates=new Set(data.snapshot.queries.map(q=>q.date)),now=beijingNow();
-    const labels=['今天','明天','后天'];
-    const windowDates=labels.map((_,i)=>new Date(Date.parse(now.date+'T00:00:00Z')+i*86400000).toISOString().slice(0,10));
-    $('date').innerHTML=[...new Set([...windowDates,...dates])].sort().map(date=>{
-      const diff=Math.round((Date.parse(date)-Date.parse(now.date))/86400000);
-      const label=labels[diff]?labels[diff]+' '+date.slice(5).replace('-','/'):date;
-      return `<option value="${date}">${label}${dates.has(date)?'':' 暂无数据'}</option>`;
-    }).join('');
+    const now=beijingNow();
+    syncQueryDates();
     $('date').value=now.date;
     $('start').value=now.time;
     const knownBuildings=new Set(buildingNames());
