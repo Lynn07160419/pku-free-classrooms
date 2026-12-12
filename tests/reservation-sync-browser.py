@@ -1,0 +1,141 @@
+"""Exercise the collector, upload and an open classroom page with isolated fixtures."""
+import asyncio
+import io
+import json
+import sys
+import tempfile
+from datetime import datetime, timedelta
+from pathlib import Path
+from urllib.parse import urlsplit
+from playwright.async_api import async_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+from mobile_server import MobileAPI
+from reservation_collector import capture_reservations
+from reservation_store import SPACE, BEIJING, released_dates
+
+CATALOG = json.loads((ROOT/'config/reservation_rooms.json').read_text())
+NOW = datetime(2026, 12, 12, 9, tzinfo=BEIJING)
+
+
+def preview():
+    """The next week is filled asynchronously. Read neither separators nor stale rows."""
+    rooms = CATALOG['rooms']
+    sections = []
+    for building in dict.fromkeys(room['building'] for room in rooms):
+        cards = ''.join(f"""
+          <div class="sp-card" data-room-name="{r['room']}">
+            <span class="cr-room-name">{r['room']}</span><span class="sp-free-tag">今日可约</span>
+            <ul class="sp-features"><li>{r['floor']}层</li><li>可容纳 {r['cap']} 人</li>
+              <li>至少 {r['minimum_people']} 人起约</li><li>热度 17%</li></ul>
+            <span class="sp-dev">门禁<b class="sp-dev-state">常开</b></span>
+            <span class="sp-dev">屏幕<b class="sp-dev-state">正常</b></span>
+            <span class="sp-usage">当前空闲</span>
+            <button class="sp-btn-preview" data-room-name="{r['room']}" onclick="show('{r['room']}',0)">预览</button>
+          </div>""" for r in rooms if r['building'] == building)
+        sections.append(f"""<section class="sp-panel"><button class="sp-toggle" aria-expanded="false"
+            onclick="this.nextElementSibling.hidden=false"><span class="sp-toggle-title">{building}</span></button>
+            <div hidden>{cards}</div></section>""")
+    return """<!doctype html><meta charset="utf-8"><div id="spaceAccordion">""" + ''.join(sections) + """
+       </div><dialog id="previewModal"><h5 id="previewModalLabel"></h5>
+       <b class="sp-preview-week-label">2026年12月</b>
+       <button class="sp-next-week" onclick="show(activeRoom,7)">下一周</button>
+       <table></table><div class="modal-footer"><button onclick="this.closest('dialog').close()">关闭</button></div></dialog>
+       <script>
+       const days=""" + json.dumps(released_dates(NOW)) + """,slots=""" + json.dumps(CATALOG['slots']) + """;
+       const modal=document.querySelector('dialog');let activeRoom;
+       function show(room,i) {
+         activeRoom=room;
+         if (!modal.open) modal.showModal();
+         modal.querySelector('h5').textContent=room+' - 预约时间预览';
+         setTimeout(()=>{
+           const week=days.slice(i,i+7);
+           modal.querySelector('table').innerHTML='<thead><tr>'+week.map(d=>'<th class="sp-pt-day-date">'+d.slice(5)+'</th>').join('')+'</tr></thead><tbody>'+
+             slots.map((s,j)=>'<tr><td class="sp-pt-time">'+s.start+'-'+s.end+'</td>'+week.map((_,k)=>
+               '<td class="sp-pt-cell'+(j===1?' is-unavail':i&&k===6?' is-occ':'')+'"></td>').join('')+'</tr>').join('<tr class="sp-pt-sep"><td></td></tr>')+'</tbody>';
+         },25);
+       }</script>"""
+
+
+async def check(browser, folder):
+    at = NOW
+    token = 'x'*32
+    api = MobileAPI(ROOT, folder, token, now=lambda: at)
+    def request(path, payload=None):
+        raw = json.dumps(payload).encode()
+        env = {'PATH_INFO':path, 'REQUEST_METHOD':'POST' if payload else 'GET',
+               'CONTENT_LENGTH':str(len(raw)), 'wsgi.input':io.BytesIO(raw)}
+        if payload:
+            env['HTTP_AUTHORIZATION'] = 'Bearer ' + token
+        statuses = []
+        data = b''.join(api(env,lambda status,_:statuses.append(status)))
+        assert statuses == ['200 OK'], (path,statuses)
+        return json.loads(data)
+    portal = json.loads((ROOT/'tests/fixtures/2026-09-28_100728/snapshot.json').read_text())
+    portal['fetched_at'] = at.isoformat()
+    for q in portal['queries']:
+        q['date'] = (at.date()+timedelta(days=('今天','明天','后天').index(q['day']))).isoformat()
+    request('/api/mobile/upload',portal)
+    context = await browser.new_context(viewport={'width':390,'height':844})
+    async def respond(route):
+        url = urlsplit(route.request.url)
+        if route.request.url == SPACE:
+            return await route.fulfill(body=preview(), content_type='text/html')
+        if url.hostname != 'example.test':
+            return await route.abort()
+        if url.path in ('/api/data','/api/collector/status'):
+            return await route.fulfill(json=request(url.path))
+        asset = ROOT/'site/dist'/(url.path.lstrip('/') or 'index.html')
+        if asset.is_file() and asset.parent == ROOT/'site/dist':
+            return await route.fulfill(path=asset,content_type='text/javascript' if asset.suffix=='.mjs' else None)
+        return await route.fulfill(status=404, json={})
+    await context.route('**/*', respond)
+    source = await context.new_page()
+    snapshot = await capture_reservations(source, at, lambda completed,total: None)
+    assert len(snapshot['rooms']) == 25 and all(r['days'][-1]['states']=='RU'+'R'*11 for r in snapshot['rooms'])
+    request('/api/mobile/upload',snapshot)
+    print('Published 25 rooms, 14 days, 4550 states to fixture API',flush=True)
+    await source.close()
+    page = await context.new_page()
+    page.on('pageerror', lambda err: print('Fixture page error',str(err)[:100]))
+    await page.clock.set_fixed_time(NOW)
+    await page.add_init_script("localStorage.setItem('xushi-guide:done','seen')")
+    await page.goto('https://example.test/')
+    await page.wait_for_selector('#room-list',timeout=6000)
+    await page.locator('#room-kind').select_option('reservation',force=True)
+    await page.locator('#date').select_option('2026-12-20',force=True)
+    await page.locator('.reservation-badge').first.click(timeout=4000)
+    dialog = page.locator('.reservation-dialog')
+    assert await dialog.locator('select').input_value() == '2026-12-20'
+    assert await dialog.locator('.reservation-slot').first.get_attribute('data-state') == 'R'
+    await dialog.locator('.reservation-equipment summary').click()
+    at += timedelta(hours=3)
+    snapshot['fetched_at'] = at.isoformat()
+    for row in snapshot['rooms']:
+        row['days'][-1]['states'] = 'F'*13
+    request('/api/mobile/upload',snapshot)
+    await page.evaluate("window.dispatchEvent(new Event('pageshow'))")
+    await dialog.locator('.reservation-slot[data-state=F]').first.wait_for(timeout=5000)
+    assert await dialog.locator('select').input_value() == '2026-12-20'
+    assert await dialog.locator('.reservation-equipment[open]').count() == 1
+    assert '12:00' in await dialog.locator('.reservation-updated').inner_text()
+    assert await page.locator('#room-kind').input_value() == 'reservation'
+    assert await page.locator('#date').input_value() == '2026-12-20'
+    assert request('/api/data')['snapshot']['fetched_at'] == NOW.isoformat()
+    print('Replaced just bookings, open list and detail received update and preserved selection')
+    await context.close()
+
+
+async def main():
+    with tempfile.TemporaryDirectory() as folder:
+        async with async_playwright() as driver:
+            browser = await driver.chromium.launch(channel='chromium', headless=True, chromium_sandbox=True)
+            try:
+                await check(browser,Path(folder))
+            finally:
+                await browser.close()
+
+
+if __name__ == '__main__':
+    asyncio.run(main())

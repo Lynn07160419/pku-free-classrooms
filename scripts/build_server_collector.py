@@ -7,6 +7,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 FILES = {
     'server_collector.py': 'scripts/server_collector.py',
+    'reservation_collector.py': 'scripts/reservation_collector.py',
+    'reservation_store.py': 'scripts/reservation_store.py',
+    'reservation_rooms.json': 'config/reservation_rooms.json',
     'snapshot_store.py': 'scripts/snapshot_store.py',
     'collector-core.js': 'extension/collector-core.js',
     **{name: 'deployment/server-collector/'+name for name in (

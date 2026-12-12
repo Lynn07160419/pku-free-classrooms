@@ -75,6 +75,9 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         self.page.goto.return_value = response
         self.page.evaluate.return_value = {'snapshot':self.snapshot}
         self.worker.page = self.page
+        # Batch validation is tested here; real lifecycle behavior has separate tests.
+        self.worker.ensure_browser = AsyncMock()
+        self.worker.close_browser = AsyncMock()
 
     def tearDown(self):
         self.tmp.cleanup()

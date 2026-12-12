@@ -1,0 +1,199 @@
+"""Read room availability through the server browser's normal PKU Space UI."""
+import asyncio
+import json
+import re
+from datetime import timedelta
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from reservation_store import BEIJING, SPACE, clean_reservations, released_dates
+
+PREVIEW = '.sp-btn-preview[data-room-name]'
+MODAL = '#previewModal'
+PANEL = '#spaceAccordion .sp-panel'
+DAILY_HOURS = range(8, 24, 3)
+CARD_LABELS = {
+    'door': r'常开|常闭|开门|关门|已开|已关|开启|关闭|在线|离线|正常|异常|未安装',
+    'screen': r'正常|异常|在线|离线|已开|已关|开启|关闭|未安装',
+    'usage': r'(?:当前|正在)?(?:空闲|使用中|占用中|占用|使用|已预约|未使用|未开放)',
+    'booking_label': r'(?:今日|今天)?(?:已约满|约满|可约|可预约|不可约|不可预约|暂无余量|暂无可约时段|(?:剩余|剩|可约|可预约|余)\d{1,2}(?:个)?(?:时段|节|段)?)',
+}
+
+
+def reservation_due_at(state, at, daily):
+    """Catch up only the most recent slot today, even after a long outage."""
+    if not state.get('enabled') or state.get('status') == 'login':
+        return None
+    local = at.astimezone(BEIJING)
+    slots = [local.replace(hour=h, minute=m, second=0, microsecond=0)
+             for h, m in [daily, *((hour, 0) for hour in DAILY_HOURS)]]
+    elapsed = [slot for slot in slots if slot <= local]
+    if elapsed and state.get('last_slot') != elapsed[-1].isoformat():
+        return elapsed[-1]
+    return next((slot for slot in slots if slot > local), slots[0] + timedelta(days=1))
+
+
+class SpaceLoginRequired(Exception):
+    pass
+
+
+def on_space(page):
+    url = urlsplit(page.url)
+    return url.scheme == 'https' and url.hostname == 'bdkj.pku.edu.cn' and url.path.rstrip('/') == '/space'
+
+
+async def enter_space(page, *, interactive=False):
+    """Follow the standard sign-in link once if university SSO is still active."""
+    response = await page.goto(SPACE, wait_until='domcontentloaded', timeout=25000)
+    if response and response.status >= 500:
+        raise OSError('space unavailable')
+    url = urlsplit(page.url)
+    if url.scheme == 'https' and url.hostname == 'bdkj.pku.edu.cn' and url.path == '/login':
+        link = page.locator('a.ph-login-btn[href="/oauth"]')
+        if await link.count() == 1:
+            await link.click(timeout=12000)
+            if interactive:
+                return
+            # The authorization page can do several client-side redirects.
+            try:
+                await page.wait_for_url(
+                    lambda dest: urlsplit(dest).hostname == 'bdkj.pku.edu.cn'
+                    and urlsplit(dest).path.rstrip('/') in ('/space', '/home'),
+                    wait_until='domcontentloaded', timeout=18000)
+            except Exception:
+                if not on_space(page):
+                    raise SpaceLoginRequired from None
+            if not on_space(page):
+                await page.goto(SPACE, wait_until='domcontentloaded', timeout=25000)
+    if not on_space(page):
+        raise SpaceLoginRequired
+
+
+# Read only fields shown on the room card. No application records or user details.
+CARD = r"""card => {
+    const text = node => node?.textContent.trim().replace(/\s+/g, '') || '';
+    const field = selector => text(card.querySelector(selector));
+    const feature = name => [...card.querySelectorAll('.sp-features li')]
+        .map(text).find(t => t.includes(name))?.match(/\d+/)?.[0];
+    const device = name => text([...card.querySelectorAll('.sp-dev')]
+        .find(d => text(d).startsWith(name))?.querySelector('.sp-dev-state'));
+    return {room:field('.cr-room-name'), cap:feature('可容纳'), minimum_people:feature('至少'),
+        floor:feature('层'), popularity:feature('热度'), door:device('门禁'), screen:device('屏幕'),
+        usage:field('.sp-usage'), booking_label:field('.sp-free-tag')};
+}"""
+
+WEEK = r"""modal => ({
+    heading: modal.querySelector('#previewModalLabel')?.textContent.trim(),
+    month: modal.querySelector('.sp-preview-week-label')?.textContent.trim(),
+    days: [...modal.querySelectorAll('.sp-pt-day-date')].map(n => n.textContent.trim()),
+    rows: [...modal.querySelectorAll('tbody .sp-pt-time')].map(t => ({
+        time: t.textContent.trim(),
+        cells: [...t.parentElement.querySelectorAll('.sp-pt-cell')].map(cell => cell.className)
+    }))
+})"""
+
+
+def parse_week(week, room, dates, slots):
+    if (not re.fullmatch(re.escape(room) + r'\s*-\s*预约时间预览', week['heading'] or '')
+            or not any(d[:4] in (week['month'] or '') for d in dates)
+            or week['days'] != [d[5:] for d in dates] or len(week['rows']) != len(slots)):
+        raise ValueError('Unexpected room or calendar')
+    days = [{'date': d, 'states': ''} for d in dates]
+    states = {frozenset(): 'F', frozenset(['is-occ']): 'R', frozenset(['is-unavail']): 'U'}
+    for slot, row in zip(slots, week['rows']):
+        if (row['time'].replace(' ', '') != slot['start'] + '-' + slot['end']
+                or len(row['cells']) != len(dates)):
+            raise ValueError('Incomplete calendar')
+        for day, cell in zip(days, row['cells']):
+            classes = frozenset(cell.split())
+            state = states.get(classes - {'sp-pt-cell'})
+            if not state or 'sp-pt-cell' not in classes:
+                raise ValueError('Unknown slot state')
+            day['states'] += state
+    return days
+
+
+def check_card(raw, expected):
+    if raw['room'] != expected['room']:
+        raise ValueError('Unexpected room')
+    for key in ('floor', 'minimum_people', 'cap'):
+        if raw.get(key) != str(expected[key]):
+            raise ValueError('Room inventory changed')
+    if not isinstance(raw.get('popularity'), str) or not raw['popularity'].isdigit():
+        raise ValueError('Missing popularity')
+    # Never publish free text (e.g. a reservation title) from a status label.
+    # Availability always comes from the checked weekly grid.
+    metadata = {}
+    for key, pattern in CARD_LABELS.items():
+        value = raw.get(key)
+        metadata[key] = value if isinstance(value, str) and re.fullmatch(pattern, value) else '暂无信息'
+    return {**expected, **metadata, 'popularity': int(raw['popularity']), 'days': []}
+
+
+async def read_room(page, card, expected, dates, slots):
+    room = check_card(await card.evaluate(CARD), expected)
+    modal = page.locator(MODAL)
+    await card.locator(PREVIEW).click(timeout=8000)
+    await modal.wait_for(state='visible', timeout=8000)
+    try:
+        for offset in range(0, len(dates), 7):
+            week = dates[offset:offset + 7]
+            if offset:
+                await asyncio.sleep(0.6)
+                await modal.locator('.sp-next-week').click(timeout=8000)
+            # The modal is reused by the site. Wait for this room AND this week.
+            await page.wait_for_function("""([room, monday, rows]) => {
+                const m = document.querySelector('#previewModal');
+                return m?.querySelector('#previewModalLabel')?.textContent.trim().startsWith(room + ' ')
+                    && m.querySelector('.sp-pt-day-date')?.textContent.trim() === monday
+                    && m.querySelectorAll('tbody .sp-pt-time').length === rows
+                    && m.querySelectorAll('tbody .sp-pt-cell').length === rows * 7;
+            }""", arg=[room['room'], week[0][5:], len(slots)], timeout=10000)
+            room['days'].extend(parse_week(await modal.evaluate(WEEK), room['room'], week, slots))
+    finally:
+        if await modal.is_visible():
+            await modal.locator('.modal-footer button').click(timeout=5000)
+            await modal.wait_for(state='hidden', timeout=5000)
+    return room
+
+
+async def capture_reservations(page, started, progress):
+    published = Path(__file__).with_name('reservation_rooms.json')
+    catalog_path = published if published.exists() else Path(__file__).resolve().parents[1]/'config/reservation_rooms.json'
+    catalog = json.loads(catalog_path.read_text())
+    dates = released_dates(started)
+    await enter_space(page)
+    panels = page.locator(PANEL)
+    await panels.first.wait_for(state='visible', timeout=10000)
+    buildings = list(dict.fromkeys(r['building'] for r in catalog['rooms']))
+    if await panels.count() != len(buildings):
+        raise ValueError('Building inventory changed')
+    rooms = []
+    for building in buildings:
+        panel = panels.filter(has=page.locator('.sp-toggle-title', has_text=building))
+        toggle = panel.locator('.sp-toggle')
+        if await toggle.get_attribute('aria-expanded', timeout=6000) != 'true':
+            await toggle.click(timeout=6000)
+        await panel.locator(PREVIEW).first.wait_for(state='visible', timeout=8000)
+        expected_rooms = [r for r in catalog['rooms'] if r['building'] == building]
+        if await panel.locator(PREVIEW).count() != len(expected_rooms):
+            raise ValueError('Room inventory changed')
+        for expected in expected_rooms:
+            card = panel.locator('.sp-card[data-room-name="' + expected['room'] + '"]')
+            for attempt in range(2):
+                try:
+                    await asyncio.sleep(0.6 if not attempt else 2)
+                    room = await read_room(page, card, expected, dates, catalog['slots'])
+                    break
+                except Exception:
+                    if not on_space(page):
+                        raise SpaceLoginRequired from None
+                    if attempt:
+                        raise
+            rooms.append(room)
+            progress(len(rooms), len(catalog['rooms']))
+    clean = clean_reservations(catalog, {
+        'fetched_at': started.astimezone(BEIJING).isoformat(timespec='seconds'),
+        'slots': catalog['slots'], 'rooms': rooms,
+    })
+    return {**clean, 'kind': 'reservations'}

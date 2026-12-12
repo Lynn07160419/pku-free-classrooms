@@ -6,24 +6,28 @@ collector_root=/opt/pku-classrooms-collector
 ctl() { "$collector_root/venv/bin/python" "$collector_root/server_collector.py" "$@"; }
 case "${1:-status}" in
   status) ctl status ;;
-  run|finish-login)
-    if [[ $1 == finish-login ]]; then
+  run|finish-login|run-reservations|finish-reservations)
+    if [[ $1 == finish-login || $1 == finish-reservations ]]; then
       systemctl stop pku-browser-view.service pku-browser-vnc.service
     fi
+    section=portal
+    if [[ $1 == *-reservations ]]; then section=reservations; fi
     ctl "$1"
     for ((i=0;i<72;i++)); do
       sleep 5
       result=$(ctl status)
-      if [[ $(python3 -c 'import json,sys; print(int(json.load(sys.stdin)["running"]))' <<< "$result") == 0 ]]; then
+      status=$(python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get(sys.argv[1],d)["status"])' "$section" <<< "$result")
+      if [[ $status != collecting ]]; then
         printf '%s\n' "$result"
-        exit "$(python3 -c 'import json,sys; print(0 if json.load(sys.stdin)["status"] in ("ready","partial") else 1)' <<< "$result")"
+        [[ $status == ready || $status == partial ]]
+        exit
       fi
     done
     echo '仍在运行，请用 sudo pku-browser status 查看；不要重复启动。'
     exit 1
     ;;
-  login)
-    ctl login
+  login|login-reservations)
+    ctl "$1"
     systemctl start pku-browser-vnc.service pku-browser-view.service
     echo '在 Mac 的另一个终端运行以下命令，并保持该终端打开：'
     echo 'ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:6087:127.0.0.1:6087 root@39.96.206.228'
@@ -31,8 +35,13 @@ case "${1:-status}" in
     echo '点击 Connect，输入下面的远程画面密码（不需要发给任何人）：'
     cat /var/lib/pku-classrooms-collector/vnc-password
     echo
-    echo '在画面中的北大门户亲自登录。完成后回服务器终端运行：sudo pku-browser finish-login'
-    echo '远程画面入口在 30 分钟后自动关闭；浏览器及登录状态会保留。'
+    if [[ $1 == login-reservations ]]; then
+      echo '在画面中登录北大空间。完成后回服务器终端运行 sudo pku-browser finish-reservations'
+      echo '30 分钟后自动关闭远程画面并结束本次登录操作。'
+    else
+      echo '在画面中的北大门户亲自登录。完成后回服务器终端运行 sudo pku-browser finish-login'
+      echo '远程画面入口在 30 分钟后自动关闭，仍需手动结束登录模式。'
+    fi
     ;;
   enable-daily)
     ctl enable
@@ -40,10 +49,15 @@ case "${1:-status}" in
     echo '已启用北京时间每日 02:10 采集及开机恢复。'
     ;;
   disable-daily) ctl disable ;;
+  enable-reservations)
+    ctl enable-reservations
+    systemctl enable pku-browser-collector.service
+    ;;
+  disable-reservations) ctl disable-reservations ;;
   stop)
     systemctl disable --now pku-browser-collector.service
     systemctl stop pku-browser-view.service pku-browser-vnc.service pku-browser-display.service
     echo '服务器采集已停用，保留登录状态与课表；原手机和 Chrome 同步不受影响。'
     ;;
-  *) echo '用法：pku-browser status|run|login|finish-login|enable-daily|disable-daily|stop'; exit 2 ;;
+  *) echo '用法：pku-browser status|run|login|finish-login|enable-daily|disable-daily|stop|run-reservations|login-reservations|finish-reservations|enable-reservations|disable-reservations'; exit 2 ;;
 esac

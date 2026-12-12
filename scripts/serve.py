@@ -7,7 +7,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 from collector import Collector
-from reservation_store import with_reservations
+from reservation_store import reservation_stamp, with_reservations
 from snapshot_store import latest_complete
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -64,7 +64,7 @@ class Handler(SimpleHTTPRequestHandler):
         if self.personal_request(path):
             return
         if path == '/api/collector/status':
-            self.reply(200, COLLECTOR.status())
+            self.reply(200, {**COLLECTOR.status(), 'reservation_fetched_at': reservation_stamp(ROOT, ROOT/'data')})
         elif path == '/api/data':
             try:
                 payload = {'snapshot': with_reservations(latest_complete(ROOT / 'data'), ROOT, ROOT / 'data'),

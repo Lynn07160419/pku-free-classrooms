@@ -41,6 +41,7 @@ id pku-collector >/dev/null 2>&1 || useradd --system --home "$collector_state" -
 install -d -m 755 "$collector_root"
 install -d -m 700 -o pku-collector -g pku-collector "$collector_state"
 install -m 644 "$collector_src/server_collector.py" "$collector_src/snapshot_store.py" "$collector_src/collector-core.js" "$collector_root/"
+install -m 644 "$collector_src/reservation_collector.py" "$collector_src/reservation_store.py" "$collector_src/reservation_rooms.json" "$collector_root/"
 python3 -m venv "$collector_root/venv"
 "$collector_root/venv/bin/pip" install --upgrade pip
 "$collector_root/venv/bin/pip" install 'playwright>=1.55,<2'

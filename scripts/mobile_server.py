@@ -12,7 +12,7 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
-from reservation_store import with_reservations
+from reservation_store import reservation_stamp, save_reservations, with_reservations
 from snapshot_store import complete, coverage, latest_complete, save_snapshot
 from personal_api import PersonalAPI
 
@@ -54,6 +54,7 @@ class MobileAPI:
                 snapshot = {}
         return {'status': 'ready' if snapshot else 'waiting', 'mode': 'mobile',
                 'schema_versions': [1, 2],
+                'reservation_fetched_at': reservation_stamp(self.root, self.data_dir),
                 **(coverage(snapshot) if snapshot else {}),
                 'fetched_at': snapshot.get('fetched_at'), 'message': ''}
 
@@ -87,6 +88,17 @@ class MobileAPI:
                 if length <= 0 or length > MAX_BODY:
                     return reply(413, {'error':'课表数据大小无效'})
                 snapshot = json.loads(environ['wsgi.input'].read(length))
+                if isinstance(snapshot, dict) and snapshot.get('kind') == 'reservations':
+                    try:
+                        with self.lock:
+                            accepted = save_reservations(self.root, self.data_dir, snapshot, self.now())
+                    except (ValueError, KeyError, TypeError, AttributeError, OverflowError):
+                        return reply(400, {'error':'预约时段不完整或采集时间无效，已保留原数据'})
+                    except OSError:
+                        return reply(503, {'error':'预约数据写入失败，已保留原数据'})
+                    if not accepted:
+                        return reply(409, {'error':'已有更新的预约数据','already_newer':True})
+                    return reply(200, {'ok':True, 'fetched_at':snapshot['fetched_at']})
                 if not complete(snapshot):
                     return reply(400, {'error':'所含日期未覆盖全部教学楼，或课表格式无效；已保留原数据'})
                 now = self.now()

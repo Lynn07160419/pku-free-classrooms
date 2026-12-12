@@ -7,6 +7,7 @@ from unittest.mock import patch
 from datetime import datetime, timedelta
 from pathlib import Path
 from mobile_server import MobileAPI, TZ
+from reservation_store import released_dates
 from snapshot_store import latest_complete
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -96,5 +97,43 @@ class MobileAPITests(unittest.TestCase):
         self.assertEqual(self.request('/api/collector/claim',{})[0],405)
         self.assertEqual(self.request('/api/refresh',{})[0],405)
         self.assertEqual(self.request('/.runtime/collector-token')[0],404)
+
+    def test_booking_sync_is_atomic_separate_and_visible_on_the_existing_poll(self):
+        path = '/api/mobile/upload'
+        self.assertEqual(self.request(path,self.snapshot)[0],200)
+        capture = json.loads((ROOT/'config/reservation_rooms.json').read_text())
+        capture.update(kind='reservations',fetched_at=self.at.isoformat())
+        for r in capture['rooms']:
+            r.update(days=[{'date':d,'states':'RUF'+'F'*10} for d in released_dates(self.at)],
+                     popularity=10, extra_field='private-data')
+        self.assertEqual(self.request(path,capture,auth=False)[0],401)
+        self.assertEqual(self.request(path,capture)[0],200)
+        status = self.request('/api/collector/status')[1]
+        self.assertEqual(status['reservation_fetched_at'],self.at.isoformat())
+        self.assertEqual(self.request(path,capture)[0],409)
+        self.at += timedelta(minutes=2)
+        capture['fetched_at'] = self.at.isoformat()
+        capture['rooms'][0]['days'][1]['states'] = 'R'*13
+        target = self.api.data_dir/'reservations/latest.json'
+        before = target.read_bytes()
+        with patch('reservation_store.os.replace',side_effect=OSError('disk full')):
+            self.assertEqual(self.request(path,capture)[0],503)
+        for change in (lambda rooms:rooms.pop(),lambda rooms:[r['days'].pop() for r in rooms],
+                       lambda rooms:[r['days'][0].update(date='2024-01-01') for r in rooms]):
+            bad = copy.deepcopy(capture)
+            change(bad['rooms'])
+            self.assertEqual(self.request(path,bad)[0],400)
+        self.assertEqual(target.read_bytes(),before)
+        self.assertEqual(self.request(path,capture)[0],200)
+        updated = self.request('/api/collector/status')[1]
+        self.assertEqual(updated['fetched_at'],status['fetched_at'])
+        self.assertEqual(updated['reservation_fetched_at'],self.at.isoformat())
+        saved = self.request('/api/data')[1]['snapshot']
+        self.assertEqual(saved['reservations']['rooms'][0]['days'][1]['states'],'R'*13)
+        self.assertEqual(len(saved['queries']),30)
+        self.assertNotIn(b'private-data',target.read_bytes())
+        self.snapshot['fetched_at'] = self.at.isoformat()
+        self.assertEqual(self.request(path,self.snapshot)[0],200)
+        self.assertEqual(self.request('/api/data')[1]['snapshot']['reservations'],saved['reservations'])
 
 if __name__=='__main__':unittest.main()

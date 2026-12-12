@@ -1,6 +1,6 @@
 import {queryCoverage,hasQueryDate,queryDates} from './query-dates.mjs';
 import {reservationMatches,reservationSummary} from './reservation-engine.mjs';
-import {reservationBadge,showReservation,capturedTime} from './reservations.mjs';
+import {reservationBadge,showReservation,updateReservation,capturedTime} from './reservations.mjs';
 import {compactViewport,readView,saveView} from './view-preferences.mjs';
 import {transitionContent} from './motion.mjs';
 import {installGuide} from './guide.mjs';
@@ -460,7 +460,6 @@ function setMode(value){
 async function load(preserve=false){
   if(campusBlocked)return false;
   $('query-form').setAttribute('aria-busy','true');
-  const saved=preserve?{date:$('date').value,start:$('start').value}:null;
   try{
     const response=await fetch('/api/data',{cache:'no-store',signal:AbortSignal.timeout(15000)});
     if(!response.ok){
@@ -470,7 +469,9 @@ async function load(preserve=false){
     }
     const result=await response.json();
     if(campusBlocked)return false;
+    const saved=preserve?{date:$('date').value,start:$('start').value}:null;
     data=result;
+    updateReservation(data.snapshot.reservations);
     syncStatus(data.collector);
     if(!refreshing)$('refresh').textContent=refreshLabel();
     $('refresh').title=data.sync_mode==='mobile'?'读取最新数据':'更新课表';
@@ -635,7 +636,10 @@ async function checkUpdates(){
  try{
   const r=await fetch('/api/collector/status',{cache:'no-store',signal:AbortSignal.timeout(10000)});if(!r.ok)return;
   const status=await r.json();syncStatus(status);
-  if(status.fetched_at&&status.fetched_at!==data?.snapshot.fetched_at)await load(true);
+  const portalChanged=status.fetched_at&&status.fetched_at!==data.snapshot.fetched_at;
+  const bookingsChanged='reservation_fetched_at' in status&&
+    status.reservation_fetched_at!==(data.snapshot.reservations?.fetched_at??null);
+  if(portalChanged||bookingsChanged)await load(true);
   $('refresh').title=status.mode==='mobile'?'读取最新数据':status.message||refreshLabel();
  }catch{ /* Existing saved results remain usable while the service is offline. */ }
 }

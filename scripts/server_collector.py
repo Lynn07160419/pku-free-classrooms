@@ -17,6 +17,9 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 from zoneinfo import ZoneInfo
 
 from snapshot_store import BUILDINGS, complete, coverage
+from reservation_collector import (
+    DAILY_HOURS, SpaceLoginRequired, capture_reservations, enter_space, reservation_due_at,
+)
 
 TZ = ZoneInfo('Asia/Shanghai')
 DAILY_COLLECTION_TIME = (2, 10)
@@ -35,10 +38,24 @@ MESSAGES = {
     'upload': '上传失败，原课表未被替换',
     'login': '人工登录模式，定时采集暂停',
 }
+BOOKING_MESSAGES = {
+    'idle': '预约采集尚未运行', 'collecting': '正在读取北大空间',
+    'ready': '预约时段已同步', 'access': '北大空间需要重新登录，保留上次预约数据',
+    'format': '教室目录或时段不匹配，保留上次预约数据',
+    'network': '未取齐预约时段，保留上次预约数据',
+    'upload': '预约上传未完成，保留上次预约数据',
+    'login': '正在登录北大空间',
+}
 
 
 def now():
     return datetime.now(TZ)
+
+
+async def start_playwright():
+    # Import and start the driver only when a browser is needed.
+    from playwright.async_api import async_playwright
+    return await async_playwright().start()
 
 
 def safe_query_record(value):
@@ -133,9 +150,11 @@ class Worker:
         if self.path.exists():
             # Corrupted state must not silently turn into a new collection schedule.
             self.state.update(json.loads(self.path.read_text()))
+        self.bookings = self.state.setdefault('reservations', {'enabled': False, 'status': 'idle'})
         self.task = None
         self.page = None
         self.context = None
+        self.playwright = None
         self.lock = asyncio.Lock()
         self.stop = asyncio.Event()
         self.diagnostic = None
@@ -156,10 +175,58 @@ class Worker:
         state['schedule_time'] = '%02d:%02d' % DAILY_COLLECTION_TIME
         state['schedule_timezone'] = str(TZ)
         state['message'] = MESSAGES.get(state['status'], '查看服务状态')
-        due = due_at(state, now())
+        at = now()
+        due = None if self.bookings['status'] == 'login' else due_at(state, at)
         state['next_attempt'] = due.isoformat() if due else None
+        booking_due = self.next_reservation(at)
+        state['reservations'] = {
+            **self.bookings,
+            'message': BOOKING_MESSAGES.get(self.bookings['status'], ''),
+            'schedule_times': [state['schedule_time'], *(f'{hour:02d}:00' for hour in DAILY_HOURS)],
+            'next_attempt': booking_due.isoformat() if booking_due else None,
+        }
         state['running'] = bool(self.task and not self.task.done())
+        state['browser_mode'] = 'on_demand'
+        state['browser_open'] = bool(self.context and self.page and not self.page.is_closed())
         return state
+
+    def next_reservation(self, at):
+        if self.state['status'] == 'login':
+            return None
+        return reservation_due_at(self.bookings, at, DAILY_COLLECTION_TIME)
+
+    async def ensure_browser(self):
+        if self.context and self.page and not self.page.is_closed():
+            return
+        await self.close_browser()
+        if self.stop.is_set():
+            raise RuntimeError('Browser cleanup requires service restart')
+        try:
+            self.playwright = await start_playwright()
+            self.context = await self.playwright.chromium.launch_persistent_context(
+                str(self.directory/'profile'), headless=False, chromium_sandbox=True,
+                locale='zh-CN', timezone_id='Asia/Shanghai',
+                viewport={'width': 1280, 'height': 900},
+                args=['--disable-dev-shm-usage', '--start-maximized'])
+            self.page = self.context.pages[0] if self.context.pages else await self.context.new_page()
+            await self.page.expose_function('pkuProgress', self.progress)
+            await self.page.expose_function('pkuQueryResult', self.query_result)
+        except BaseException:
+            await self.close_browser()
+            raise
+
+    async def close_browser(self):
+        context, playwright = self.context, self.playwright
+        self.context = self.page = self.playwright = None
+        # Close the context first so Chromium flushes the existing private profile.
+        # A failed cleanup exits the worker; systemd clears its process group.
+        for resource, method in ((context, 'close'), (playwright, 'stop')):
+            if resource is not None:
+                try:
+                    await asyncio.wait_for(getattr(resource, method)(), timeout=10)
+                except Exception:
+                    print('浏览器资源释放未完成，将重启采集服务清理进程。', flush=True)
+                    self.stop.set()
 
     def start_collection(self, trigger='manual'):
         if self.task and not self.task.done():
@@ -206,10 +273,12 @@ class Worker:
             self.state['query_issues'].append(record)
         self.save_diagnostic()
 
-    async def publish(self, snapshot):
+    async def publish(self, snapshot, *, progress=None):
         """Retry the same validated snapshot without collecting it again."""
+        if progress is None:
+            progress = self.state
         for attempt in range(3):
-            self.state['upload_attempts'] = attempt + 1
+            progress['upload_attempts'] = attempt + 1
             try:
                 return await asyncio.to_thread(upload, snapshot, self.token_path)
             except UploadFailure as error:
@@ -217,7 +286,60 @@ class Worker:
                     raise
                 await asyncio.sleep((2, 5)[attempt])
 
+    def start_reservations(self, trigger='manual'):
+        at = now()
+        # Reserve the slot before launching, so a restart cannot replay a burst.
+        state = self.bookings
+        state.update(status='collecting', last_attempt=at.isoformat(), trigger=trigger,
+                     completed=0, total=0, upload_attempts=0)
+        due = reservation_due_at({**state, 'enabled': True}, at, DAILY_COLLECTION_TIME)
+        if due and due <= at:
+            state['last_slot'] = due.isoformat()
+        self.save()
+        self.task = asyncio.create_task(self.collect_reservations())
+
+    async def collect_reservations(self):
+        state = self.bookings
+        def progress(completed, total):
+            state.update(completed=completed, total=total)
+        kind = 'network'
+        try:
+            # Close Chromium before publishing. Portal and reservation tasks
+            # share one lock and one profile, but keep independent results.
+            try:
+                await self.ensure_browser()
+                snapshot = await asyncio.wait_for(
+                    capture_reservations(self.page, now(), progress), timeout=240)
+            finally:
+                await self.close_browser()
+            kind = 'upload'
+            uploaded = await self.publish(snapshot, progress=state)
+            days = snapshot['rooms'][0]['days']
+            state.update(last_success=now().isoformat(), fetched_at=snapshot['fetched_at'],
+                         upload_skipped=bool(uploaded.get('skipped')), days=len(days),
+                         through=days[-1]['date'], slots=len(snapshot['slots']) * len(days) * len(snapshot['rooms']))
+            kind = 'ready'
+        except SpaceLoginRequired:
+            kind = 'access'
+        except UploadFailure:
+            kind = 'upload'
+        except (KeyError, TypeError, ValueError):
+            kind = 'format'
+        except Exception:
+            # Authentication redirects and raw page errors must stay private.
+            pass
+        finally:
+            state.update(status=kind, finished_at=now().isoformat())
+            self.save()
+            print(BOOKING_MESSAGES[kind], flush=True)
+
     async def collect(self):
+        try:
+            await self.collect_batch()
+        finally:
+            await self.close_browser()
+
+    async def collect_batch(self):
         kind = 'network'
         at = now()
         self.diagnostic = {'version': 2, 'started_at': at.isoformat(),
@@ -233,7 +355,9 @@ class Worker:
         self.state.pop('diagnostics_error', None)
         self.save_diagnostic()
         try:
-            # Reuse the same page and profile instead of repeatedly discarding sessions.
+            # Manual login keeps its browser until this batch; all launches reuse
+            # the same on-disk profile without exporting cookies or credentials.
+            await self.ensure_browser()
             for attempt in range(3):
                 self.state['navigation_attempts'] = attempt + 1
                 try:
@@ -319,13 +443,33 @@ class Worker:
             running = self.task and not self.task.done()
             if action == 'status':
                 return self.status()
-            if action == 'login':
+            if action in ('enable-reservations', 'disable-reservations'):
+                self.bookings['enabled'] = action == 'enable-reservations'
+                self.save()
+                return self.status()
+            if self.bookings['status'] == 'login' and action != 'finish-reservations':
+                return {'error': '请先使用 finish-reservations 结束北大空间登录'}
+            if action in ('run-reservations', 'login-reservations', 'finish-reservations'):
+                if running or self.state['status'] == 'login':
+                    return {'error': '请等待当前采集或门户登录结束'}
+                if action == 'login-reservations':
+                    self.bookings.update(status='login', login_at=now().isoformat())
+                    self.save()
+                    try:
+                        await self.ensure_browser()
+                        await enter_space(self.page, interactive=True)
+                    except Exception:
+                        return {**self.status(), 'notice': '请在远程画面确认北大空间登录状态'}
+                else:
+                    self.start_reservations('login_recovery' if action == 'finish-reservations' else 'manual')
+            elif action == 'login':
                 if running:
                     return {'error': '正在采集，请等待本次结束后再打开登录画面'}
                 self.state['status'] = 'login'
                 self.save()
                 # Stop any timed-out page script before handing control to the user.
                 try:
+                    await self.ensure_browser()
                     await self.page.goto(PORTAL, wait_until='domcontentloaded', timeout=45000)
                 except Exception:
                     return {**self.status(), 'notice': '门户页面打开失败；已保持人工模式，可通过远程画面查看'}
@@ -349,6 +493,23 @@ class Worker:
                 return {'error': '未知命令'}
             return self.status()
 
+    async def schedule(self, at):
+        if self.task and not self.task.done():
+            return
+        if self.bookings['status'] == 'login':
+            # Do not block tomorrow's portal capture if the viewer is abandoned.
+            if at >= datetime.fromisoformat(self.bookings['login_at']) + timedelta(minutes=30):
+                self.bookings['status'] = 'access'
+                await self.close_browser()
+                self.save()
+            return
+        due = due_at(self.state, at)
+        booking_due = self.next_reservation(at)
+        if due and at >= due:
+            self.start_collection('scheduled')
+        elif booking_due and at >= booking_due:
+            self.start_reservations('scheduled')
+
     async def client(self, reader, writer):
         try:
             raw = await asyncio.wait_for(reader.readline(), timeout=5)
@@ -365,42 +526,34 @@ class Worker:
             await writer.wait_closed()
 
     async def serve(self):
-        from playwright.async_api import async_playwright
-        async with async_playwright() as playwright:
-            self.context = await playwright.chromium.launch_persistent_context(
-                str(self.directory/'profile'), headless=False, chromium_sandbox=True,
-                locale='zh-CN', timezone_id='Asia/Shanghai',
-                viewport={'width': 1280, 'height': 900},
-                args=['--disable-dev-shm-usage', '--start-maximized'])
-            self.page = self.context.pages[0] if self.context.pages else await self.context.new_page()
-            await self.page.expose_function('pkuProgress', self.progress)
-            await self.page.expose_function('pkuQueryResult', self.query_result)
-            self.socket_path.unlink(missing_ok=True)
-            server = await asyncio.start_unix_server(self.client, path=str(self.socket_path), limit=4096)
-            self.socket_path.chmod(0o600)
-            # Preserve blocked/login state across restarts; otherwise recheck due work.
-            if self.state['status'] == 'collecting':
-                self.state['status'] = 'network'
+        self.socket_path.unlink(missing_ok=True)
+        server = await asyncio.start_unix_server(self.client, path=str(self.socket_path), limit=4096)
+        self.socket_path.chmod(0o600)
+        # Preserve blocked/login state across restarts; otherwise recheck due work.
+        if self.state['status'] == 'collecting':
+            self.state['status'] = 'network'
+        if self.bookings['status'] in ('collecting', 'login'):
+            self.bookings['status'] = 'network' if self.bookings['status'] == 'collecting' else 'access'
+        try:
             self.save()
-            self.context.on('close', lambda *_: self.stop.set())
+            async with server:
+                if self.state['status'] == 'login':
+                    await self.command('login')
+                while not self.stop.is_set():
+                    async with self.lock:
+                        await self.schedule(now())
+                    try:
+                        await asyncio.wait_for(self.stop.wait(), timeout=5)
+                    except asyncio.TimeoutError:
+                        pass
+        finally:
             try:
-                async with server:
-                    while not self.stop.is_set():
-                        async with self.lock:
-                            at = now()
-                            due = due_at(self.state, at)
-                            if due and at >= due and not (self.task and not self.task.done()):
-                                self.start_collection('scheduled')
-                        try:
-                            await asyncio.wait_for(self.stop.wait(), timeout=5)
-                        except asyncio.TimeoutError:
-                            pass
-            finally:
                 if self.task and not self.task.done():
                     self.task.cancel()
                     with contextlib.suppress(asyncio.CancelledError):
                         await self.task
-                await self.context.close()
+            finally:
+                await self.close_browser()
                 self.socket_path.unlink(missing_ok=True)
 
 
@@ -417,7 +570,8 @@ def control(path, action):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('action', choices=['serve', 'status', 'run', 'login', 'finish-login', 'enable', 'disable'])
+    parser.add_argument('action', choices=['serve', 'status', 'run', 'login', 'finish-login', 'enable', 'disable',
+        'run-reservations', 'enable-reservations', 'disable-reservations', 'login-reservations', 'finish-reservations'])
     parser.add_argument('--state-dir', type=Path, default=Path('/var/lib/pku-classrooms-collector'))
     parser.add_argument('--socket', type=Path, default=Path('/run/pku-classrooms-collector/control.sock'))
     parser.add_argument('--core', type=Path, default=Path(__file__).with_name('collector-core.js'))
