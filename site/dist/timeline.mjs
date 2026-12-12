@@ -8,6 +8,7 @@ export function timelineScale(periods, rooms) {
       points.add(minute(room.access.hours.open));
       points.add(minute(room.access.hours.close));
     }
+    for(const slot of room.reservation?.slots||[]) {points.add(slot.start);points.add(slot.end);}
     for(const window of room.windows)for(const time of window)points.add(time);
   }
   const ticks=[...points].sort((a,b)=>a-b);

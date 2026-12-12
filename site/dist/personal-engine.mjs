@@ -120,7 +120,7 @@ export function hasCompleteClassroomData(snapshot,date,today=beijingNow().date) 
 
 export function prepareStudyDay(date,snapshot,config,today=beijingNow().date) {
   const complete=hasCompleteClassroomData(snapshot,date,today);
-  return {complete,config,rooms:complete?roomsFor(snapshot,config||{buildings:{}},date,true):[]};
+  return {complete,config,rooms:complete?roomsFor(snapshot,config||{buildings:{}},date,true).filter(room=>!room.requiresReservation):[]};
 }
 
 export function recommend(gap,date,snapshot,config,preference='balanced',today=beijingNow().date,choice=null,filter=null) {

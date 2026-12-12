@@ -12,6 +12,7 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
+from reservation_store import with_reservations
 from snapshot_store import complete, coverage, latest_complete, save_snapshot
 from personal_api import PersonalAPI
 
@@ -117,7 +118,7 @@ class MobileAPI:
                 snapshot = latest_complete(self.data_dir)
             except ValueError:
                 return reply(503, {'error':'尚未上传课表，请先使用 Via 同步脚本或 Chrome 采集扩展同步'})
-            return reply(200, {'snapshot':snapshot, 'config':json.loads((self.root/'config/opening_hours.json').read_text()),
+            return reply(200, {'snapshot':with_reservations(snapshot, self.root, self.data_dir), 'config':json.loads((self.root/'config/opening_hours.json').read_text()),
                                'research':json.loads((self.root/'config/research.json').read_text()),
                                'collector':self.status(snapshot), 'sync_mode':'mobile'})
         return reply(404, {'error':'接口不存在'})

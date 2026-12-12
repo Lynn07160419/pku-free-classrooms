@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="/campus-access.css">
   <link rel="stylesheet" href="/theme.css?v=20261208-labels">
   <link rel="stylesheet" href="/motion.css?v=20261201">
+<link rel="stylesheet" href="/reservations.css?v=20261212">
 </head>
 <body class="classrooms-page">
 <nav class="site-switcher" aria-label="站点切换">
@@ -94,6 +95,7 @@
   <div class="result-views segmented-control" role="group" aria-label="教室视图"><button type="button" data-result-view="list">列表</button><button type="button" data-result-view="timeline">时间表</button></div>
   <div class="result-availability">
     <div class="result-summary">
+      <label class="room-type-filter"><span class="sr-only">教室类型</span><select id="room-kind" aria-label="教室类型"><option value="all">全部教室</option><option value="walkin">免预约教室</option><option value="reservation">预约教室</option></select></label>
       <span id="building-count" role="status" hidden></span>
       <a id="transfer-link" class="text-button" href="#plans" hidden>换教室方案</a>
     </div>
@@ -101,6 +103,7 @@
     <label id="only-free-control" class="only-free"><input id="only-free" type="checkbox"><span id="only-free-label">只看可用</span></label>
   </div>
 </div>
+<p class="reservation-note" id="reservation-note" hidden></p>
 <section id="results" tabindex="-1" aria-label="查询结果"><div class="empty">正在加载教室信息…</div></section>
 <section id="plans" aria-labelledby="plans-title" hidden>
   <div class="plan-heading">

@@ -1,6 +1,7 @@
 // Verified mappings override numbering estimates used for filtering and personal ranking.
 // Estimates never populate the transfer planner's verified room.floor field.
 export function floorInfo(room, config) {
+  if(room.requiresReservation&&room.floor)return {key:String(room.floor),inferred:false};
   const mapped = config.room_floors?.[room.building]?.[room.room];
   if (mapped !== undefined && mapped !== null && String(mapped).trim()) {
     return {key: String(mapped), inferred: false};

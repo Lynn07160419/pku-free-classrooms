@@ -1,0 +1,269 @@
+{
+  "schema_version": 1,
+  "source": "https://bdkj.pku.edu.cn/space",
+  "fetched_at": null,
+  "timezone": "Asia/Shanghai",
+  "slots": [
+    {
+      "start": "08:00",
+      "end": "08:50"
+    },
+    {
+      "start": "09:00",
+      "end": "09:50"
+    },
+    {
+      "start": "10:10",
+      "end": "11:00"
+    },
+    {
+      "start": "11:10",
+      "end": "12:00"
+    },
+    {
+      "start": "13:00",
+      "end": "13:50"
+    },
+    {
+      "start": "14:00",
+      "end": "14:50"
+    },
+    {
+      "start": "15:10",
+      "end": "16:00"
+    },
+    {
+      "start": "16:10",
+      "end": "17:00"
+    },
+    {
+      "start": "17:10",
+      "end": "18:00"
+    },
+    {
+      "start": "18:40",
+      "end": "19:30"
+    },
+    {
+      "start": "19:40",
+      "end": "20:30"
+    },
+    {
+      "start": "20:40",
+      "end": "21:30"
+    },
+    {
+      "start": "21:40",
+      "end": "22:30"
+    }
+  ],
+  "rules": [
+    "申请教室必须 3 人或以上。还未使用的申请（含参与）达到 2 次后不能再申请。",
+    "预约开始前 5 分钟至开始后 15 分钟内，任意 3 人刷学生卡签到激活；未签到会记录个人信用，未按时激活视为放弃并记录所有人信用。",
+    "无法前往需提前 1 小时取消；结束前 5 分钟准备离开，超时无法刷卡开门。",
+    "预约以 1 个时段为单位，最长 2 个时段；同时最多 2 个待执行预约；两次预约至少间隔 1 个时段。",
+    "以服务器时间为准，请在签到窗口内刷卡签到。"
+  ],
+  "rooms": [
+    {
+      "building": "二教",
+      "room": "514",
+      "cap": 10,
+      "floor": 5,
+      "minimum_people": 3,
+      "days": []
+    },
+    {
+      "building": "二教",
+      "room": "516",
+      "cap": 14,
+      "floor": 5,
+      "minimum_people": 3,
+      "days": []
+    },
+    {
+      "building": "二教",
+      "room": "518",
+      "cap": 10,
+      "floor": 5,
+      "minimum_people": 3,
+      "days": []
+    },
+    {
+      "building": "二教",
+      "room": "521",
+      "cap": 12,
+      "floor": 5,
+      "minimum_people": 3,
+      "days": []
+    },
+    {
+      "building": "二教",
+      "room": "523",
+      "cap": 10,
+      "floor": 5,
+      "minimum_people": 3,
+      "days": []
+    },
+    {
+      "building": "二教",
+      "room": "524",
+      "cap": 12,
+      "floor": 5,
+      "minimum_people": 3,
+      "days": []
+    },
+    {
+      "building": "二教",
+      "room": "526",
+      "cap": 10,
+      "floor": 5,
+      "minimum_people": 3,
+      "days": []
+    },
+    {
+      "building": "二教",
+      "room": "528",
+      "cap": 12,
+      "floor": 5,
+      "minimum_people": 3,
+      "days": []
+    },
+    {
+      "building": "二教",
+      "room": "529",
+      "cap": 16,
+      "floor": 5,
+      "minimum_people": 3,
+      "days": []
+    },
+    {
+      "building": "二教",
+      "room": "530",
+      "cap": 12,
+      "floor": 5,
+      "minimum_people": 3,
+      "days": []
+    },
+    {
+      "building": "四教",
+      "room": "503",
+      "cap": 18,
+      "floor": 5,
+      "minimum_people": 3,
+      "days": []
+    },
+    {
+      "building": "四教",
+      "room": "504",
+      "cap": 18,
+      "floor": 5,
+      "minimum_people": 3,
+      "days": []
+    },
+    {
+      "building": "四教",
+      "room": "505",
+      "cap": 18,
+      "floor": 5,
+      "minimum_people": 3,
+      "days": []
+    },
+    {
+      "building": "四教",
+      "room": "506",
+      "cap": 18,
+      "floor": 5,
+      "minimum_people": 3,
+      "days": []
+    },
+    {
+      "building": "四教",
+      "room": "507",
+      "cap": 18,
+      "floor": 5,
+      "minimum_people": 3,
+      "days": []
+    },
+    {
+      "building": "四教",
+      "room": "509",
+      "cap": 18,
+      "floor": 5,
+      "minimum_people": 3,
+      "days": []
+    },
+    {
+      "building": "四教",
+      "room": "511",
+      "cap": 18,
+      "floor": 5,
+      "minimum_people": 3,
+      "days": []
+    },
+    {
+      "building": "地学",
+      "room": "301",
+      "cap": 5,
+      "floor": 3,
+      "minimum_people": 3,
+      "days": []
+    },
+    {
+      "building": "地学",
+      "room": "302",
+      "cap": 5,
+      "floor": 3,
+      "minimum_people": 3,
+      "days": []
+    },
+    {
+      "building": "地学",
+      "room": "309",
+      "cap": 5,
+      "floor": 3,
+      "minimum_people": 3,
+      "days": []
+    },
+    {
+      "building": "地学",
+      "room": "310",
+      "cap": 5,
+      "floor": 3,
+      "minimum_people": 3,
+      "days": []
+    },
+    {
+      "building": "地学",
+      "room": "311",
+      "cap": 5,
+      "floor": 3,
+      "minimum_people": 3,
+      "days": []
+    },
+    {
+      "building": "地学",
+      "room": "312",
+      "cap": 5,
+      "floor": 3,
+      "minimum_people": 3,
+      "days": []
+    },
+    {
+      "building": "地学",
+      "room": "320",
+      "cap": 5,
+      "floor": 3,
+      "minimum_people": 3,
+      "days": []
+    },
+    {
+      "building": "地学",
+      "room": "321",
+      "cap": 5,
+      "floor": 3,
+      "minimum_people": 3,
+      "days": []
+    }
+  ]
+}
