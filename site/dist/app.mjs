@@ -405,7 +405,7 @@ function render(){
     $('building-count').textContent=o.roomKind==='reservation'?`${bookable} / ${rooms.length} 间可预约`:bookable?`${walkin} 间可自习 · ${bookable} 间可预约`:`${walkin} / ${rooms.length} 间可用`;
     const hasReservations=rooms.some(r=>r.requiresReservation);
     $('reservation-note').hidden=!hasReservations;
-    $('reservation-note').textContent=hasReservations?`预约至少 3 人 · ${capturedTime(data.snapshot.reservations?.fetched_at)} 采集`:'';
+    $('reservation-note').textContent=hasReservations?`预约教室至少 3 人 · ${capturedTime(data.snapshot.reservations?.fetched_at)} 采集`:'';
     $('only-free-label').textContent=o.roomKind==='reservation'?'只看可预约':mode==='range'?'只看全程可用':'只看可用';
     $('timeline-legend').firstElementChild.textContent=o.roomKind==='reservation'?'可预约':hasReservations?'可用 / 可预约':'可用';
     renderPlans(plans,walkin,o.end!==null&&o.roomKind!=='reservation');
