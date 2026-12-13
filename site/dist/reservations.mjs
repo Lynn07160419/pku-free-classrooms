@@ -6,7 +6,7 @@ export function reservationBadge(room){
 }
 function daySchedule(slots,states){
   const periods=reservationPeriods(slots,states);
-  if(!periods.length)return '<p>这一天的预约数据尚未更新，可前往北大空间查看。</p>';
+  if(!periods.length)return '<p>当天预约数据尚未更新。</p>';
   const groups={上午:[],下午:[],晚上:[]};
   for(const {start,end,state} of periods){
     const group=start<'12:00'?'上午':start<'18:00'?'下午':'晚上';
@@ -31,8 +31,7 @@ export function showReservation(room,capture,date){
     <div class="reservation-body"><p class="reservation-intro">${room.cap} 座 · ${room.minimum_people} 人起约 · 单次最多 2 节</p>
     <label class="reservation-date">预约日期 <select aria-label="预约日期"></select></label>
     <div class="reservation-slots" aria-live="polite"></div>
-    <details class="reservation-rules"><summary>预约与签到规则</summary><ul>${capture.rules.map(rule=>`<li>${esc(rule)}</li>`).join('')}</ul></details></div>
-    <footer><a class="reservation-book" href="https://bdkj.pku.edu.cn/space" target="_blank" rel="noopener noreferrer">去北大空间预约<span class="sr-only">（在新标签页打开）</span></a></footer>`;
+    <details class="reservation-rules"><summary>预约与签到规则</summary><ul>${capture.rules.map(rule=>`<li>${esc(rule)}</li>`).join('')}</ul></details></div>`;
   const select=dialog.querySelector('select');
   function showSlots(){
     const day=info.days.find(d=>d.date===select.value);

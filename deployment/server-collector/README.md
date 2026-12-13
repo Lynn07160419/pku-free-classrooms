@@ -2,7 +2,7 @@
 
 每日 **02:10** 先采集普通教室，完成后再采集北大空间的预约教室。预约教室另在 **08:00、11:00、14:00、17:00、20:00、23:00** 采集。时间均为北京时间。两项任务分别启停、独立发布，共用一个按需启动的浏览器。详见[普通教室验收](../verification-daily-0210-2026-11-07.md)和[预约教室运维说明](../reservation-classrooms.md)。
 
-用 `sudo pku-browser status` 查看两项任务。顶层字段属于普通教室，`reservations` 属于预约教室。预约教室可用 `enable-reservations`、`disable-reservations` 和 `run-reservations` 启用、暂停和手动采集。首次登录或重新登录使用 `login-reservations`，按下文的 SSH 隧道方式进入北大空间，完成后执行 `finish-reservations`。需要事先部署支持预约上传的 API 和对应的教室目录。
+用 `sudo pku-browser status` 查看两项任务。顶层字段属于普通教室，`reservations` 属于预约教室。预约教室可用 `enable-reservations`、`disable-reservations` 和 `run-reservations` 启用、暂停和手动采集。首次登录或重新登录使用 `login-reservations`，按下文的 SSH 隧道方式进入北大空间。运行 `sudo pku-browser wait-reservations` 后，教室列表显示时会自动关闭远程画面并采集，也可用 `finish-reservations` 手动确认。需要事先部署支持预约上传的 API 和对应的教室目录。
 
 独立安装在 `/opt/pku-classrooms-collector`。安装不覆盖现有 Nginx、课表 API、历史课表或其他网站；采集成功后通过原上传接口发布新课表。
 浏览器进程组内存软限制 512 MiB、硬限制 640 MiB。使用固定的私有浏览器 profile，禁止同时启动另一个实例占用同一目录。

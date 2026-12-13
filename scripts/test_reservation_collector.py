@@ -232,3 +232,36 @@ class BookingWorkerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.worker.bookings['status'], 'access')
         self.assertIsNotNone(self.worker.status()['next_attempt'])
         self.worker.close_browser.assert_awaited_once()
+        self.assertIn('error', await self.worker.command('finish-reservations'))
+        self.assertIsNone(self.worker.task)
+
+    async def test_manual_sign_in_only_reports_a_visible_room_list(self):
+        worker = self.worker
+        worker.context = Mock()
+        worker.page = page = Mock(url='https://example.test/login?state=private-value')
+        page.is_closed.return_value = False
+        self.assertNotIn('room_list_visible', (await worker.command('status'))['reservations'])
+        with patch('server_collector.enter_space', new=AsyncMock()):
+            await worker.command('login-reservations')
+        for address in (page.url, SPACE.replace('/space','/login'), SPACE.replace('/space','/home')):
+            page.url = address
+            state = await worker.command('status')
+            self.assertNotIn('private-value', str(state))
+            self.assertFalse(state['reservations']['room_list_visible'])
+        page.locator.assert_not_called()
+        page.url = SPACE
+        panel = page.locator.return_value.first
+        panel.is_visible = AsyncMock(side_effect=[RuntimeError('navigating'), False, True])
+        for expected in (False, False, True):
+            state = await worker.command('status')
+            self.assertEqual(state['reservations']['room_list_visible'], expected)
+        self.assertNotIn('room_list_visible', worker.bookings)
+        self.assertIsNone(worker.task)
+        sample = dict(fetched_at=self.at.isoformat(), rooms=[{'days':[{'date':'2026-12-20'}]}], slots=[{}])
+        with patch('server_collector.capture_reservations',return_value=sample):
+            await worker.command('finish-reservations')
+            await worker.task
+        self.assertEqual(worker.bookings['trigger'], 'login_recovery')
+        self.assertEqual(worker.bookings['status'], 'ready')
+        self.assertIn('error', await worker.command('finish-reservations'))
+        worker.publish.assert_awaited_once()

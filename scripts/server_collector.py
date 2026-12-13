@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 from snapshot_store import BUILDINGS, complete, coverage
 from reservation_collector import (
     DAILY_HOURS, SpaceAccessDenied, SpaceLoginRequired, SpaceRedirectIncomplete,
-    capture_reservations, enter_space, reservation_due_at,
+    PANEL, capture_reservations, enter_space, reservation_due_at, space_page,
 )
 
 TZ = ZoneInfo('Asia/Shanghai')
@@ -449,7 +449,16 @@ class Worker:
         async with self.lock:
             running = self.task and not self.task.done()
             if action == 'status':
-                return self.status()
+                result = self.status()
+                # The desktop helper may finish a manual sign-in only after the
+                # normal room list appears. Never inspect the identity page.
+                if self.bookings['status'] == 'login' and result['browser_open']:
+                    ready = False
+                    with contextlib.suppress(Exception):
+                        if space_page(self.page.url) == 'space':
+                            ready = await asyncio.wait_for(self.page.locator(PANEL).first.is_visible(), 2)
+                    result['reservations']['room_list_visible'] = ready
+                return result
             if action in ('enable-reservations', 'disable-reservations'):
                 self.bookings['enabled'] = action == 'enable-reservations'
                 self.save()
@@ -459,6 +468,8 @@ class Worker:
             if action in ('run-reservations', 'login-reservations', 'finish-reservations'):
                 if running or self.state['status'] == 'login':
                     return {'error': '请等待当前采集或门户登录结束'}
+                if action == 'finish-reservations' and self.bookings['status'] != 'login':
+                    return {'error': '本次登录已结束，无需重复采集'}
                 if action == 'login-reservations':
                     self.bookings.update(status='login', login_at=now().isoformat())
                     self.save()

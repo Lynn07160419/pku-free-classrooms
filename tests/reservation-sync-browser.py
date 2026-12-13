@@ -135,6 +135,8 @@ async def check(browser, folder):
     assert await labels.all_text_contents() == ['可预约','不可预约'] + ['可预约']*11
     await dialog.locator('select').select_option('2026-12-20')
     await dialog.locator('.reservation-rules summary').click()
+    assert await dialog.locator('.reservation-rules li').count() == len(CATALOG['rules'])
+    assert await dialog.locator('a, [role="link"], footer').count() == 0
     at += timedelta(hours=3)
     snapshot['fetched_at'] = at.isoformat()
     for row in snapshot['rooms']:
@@ -174,6 +176,8 @@ async def check(browser, folder):
     assert '没有全程空闲' not in await page.locator('#plans').inner_text()
     await page.locator('[data-reservation="四教-504"]').click()
     assert '单次最多 2 节' in await dialog.locator('.reservation-intro').inner_text()
+    assert await dialog.locator('a, [role="link"], footer').count() == 0
+    assert await page.locator('[href*="bdkj.pku.edu.cn"]').count() == 0
     print('Full-day booking matches count alongside walk-in rooms with a separate booking rule')
     await context.close()
 

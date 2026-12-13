@@ -260,4 +260,5 @@ async def capture_reservations(page, started, progress):
         'fetched_at': started.astimezone(BEIJING).isoformat(timespec='seconds'),
         'slots': catalog['slots'], 'rooms': rooms,
     })
-    return {**clean, 'kind': 'reservations'}
+    # The upload validates the source URL. The public catalog uses only its name.
+    return {**clean, 'kind': 'reservations', 'source': SPACE}

@@ -4,18 +4,32 @@ set -euo pipefail
 if [[ $(id -u) != 0 ]]; then echo '请在服务器终端用 sudo 运行。'; exit 1; fi
 collector_root=/opt/pku-classrooms-collector
 ctl() { "$collector_root/venv/bin/python" "$collector_root/server_collector.py" "$@"; }
-reservation_login_open() {
+reservation_login_state() {
   ctl status | python3 -c '
 import json,sys
 state=json.load(sys.stdin)
-sys.exit(0 if state.get("reservations",{}).get("status")=="login"
-         and state.get("browser_open") and not state.get("running")
-         and state.get("status")!="login" else 1)'
+booking=state.get("reservations",{})
+if (booking.get("status")!="login" or not booking.get("login_at") or not state.get("browser_open")
+        or state.get("running") or state.get("status")=="login"):
+    sys.exit(1)
+print(booking["login_at"], "ready" if booking.get("room_list_visible") else "waiting")'
 }
+reservation_login_open() { reservation_login_state >/dev/null; }
 case "${1:-status}" in
   status) ctl status ;;
-  run|finish-login|run-reservations|finish-reservations)
-    if [[ $1 == finish-reservations ]] && ! reservation_login_open; then
+  run|finish-login|run-reservations|finish-reservations|wait-reservations)
+    if [[ $1 == wait-reservations ]]; then
+      # Stop if this login expires or is replaced. The worker owns the timeout.
+      current=$(reservation_login_state) || exit 1
+      started=${current% *}
+      while [[ $current == "$started waiting" ]]; do
+        sleep 3
+        current=$(reservation_login_state) || exit 1
+      done
+      [[ $current == "$started ready" ]] || exit 1
+      echo '已看到教室列表，正在关闭远程画面并同步预约时段。' >&2
+      set -- finish-reservations
+    elif [[ $1 == finish-reservations ]] && ! reservation_login_open; then
       echo '登录窗口已关闭或采集已经开始。' >&2
       exit 1
     fi
@@ -85,5 +99,5 @@ case "${1:-status}" in
     systemctl stop pku-browser-view.service pku-browser-vnc.service pku-browser-display.service
     echo '服务器采集已停用，保留登录状态与课表；原手机和 Chrome 同步不受影响。'
     ;;
-  *) echo '用法：pku-browser status|run|login|finish-login|enable-daily|disable-daily|stop|run-reservations|login-reservations|finish-reservations|enable-reservations|disable-reservations'; exit 2 ;;
+  *) echo '用法：pku-browser status|run|login|finish-login|enable-daily|disable-daily|stop|run-reservations|login-reservations|wait-reservations|finish-reservations|enable-reservations|disable-reservations'; exit 2 ;;
 esac
