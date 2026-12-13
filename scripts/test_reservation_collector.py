@@ -1,13 +1,18 @@
 import asyncio
 import copy
+import io
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
-from reservation_collector import SpaceLoginRequired, check_card, parse_week, reservation_due_at
-from reservation_store import released_dates
+from reservation_collector import (
+    SpaceAccessDenied, SpaceLoginRequired, SpaceRedirectIncomplete,
+    check_card, enter_space, parse_week, reservation_due_at,
+)
+from reservation_store import SPACE, released_dates
 from server_collector import DAILY_COLLECTION_TIME, TZ, Worker
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -77,6 +82,77 @@ class ReservationDates(unittest.TestCase):
                 parse_week(wrong, '514', dates, slots)
 
 
+class SpaceEntryTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.page = Mock(url=SPACE)
+        self.page.is_closed.return_value = False
+        self.page.goto = AsyncMock(return_value=Mock(status=200))
+        self.page.wait_for_url = AsyncMock(side_effect=TimeoutError('private-url'))
+        self.link = Mock(count=AsyncMock(return_value=1), click=AsyncMock())
+        self.prompt = Mock(count=AsyncMock(return_value=0))
+        self.page.locator.side_effect = lambda selector: self.link if selector.startswith('a.') else self.prompt
+
+    async def test_direct_entry_does_not_start_sign_in(self):
+        await enter_space(self.page)
+        self.page.goto.assert_awaited_once()
+        self.link.click.assert_not_awaited()
+
+    async def test_redirect_timeout_is_not_proof_that_login_expired(self):
+        self.page.url = 'https://example.test/redirect?state=private-value'
+        with redirect_stdout(io.StringIO()) as output, self.assertRaises(SpaceRedirectIncomplete):
+            await enter_space(self.page)
+        self.assertNotIn('private', output.getvalue())
+        self.assertNotIn('example.test', output.getvalue())
+        self.page.goto.assert_awaited_once()
+
+    async def test_login_form_requires_user_input_and_is_never_retried(self):
+        self.page.url = SPACE.replace('/space', '/login')
+        async def request_login(**kwargs):
+            self.page.url = 'https://example.test/sign-in'
+        self.link.click.side_effect = request_login
+        self.prompt.count.return_value = 1
+        with self.assertRaises(SpaceLoginRequired):
+            await enter_space(self.page)
+        self.link.click.assert_awaited_once()
+        self.page.goto.assert_awaited_once()
+
+    async def test_interactive_login_hands_control_to_the_user(self):
+        self.page.url = SPACE.replace('/space', '/login')
+        await enter_space(self.page, interactive=True)
+        self.link.click.assert_awaited_once()
+        self.page.wait_for_url.assert_not_awaited()
+        self.prompt.count.assert_not_awaited()
+
+    async def test_home_redirect_stops_if_the_room_list_is_unreachable(self):
+        self.page.url = SPACE.replace('/space', '/home')
+        with self.assertRaises(SpaceRedirectIncomplete):
+            await enter_space(self.page)
+        self.assertEqual(self.page.goto.await_count, 2)
+        self.link.click.assert_not_awaited()
+
+    async def test_late_home_page_opens_space_once(self):
+        self.page.url = SPACE.replace('/space', '/login')
+        async def late_home(*args, **kwargs):
+            self.page.url = SPACE.replace('/space', '/home/')
+            raise TimeoutError()
+        async def visit(*args, **kwargs):
+            if self.page.goto.await_count == 2:
+                self.page.url = SPACE
+            return Mock(status=200)
+        self.page.goto.side_effect = visit
+        self.page.wait_for_url.side_effect = late_home
+        await enter_space(self.page)
+        self.assertEqual(self.page.goto.await_count, 2)
+        self.link.click.assert_awaited_once()
+
+    async def test_http_statuses_distinguish_authentication_denial_and_outage(self):
+        for code, error in [(401, SpaceLoginRequired), (403, SpaceAccessDenied), (503, OSError)]:
+            with self.subTest(code=code), self.assertRaises(error):
+                self.page.goto.return_value = Mock(status=code)
+                await enter_space(self.page)
+        self.link.click.assert_not_awaited()
+
+
 class BookingWorkerTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -133,6 +209,20 @@ class BookingWorkerTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('private-url', self.worker.path.read_text())
         self.worker.publish.assert_not_awaited()
         self.worker.close_browser.assert_awaited_once()
+
+    async def test_entry_failures_have_distinct_messages_and_preserve_the_next_slot(self):
+        for failure, status in [(SpaceRedirectIncomplete, 'redirect'), (SpaceAccessDenied, 'denied')]:
+            with self.subTest(status=status), patch('server_collector.capture_reservations',
+                                                   side_effect=failure('private-url')):
+                await self.worker.command('run-reservations')
+                await self.worker.task
+                booking = self.worker.status()['reservations']
+                self.assertEqual(booking['status'], status)
+                self.assertNotIn('重新登录', booking['message'])
+                self.assertEqual(booking['last_success'], 'old')
+                self.assertEqual(booking['next_attempt'], MONDAY.replace(hour=8).isoformat())
+                self.assertNotIn('private-url', self.worker.path.read_text())
+        self.worker.publish.assert_not_awaited()
 
     async def test_abandoned_booking_login_releases_browser_and_resumes_scheduling(self):
         with patch('server_collector.enter_space', new=AsyncMock()):

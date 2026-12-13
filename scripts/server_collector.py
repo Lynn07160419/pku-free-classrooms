@@ -18,7 +18,8 @@ from zoneinfo import ZoneInfo
 
 from snapshot_store import BUILDINGS, complete, coverage
 from reservation_collector import (
-    DAILY_HOURS, SpaceLoginRequired, capture_reservations, enter_space, reservation_due_at,
+    DAILY_HOURS, SpaceAccessDenied, SpaceLoginRequired, SpaceRedirectIncomplete,
+    capture_reservations, enter_space, reservation_due_at,
 )
 
 TZ = ZoneInfo('Asia/Shanghai')
@@ -41,6 +42,8 @@ MESSAGES = {
 BOOKING_MESSAGES = {
     'idle': '预约采集尚未运行', 'collecting': '正在读取北大空间',
     'ready': '预约时段已同步', 'access': '北大空间需要重新登录，保留上次预约数据',
+    'redirect': '北大空间页面跳转未完成，保留上次预约数据',
+    'denied': '北大空间拒绝访问，保留上次预约数据',
     'format': '教室目录或时段不匹配，保留上次预约数据',
     'network': '未取齐预约时段，保留上次预约数据',
     'upload': '预约上传未完成，保留上次预约数据',
@@ -321,6 +324,10 @@ class Worker:
             kind = 'ready'
         except SpaceLoginRequired:
             kind = 'access'
+        except SpaceAccessDenied:
+            kind = 'denied'
+        except SpaceRedirectIncomplete:
+            kind = 'redirect'
         except UploadFailure:
             kind = 'upload'
         except (KeyError, TypeError, ValueError):
@@ -331,7 +338,7 @@ class Worker:
         finally:
             state.update(status=kind, finished_at=now().isoformat())
             self.save()
-            print(BOOKING_MESSAGES[kind], flush=True)
+            print(BOOKING_MESSAGES[kind], state['trigger'], '已读取', state['completed'], '间', flush=True)
 
     async def collect(self):
         try:

@@ -37,36 +37,66 @@ class SpaceLoginRequired(Exception):
     pass
 
 
-def on_space(page):
-    url = urlsplit(page.url)
-    return url.scheme == 'https' and url.hostname == 'bdkj.pku.edu.cn' and url.path.rstrip('/') == '/space'
+class SpaceAccessDenied(Exception):
+    pass
+
+
+class SpaceRedirectIncomplete(Exception):
+    pass
+
+
+def space_page(address):
+    """Return only a fixed page category. Redirect URLs can contain private data."""
+    url = urlsplit(address)
+    if url.scheme != 'https' or url.hostname != 'bdkj.pku.edu.cn':
+        return 'other'
+    return {'/space': 'space', '/home': 'home', '/login': 'login'}.get(url.path.rstrip('/'), 'other')
+
+
+async def visit_space(page):
+    response = await page.goto(SPACE, wait_until='domcontentloaded', timeout=25000)
+    if response and response.status == 401:
+        raise SpaceLoginRequired
+    if response and response.status == 403:
+        raise SpaceAccessDenied
+    if response and response.status >= 400:
+        raise OSError('space unavailable')
+
+
+async def check_space_page(page):
+    kind = space_page(page.url)
+    if kind == 'space':
+        return
+    # Only check whether a login form is visible. Never read form values.
+    if kind == 'login' or await page.locator('input[type="password"]:visible').count():
+        raise SpaceLoginRequired
+    raise SpaceRedirectIncomplete
 
 
 async def enter_space(page, *, interactive=False):
-    """Follow the standard sign-in link once if university SSO is still active."""
-    response = await page.goto(SPACE, wait_until='domcontentloaded', timeout=25000)
-    if response and response.status >= 500:
-        raise OSError('space unavailable')
-    url = urlsplit(page.url)
-    if url.scheme == 'https' and url.hostname == 'bdkj.pku.edu.cn' and url.path == '/login':
+    """Follow the normal sign-in link once. Leave any actual sign-in to the user."""
+    await visit_space(page)
+    initial = space_page(page.url)
+    print('北大空间入口', initial, flush=True)
+    if initial == 'login':
         link = page.locator('a.ph-login-btn[href="/oauth"]')
-        if await link.count() == 1:
-            await link.click(timeout=12000)
-            if interactive:
-                return
-            # The authorization page can do several client-side redirects.
-            try:
-                await page.wait_for_url(
-                    lambda dest: urlsplit(dest).hostname == 'bdkj.pku.edu.cn'
-                    and urlsplit(dest).path.rstrip('/') in ('/space', '/home'),
-                    wait_until='domcontentloaded', timeout=18000)
-            except Exception:
-                if not on_space(page):
-                    raise SpaceLoginRequired from None
-            if not on_space(page):
-                await page.goto(SPACE, wait_until='domcontentloaded', timeout=25000)
-    if not on_space(page):
-        raise SpaceLoginRequired
+        if await link.count() != 1:
+            raise SpaceLoginRequired
+        await link.click(timeout=12000)
+        if interactive:
+            return
+    if not interactive and initial in ('login', 'other'):
+        try:
+            await page.wait_for_url(lambda dest: space_page(dest) in ('space', 'home'),
+                                    wait_until='domcontentloaded', timeout=18000)
+        except Exception:
+            if page.is_closed():
+                raise
+            # Classify the actual landing page below, including a late return to /home.
+            print('北大空间跳转未按时完成', space_page(page.url), flush=True)
+    if space_page(page.url) == 'home':
+        await visit_space(page)
+    await check_space_page(page)
 
 
 # Read only fields shown on the room card. No application records or user details.
@@ -194,9 +224,13 @@ async def capture_reservations(page, started, progress):
     catalog = json.loads(catalog_path.read_text())
     dates = released_dates(started)
     await enter_space(page)
-    await page.wait_for_load_state('load', timeout=20000)
     panels = page.locator(PANEL)
-    await panels.first.wait_for(state='visible', timeout=10000)
+    try:
+        await page.wait_for_load_state('load', timeout=20000)
+        await panels.first.wait_for(state='visible', timeout=10000)
+    except Exception:
+        await check_space_page(page)
+        raise
     buildings = list(dict.fromkeys(r['building'] for r in catalog['rooms']))
     if await panels.count() != len(buildings):
         raise ValueError('Building inventory changed')
@@ -217,8 +251,7 @@ async def capture_reservations(page, started, progress):
                     room = await read_room(page, card, expected, dates, catalog['slots'])
                     break
                 except Exception:
-                    if not on_space(page):
-                        raise SpaceLoginRequired from None
+                    await check_space_page(page)
                     if attempt:
                         raise
             rooms.append(room)
