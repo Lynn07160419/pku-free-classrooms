@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {roomsFor,currentStatus,covers,planTransfers,clock} from '../site/dist/engine.mjs';
-import {reservationMatches,reservationSpans,reservationSummary} from '../site/dist/reservation-engine.mjs';
+import {reservationMatches,reservationPeriods,reservationSpans,reservationSummary} from '../site/dist/reservation-engine.mjs';
 import {timelineScale,timelineSegments} from '../site/dist/timeline.mjs';
 import {prepareStudyDay} from '../site/dist/personal-engine.mjs';
 import {floorInfo} from '../site/dist/floors.mjs';
@@ -41,6 +41,16 @@ test('a break between different statuses is not bookable',()=>{
   assert(!reservationMatches(r,480,590));
   assert(!reservationMatches(r,530));
   assert.equal(reservationSummary(r,480,590,clock).kind,'unavailable');
+});
+test('the detail view retains every source period even when the availability is continuous',()=>{
+  for(const states of ['F'.repeat(13),'UFRRRRFFFFFFF','R'.repeat(13)]){
+    const periods=reservationPeriods(slots,states);
+    assert.deepEqual(periods,slots.map(({start,end},i)=>({start,end,state:states[i]})));
+    assert.equal(periods.length,13);
+  }
+  for(const states of [undefined,'','F'.repeat(12),'FFFFFF?FFFFFF']){
+    assert.deepEqual(reservationPeriods(slots,states),[]);
+  }
 });
 test('a fully bookable day covers short breaks, lunch and dinner without altering the original periods',()=>{
   const states='F'.repeat(13),before=structuredClone(slots),r=withStates(states);

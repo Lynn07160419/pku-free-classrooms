@@ -1,15 +1,20 @@
 const minutes=time=>Number(time.slice(0,2))*60+Number(time.slice(3));
 export const reservationLabels={F:'可预约',R:'已预约',U:'不可预约'};
 
+// Keep the individual booking periods for the day view, even on an all-free day.
+export function reservationPeriods(slots,states){
+  if(typeof states!=='string'||states.length!==slots.length||!/^[FRU]+$/.test(states))return [];
+  return slots.map(({start,end},i)=>({start,end,state:states[i]}));
+}
+
 // PKU Space splits a continuous day into periods. A break belongs to a
 // span only when the two neighbouring periods have the same known state.
 export function reservationSpans(slots,states){
-  if(typeof states!=='string'||states.length!==slots.length||!/^[FRU]+$/.test(states))return [];
   const spans=[];
-  for(const [i,{start,end}] of slots.entries()){
-    const state=states[i],last=spans.at(-1);
-    if(last?.state===state)last.end=end;
-    else spans.push({start,end,state});
+  for(const period of reservationPeriods(slots,states)){
+    const last=spans.at(-1);
+    if(last?.state===period.state)last.end=period.end;
+    else spans.push(period);
   }
   return spans;
 }

@@ -124,11 +124,17 @@ async def check(browser, folder):
     await page.locator('.reservation-badge').first.click(timeout=4000)
     dialog = page.locator('.reservation-dialog')
     assert await dialog.locator('select').input_value() == '2026-12-20'
-    assert await dialog.locator('.reservation-slot').first.get_attribute('data-state') == 'R'
-    assert await dialog.locator('.reservation-slot span').all_text_contents() == [
-        '08:00–08:50', '09:00–09:50', '10:10–22:30']
-    await dialog.locator('.reservation-equipment summary').click()
-    assert '今日 5 个时段' in await dialog.locator('.reservation-equipment').inner_text()
+    times = [f"{slot['start']}–{slot['end']}" for slot in CATALOG['slots']]
+    assert await dialog.locator('.reservation-group h3').all_text_contents() == ['上午','下午','晚上']
+    assert await dialog.locator('.reservation-slot span').all_text_contents() == times
+    labels = dialog.locator('.reservation-slot strong')
+    assert await labels.all_text_contents() == ['已预约','不可预约'] + ['已预约']*11
+    assert '采集' not in await dialog.inner_text()
+    assert await dialog.locator('.reservation-equipment').count() == 0
+    await dialog.locator('select').select_option('2026-12-19')
+    assert await labels.all_text_contents() == ['可预约','不可预约'] + ['可预约']*11
+    await dialog.locator('select').select_option('2026-12-20')
+    await dialog.locator('.reservation-rules summary').click()
     at += timedelta(hours=3)
     snapshot['fetched_at'] = at.isoformat()
     for row in snapshot['rooms']:
@@ -139,10 +145,11 @@ async def check(browser, folder):
     request('/api/mobile/upload',snapshot)
     await page.evaluate("window.dispatchEvent(new Event('pageshow'))")
     await dialog.locator('.reservation-slot[data-state=F]').first.wait_for(timeout=5000)
-    assert await dialog.locator('.reservation-slot span').all_text_contents() == ['08:00–22:30']
+    assert await dialog.locator('.reservation-slot span').all_text_contents() == times
+    assert await labels.all_text_contents() == ['可预约']*13
     assert await dialog.locator('select').input_value() == '2026-12-20'
-    assert await dialog.locator('.reservation-equipment[open]').count() == 1
-    assert '12:00' in await dialog.locator('.reservation-updated').inner_text()
+    assert await dialog.locator('.reservation-rules[open]').count() == 1
+    assert '12:00' in await page.locator('#reservation-note').inner_text()
     assert await page.locator('#room-kind').input_value() == 'reservation'
     assert await page.locator('#date').input_value() == '2026-12-20'
     assert request('/api/data')['snapshot']['fetched_at'] == NOW.isoformat()

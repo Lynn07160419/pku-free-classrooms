@@ -14,31 +14,42 @@
 .timeline .segment.bookable { background: #68b493; }
 .timeline .segment.reserved { background: #bb6474; }
 .timeline .segment.unavailable { background: var(--line); }
-.reservation-dialog { box-sizing: border-box; padding: 0; width: min(36rem,calc(100% - 32px)); max-height: calc(100dvh - 32px); border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: inherit; box-shadow: 0 18px 65px #0003; }
+.reservation-dialog { box-sizing: border-box; padding: 0; width: min(40rem,calc(100% - 32px)); max-height: calc(100dvh - 32px); border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: inherit; box-shadow: 0 18px 65px #0003; }
 .reservation-dialog::backdrop { background: #17202f66; backdrop-filter: blur(3px); }
 .reservation-dialog[open] { display: flex; flex-direction: column; overflow: hidden; }
 .reservation-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 20px 24px 12px; flex: none; }
 .reservation-dialog h2 { margin: 3px 0 0; font-size: 1.375rem; }
-.reservation-eyebrow,.reservation-updated { color: var(--muted); font-size: .875rem; }
+.reservation-eyebrow { color: var(--muted); font-size: .875rem; }
 .reservation-dialog header button { flex: none; width: 44px; height: 44px; padding: 0; font-size: 1.75rem; background: transparent; color: var(--muted); border: 0; }
-.reservation-body { padding: 0 24px 16px; overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
-.reservation-intro { margin: 4px 0 8px; line-height: 1.6; }
-.reservation-updated { margin: 0 0 14px; line-height: 1.6; text-wrap: balance; }
-.reservation-date { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.reservation-date select { width: auto; min-height: 44px; font: inherit; color: inherit; background: var(--surface-subtle); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
-.reservation-slots { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 24px; margin: 12px 0; font-size: .875rem; }
-.reservation-slots:not(:has(> :nth-child(6))) { grid-template-columns: 1fr; }
-.reservation-slot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; padding: 10px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.reservation-body { container-type: inline-size; padding: 0 24px 12px; overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
+.reservation-intro { margin: 12px 0 8px; line-height: 1.6; text-wrap: balance; }
+.reservation-date { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+.reservation-date select { width: auto; max-width: 100%; min-height: 44px; font: inherit; color: inherit; background: var(--surface-subtle); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+.reservation-slots { margin-top: 10px; font-size: .875rem; border-block: 1px solid var(--line); }
+.reservation-group { display: grid; grid-template-columns: 3.5rem minmax(0,1fr); padding-block: 7px; }
+.reservation-group + .reservation-group { border-top: 1px solid var(--line); }
+.reservation-group h3 { font-size: inherit; line-height: 1.875rem; color: var(--muted); font-weight: 600; }
+.reservation-group ul { margin: 0; padding: 0; list-style: none; }
+.reservation-slot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0 6px; min-height: 1.875rem; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.reservation-slot span { white-space: nowrap; }
 .reservation-slot strong { font-weight: 500; color: var(--muted); }
 .reservation-slot[data-state=F] strong { color: var(--green); }
 .reservation-slot[data-state=R] strong { color: var(--red); }
-.reservation-dialog details { border-bottom: 1px solid var(--line); }
+@container (max-width: 14rem) {
+  .reservation-group { grid-template-columns: minmax(0,1fr); }
+}
+@container (min-width: 35rem) {
+  .reservation-slots { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); column-gap: 2.5rem; padding-block: 12px; }
+  .reservation-slots > p { grid-column: 1 / -1; }
+  .reservation-group { display: block; padding: 0; }
+  .reservation-group + .reservation-group { border: 0; position: relative; }
+  .reservation-group + .reservation-group::before { content: ""; position: absolute; left: -1.25rem; inset-block: 6px; border-left: 1px solid var(--line); }
+  .reservation-group h3 { margin-bottom: 4px; }
+  .reservation-slot { min-height: 2.125rem; }
+}
 .reservation-dialog summary { padding: 14px 0; cursor: pointer; font-size: .875rem; }
-.reservation-dialog ul { padding-left: 1.25rem; margin: 0 0 12px; font-size: .875rem; line-height: 1.7; }
-.reservation-dialog li+li { margin-top: 8px; }
-.reservation-equipment dl { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin: 0 0 16px; font-size: .875rem; }
-.reservation-equipment dt { color: var(--muted); }
-.reservation-equipment dd { margin: 4px 0 0; }
+.reservation-rules ul { padding-left: 1.25rem; margin: 0 0 12px; font-size: .875rem; line-height: 1.7; }
+.reservation-rules li+li { margin-top: 8px; }
 .reservation-dialog footer { flex: none; margin: 0; padding: 12px 24px; border-top: 1px solid var(--line); display: block; }
 .reservation-book { display: block; box-sizing: border-box; min-height: 44px; padding: 12px; border-radius: 8px; text-align: center; background: var(--action-fill,var(--red)); color: var(--action-text,#fff); text-decoration: none; font-weight: 600; }
 @media(max-width:760px) {
@@ -49,7 +60,16 @@
   .reservation-dialog header { padding: 16px 16px 12px; }
   .reservation-body { padding-inline: 16px; }
   .reservation-dialog footer { padding: 12px 16px; }
-  .reservation-slots { column-gap: 12px; }
 }
-@media(max-width:360px) { .reservation-slots { grid-template-columns: 1fr; } }
+@media (max-height: 790px) and (max-width: 640px) {
+  .reservation-dialog header { padding-block: 8px; }
+  .reservation-intro { margin: 6px 0 0; }
+  .reservation-slots { margin-top: 4px; }
+  .reservation-group { padding-block: 4px; }
+  .reservation-group h3 { line-height: 1.5rem; }
+  .reservation-slot { min-height: 1.5rem; }
+  .reservation-dialog summary { padding: 10px 0; }
+  .reservation-body { padding-bottom: 4px; }
+  .reservation-dialog footer { padding-block: 8px; }
+}
 
