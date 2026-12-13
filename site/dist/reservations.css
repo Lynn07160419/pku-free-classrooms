@@ -50,8 +50,6 @@
 .reservation-dialog summary { padding: 14px 0; cursor: pointer; font-size: .875rem; }
 .reservation-rules ul { padding-left: 1.25rem; margin: 0 0 12px; font-size: .875rem; line-height: 1.7; }
 .reservation-rules li+li { margin-top: 8px; }
-.reservation-dialog footer { flex: none; margin: 0; padding: 12px 24px; border-top: 1px solid var(--line); display: block; }
-.reservation-book { display: block; box-sizing: border-box; min-height: 44px; padding: 12px; border-radius: 8px; text-align: center; background: var(--action-fill,var(--red)); color: var(--action-text,#fff); text-decoration: none; font-weight: 600; }
 @media(max-width:760px) {
   .result-summary:has(.room-type-filter) { gap: 4px 8px; }
   .room-type-filter .web-trigger { padding-inline: 8px; }
@@ -59,7 +57,6 @@
   .reservation-note { margin-bottom: 6px; }
   .reservation-dialog header { padding: 16px 16px 12px; }
   .reservation-body { padding-inline: 16px; }
-  .reservation-dialog footer { padding: 12px 16px; }
 }
 @media (max-height: 790px) and (max-width: 640px) {
   .reservation-dialog header { padding-block: 8px; }
@@ -70,6 +67,5 @@
   .reservation-slot { min-height: 1.5rem; }
   .reservation-dialog summary { padding: 10px 0; }
   .reservation-body { padding-bottom: 4px; }
-  .reservation-dialog footer { padding-block: 8px; }
 }
 

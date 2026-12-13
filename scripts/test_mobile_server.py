@@ -7,7 +7,7 @@ from unittest.mock import patch
 from datetime import datetime, timedelta
 from pathlib import Path
 from mobile_server import MobileAPI, TZ
-from reservation_store import released_dates
+from reservation_store import SPACE, released_dates
 from snapshot_store import latest_complete
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -102,7 +102,7 @@ class MobileAPITests(unittest.TestCase):
         path = '/api/mobile/upload'
         self.assertEqual(self.request(path,self.snapshot)[0],200)
         capture = json.loads((ROOT/'config/reservation_rooms.json').read_text())
-        capture.update(kind='reservations',fetched_at=self.at.isoformat())
+        capture.update(kind='reservations',source=SPACE,fetched_at=self.at.isoformat())
         for r in capture['rooms']:
             r.update(days=[{'date':d,'states':'RUF'+'F'*10} for d in released_dates(self.at)],
                      popularity=10, extra_field='private-data')
@@ -129,6 +129,8 @@ class MobileAPITests(unittest.TestCase):
         self.assertEqual(updated['fetched_at'],status['fetched_at'])
         self.assertEqual(updated['reservation_fetched_at'],self.at.isoformat())
         saved = self.request('/api/data')[1]['snapshot']
+        self.assertEqual(saved['reservations']['source'], '北大空间')
+        self.assertNotIn(SPACE, json.dumps(saved))
         self.assertEqual(saved['reservations']['rooms'][0]['days'][1]['states'],'R'*13)
         self.assertEqual(len(saved['queries']),30)
         self.assertNotIn(b'private-data',target.read_bytes())

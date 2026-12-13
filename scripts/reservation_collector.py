@@ -73,8 +73,91 @@ async def check_space_page(page):
     raise SpaceRedirectIncomplete
 
 
+IAAA_HOST = 'iaaa.pku.edu.cn'
+# Two lines: user name, then password. Owner root, group pku-collector, mode 640.
+SIGN_IN_FILE = Path('/etc/pku-space-login/account')
+# Holds the sign-in file's mtime after a rejected login, so a wrong password is
+# tried once and not again until the file changes.
+SIGN_IN_FAILED = Path('/var/lib/pku-classrooms-collector/space-login-failed')
+
+SIGN_IN_FORM = """() => {
+    const shown = n => !!n && n.offsetParent !== null;
+    const user = document.querySelector('#user_name'), pass = document.querySelector('#password');
+    const extra = [...document.querySelectorAll('input')].filter(i => shown(i)
+        && !['user_name', 'password', 'logon_button', 'redilogon_button'].includes(i.id)
+        && !['checkbox', 'hidden', 'button', 'submit'].includes(i.type)).map(i => i.id || i.name);
+    return {form: shown(user) && shown(pass), filled: !!(user?.value && pass?.value), extra};
+}"""
+
+
+def saved_sign_in():
+    try:
+        stamp = str(SIGN_IN_FILE.stat().st_mtime_ns)
+        if SIGN_IN_FAILED.exists() and SIGN_IN_FAILED.read_text().strip() == stamp:
+            print('服务器保存的账号上次登录失败，等待更新账号密码', flush=True)
+            return None
+        lines = SIGN_IN_FILE.read_text(encoding='utf-8').split('\n')
+    except FileNotFoundError:
+        return None
+    except OSError:
+        print('无法读取服务器保存的账号', flush=True)
+        return None
+    if len(lines) < 2 or not lines[0].strip() or not lines[1]:
+        print('服务器保存的账号不完整', flush=True)
+        return None
+    return lines[0].strip(), lines[1], stamp
+
+
+async def resume_remembered_sign_in(page):
+    """Sign in again on the PKU sign-in page without a person.
+
+    Use the page's remembered account when it fills both boxes, otherwise the
+    account saved on the server. Any captcha, SMS or one-time code stops here.
+    """
+    if urlsplit(page.url).hostname != IAAA_HOST:
+        return
+    form = await page.evaluate(SIGN_IN_FORM)
+    if not form['form']:
+        return
+    if form['extra']:
+        print('统一认证需要额外验证，需手动登录', flush=True)
+        return
+    stamp = None
+    if form['filled']:
+        print('统一认证已记住账号，自动点击登录', flush=True)
+    else:
+        saved = saved_sign_in()
+        if not saved:
+            print('统一认证未保留登录信息，需手动登录', flush=True)
+            return
+        user, password, stamp = saved
+        print('使用服务器保存的账号自动登录', flush=True)
+        await page.locator('#user_name').fill(user)
+        await page.locator('#password').fill(password)
+        if not await page.locator('#remember_check').is_checked():
+            await page.locator('#remember_text').click(timeout=5000)
+    await page.locator('#logon_button').click(timeout=10000)
+    try:
+        await page.wait_for_url(lambda dest: space_page(dest) in ('space', 'home'),
+                                wait_until='domcontentloaded', timeout=25000)
+    except Exception:
+        if page.is_closed():
+            raise
+        after = await page.evaluate(SIGN_IN_FORM) if urlsplit(page.url).hostname == IAAA_HOST else None
+        if after and after['extra']:
+            print('统一认证需要额外验证，需手动登录', flush=True)
+        elif after and stamp:
+            SIGN_IN_FAILED.write_text(stamp)
+            print('服务器保存的账号未能登录，已暂停自动登录直到更新账号密码', flush=True)
+        else:
+            print('自动登录后未返回北大空间', flush=True)
+        return
+    if stamp:
+        SIGN_IN_FAILED.unlink(missing_ok=True)
+
+
 async def enter_space(page, *, interactive=False):
-    """Follow the normal sign-in link once. Leave any actual sign-in to the user."""
+    """Follow the normal sign-in link once. Resume a remembered sign-in, else leave it to the user."""
     await visit_space(page)
     initial = space_page(page.url)
     print('北大空间入口', initial, flush=True)
@@ -94,6 +177,7 @@ async def enter_space(page, *, interactive=False):
                 raise
             # Classify the actual landing page below, including a late return to /home.
             print('北大空间跳转未按时完成', space_page(page.url), flush=True)
+            await resume_remembered_sign_in(page)
     if space_page(page.url) == 'home':
         await visit_space(page)
     await check_space_page(page)
@@ -260,4 +344,5 @@ async def capture_reservations(page, started, progress):
         'fetched_at': started.astimezone(BEIJING).isoformat(timespec='seconds'),
         'slots': catalog['slots'], 'rooms': rooms,
     })
-    return {**clean, 'kind': 'reservations'}
+    # The upload validates the source URL. The public catalog uses only its name.
+    return {**clean, 'kind': 'reservations', 'source': SPACE}
