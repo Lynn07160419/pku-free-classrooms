@@ -1,0 +1,21 @@
+#!/bin/bash
+# Save the PKU account the reservation collector uses when its remembered sign-in expires.
+set -euo pipefail
+[[ $EUID -eq 0 ]] || { echo '请用 root 运行' >&2; exit 1; }
+file=/etc/pku-space-login/account
+if [[ ${1:-} == remove ]]; then
+  rm -f "$file" /var/lib/pku-classrooms-collector/space-login-failed
+  echo '已删除服务器保存的账号，之后登录过期时需手动登录。'; exit 0
+fi
+read -r -p '北大学号：' user
+read -r -s -p '统一认证密码（输入时不显示）：' pass; echo
+read -r -s -p '再输一次密码：' again; echo
+[[ -n $user && -n $pass ]] || { echo '学号和密码都不能为空' >&2; exit 1; }
+[[ $pass == "$again" ]] || { echo '两次密码不一致，未保存' >&2; exit 1; }
+install -d -o root -g pku-collector -m 750 /etc/pku-space-login
+tmp=$(mktemp /etc/pku-space-login/.account.XXXXXX)
+printf '%s\n%s\n' "$user" "$pass" > "$tmp"
+unset pass again
+chown root:pku-collector "$tmp"; chmod 640 "$tmp"; mv -f "$tmp" "$file"
+rm -f /var/lib/pku-classrooms-collector/space-login-failed
+echo '已保存。只有 root 和采集程序能读取。'

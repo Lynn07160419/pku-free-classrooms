@@ -8,9 +8,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock, patch
 
+import reservation_collector
 from reservation_collector import (
     SpaceAccessDenied, SpaceLoginRequired, SpaceRedirectIncomplete,
-    check_card, enter_space, parse_week, reservation_due_at,
+    check_card, enter_space, parse_week, reservation_due_at, resume_remembered_sign_in,
 )
 from reservation_store import SPACE, released_dates
 from server_collector import DAILY_COLLECTION_TIME, TZ, Worker
@@ -151,6 +152,90 @@ class SpaceEntryTests(unittest.IsolatedAsyncioTestCase):
                 self.page.goto.return_value = Mock(status=code)
                 await enter_space(self.page)
         self.link.click.assert_not_awaited()
+
+
+IAAA = 'https://iaaa.pku.edu.cn/iaaa/oauth.jsp'
+
+
+class RememberedSignInTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        folder = Path(tempfile.mkdtemp())
+        self.account, self.failed = folder/'account', folder/'failed'
+        for name, value in (('SIGN_IN_FILE', self.account), ('SIGN_IN_FAILED', self.failed)):
+            patcher = patch.object(reservation_collector, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.page = Mock(url=IAAA)
+        self.page.is_closed.return_value = False
+        self.forms = []
+        self.page.evaluate = AsyncMock(side_effect=lambda script: self.forms.pop(0))
+        self.page.wait_for_url = AsyncMock()
+        self.boxes = {}
+        def locator(selector):
+            box = self.boxes.setdefault(selector, Mock(click=AsyncMock(), fill=AsyncMock()))
+            box.is_checked = AsyncMock(return_value=False)
+            return box
+        self.page.locator.side_effect = locator
+
+    def form(self, filled=False, extra=()):
+        return {'form': True, 'filled': filled, 'extra': list(extra)}
+
+    async def run_sign_in(self):
+        with redirect_stdout(io.StringIO()) as output:
+            await resume_remembered_sign_in(self.page)
+        return output.getvalue()
+
+    async def test_remembered_account_is_submitted_without_typing(self):
+        self.forms = [self.form(filled=True)]
+        await self.run_sign_in()
+        self.boxes['#logon_button'].click.assert_awaited_once()
+        self.assertNotIn('#password', self.boxes)
+
+    async def test_saved_account_fills_both_boxes_and_keeps_it_remembered(self):
+        self.account.write_text('2400000000\npass word\n')
+        self.forms = [self.form()]
+        output = await self.run_sign_in()
+        self.boxes['#user_name'].fill.assert_awaited_once_with('2400000000')
+        self.boxes['#password'].fill.assert_awaited_once_with('pass word')
+        self.boxes['#remember_text'].click.assert_awaited_once()
+        self.boxes['#logon_button'].click.assert_awaited_once()
+        self.assertNotIn('pass word', output)
+        self.assertFalse(self.failed.exists())
+
+    async def test_extra_verification_is_left_to_the_user(self):
+        self.account.write_text('2400000000\npass\n')
+        self.forms = [self.form(extra=['sms_code'])]
+        await self.run_sign_in()
+        self.assertEqual(self.boxes, {})
+
+    async def test_no_saved_account_leaves_sign_in_to_the_user(self):
+        self.forms = [self.form()]
+        await self.run_sign_in()
+        self.assertEqual(self.boxes, {})
+
+    async def test_rejected_password_is_tried_once_until_the_file_changes(self):
+        self.account.write_text('2400000000\nwrong\n')
+        self.page.wait_for_url.side_effect = TimeoutError()
+        self.forms = [self.form(), self.form()]
+        await self.run_sign_in()
+        self.assertTrue(self.failed.exists())
+        self.boxes.clear()
+        self.forms = [self.form()]
+        await self.run_sign_in()
+        self.assertNotIn('#logon_button', self.boxes)
+
+    async def test_sms_after_submit_does_not_pause_the_saved_account(self):
+        self.account.write_text('2400000000\npass\n')
+        self.page.wait_for_url.side_effect = TimeoutError()
+        self.forms = [self.form(), self.form(extra=['sms_code'])]
+        output = await self.run_sign_in()
+        self.assertFalse(self.failed.exists())
+        self.assertIn('额外验证', output)
+
+    async def test_other_pages_are_ignored(self):
+        self.page.url = 'https://example.test/sign-in'
+        await self.run_sign_in()
+        self.page.evaluate.assert_not_awaited()
 
 
 class BookingWorkerTests(unittest.IsolatedAsyncioTestCase):
