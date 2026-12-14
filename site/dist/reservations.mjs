@@ -31,7 +31,8 @@ export function showReservation(room,capture,date){
     <div class="reservation-body"><p class="reservation-intro">${room.cap} 座 · ${room.minimum_people} 人起约 · 单次最多 2 节</p>
     <label class="reservation-date">预约日期 <select aria-label="预约日期"></select></label>
     <div class="reservation-slots" aria-live="polite"></div>
-    <details class="reservation-rules"><summary>预约与签到规则</summary><ul>${capture.rules.map(rule=>`<li>${esc(rule)}</li>`).join('')}</ul></details></div>`;
+    <div class="reservation-foot"><details class="reservation-rules"><summary>预约与签到规则</summary><ul>${capture.rules.map(rule=>`<li>${esc(rule)}</li>`).join('')}</ul></details>
+    <a class="reservation-book" href="https://bdkj.pku.edu.cn/space" target="_blank" rel="noopener noreferrer">去预约<span class="sr-only">（在新标签页打开北大空间，需自行登录）</span></a></div></div>`;
   const select=dialog.querySelector('select');
   function showSlots(){
     const day=info.days.find(d=>d.date===select.value);

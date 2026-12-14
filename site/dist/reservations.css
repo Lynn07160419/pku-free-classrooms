@@ -48,6 +48,10 @@
   .reservation-slot { min-height: 2.125rem; }
 }
 .reservation-dialog summary { padding: 14px 0; cursor: pointer; font-size: .875rem; }
+.reservation-foot { position: relative; }
+.reservation-foot summary { padding-right: 5rem; }
+.reservation-book { position: absolute; top: 0; right: 0; padding: 14px 0; font-size: .875rem; font-weight: 600; text-decoration: none; }
+.reservation-book:hover { text-decoration: underline; }
 .reservation-rules ul { padding-left: 1.25rem; margin: 0 0 12px; font-size: .875rem; line-height: 1.7; }
 .reservation-rules li+li { margin-top: 8px; }
 @media(max-width:760px) {
@@ -65,7 +69,7 @@
   .reservation-group { padding-block: 4px; }
   .reservation-group h3 { line-height: 1.5rem; }
   .reservation-slot { min-height: 1.5rem; }
-  .reservation-dialog summary { padding: 10px 0; }
+  .reservation-dialog summary, .reservation-book { padding-block: 10px; }
   .reservation-body { padding-bottom: 4px; }
 }
 

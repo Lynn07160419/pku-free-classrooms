@@ -134,6 +134,10 @@ async def check(browser, folder):
     await dialog.locator('select').select_option('2026-12-19')
     assert await labels.all_text_contents() == ['可预约','不可预约'] + ['可预约']*11
     await dialog.locator('select').select_option('2026-12-20')
+    book = dialog.locator('.reservation-book')
+    assert await book.get_attribute('href') == 'https://bdkj.pku.edu.cn/space'
+    assert await book.get_attribute('target') == '_blank'
+    assert await book.get_attribute('rel') == 'noopener noreferrer'
     await dialog.locator('.reservation-rules summary').click()
     assert await dialog.locator('.reservation-rules li').count() == len(CATALOG['rules'])
     assert await dialog.locator('a, [role="link"], footer').count() == 0
