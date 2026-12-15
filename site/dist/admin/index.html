@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="/admin/admin.css?v=20261128-totals">
   <link rel="stylesheet" href="/theme.css?v=20261208-labels">
   <link rel="stylesheet" href="/motion.css?v=20261201">
+  <link rel="stylesheet" href="/feedback.css?v=20261212">
   <script type="module" src="/notice-navigation.mjs"></script>
 </head>
 <body class="admin-page">
@@ -28,6 +29,13 @@
   <main>
     <div class="admin-heading"><h1>网站管理</h1><button class="text-button" type="button" id="refresh-stats" hidden>刷新</button></div>
     <p id="admin-status" role="status">正在读取统计…</p>
+    <details id="feedback-inbox" class="feedback-inbox" hidden>
+      <summary>用户反馈 <span id="feedback-unhandled" class="stats-note"></span></summary>
+      <div class="feedback-inbox-heading"><p class="stats-note">访客与账号用户都可以提交。附件仅供管理员下载查看。</p><button id="feedback-refresh" class="text-button" type="button">刷新反馈</button></div>
+      <p id="feedback-admin-status" class="stats-note" role="status"></p>
+      <div id="feedback-records"></div>
+      <button id="feedback-more" class="text-button" type="button" hidden>查看更早的反馈</button>
+    </details>
     <form id="admin-login" class="stats-login" method="post" action="/api/auth/login" hidden>
       <label>用户名<input name="username" autocomplete="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_\-]+" autocapitalize="none" spellcheck="false"></label>
       <label>密码<input name="password" type="password" autocomplete="current-password" required minlength="10" maxlength="128"></label>
@@ -136,6 +144,6 @@
       </details>
     </section>
   </main>
-  <script type="module" src="/admin/admin.mjs?v=20261201-feedback"></script>
+  <script type="module" src="/admin/admin.mjs?v=20261212-feedback"></script>
 </body>
 </html>

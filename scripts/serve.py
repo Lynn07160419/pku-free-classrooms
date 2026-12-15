@@ -9,10 +9,12 @@ from urllib.parse import urlsplit
 from collector import Collector
 from reservation_store import reservation_stamp, with_reservations
 from snapshot_store import latest_complete
+from feedback_api import FeedbackAPI
 
 ROOT = Path(__file__).resolve().parents[1]
 COLLECTOR = None
 PERSONAL = {}
+FEEDBACK = {}
 MAX_BODY = 2 * 1024 * 1024
 
 class Handler(SimpleHTTPRequestHandler):
@@ -26,7 +28,7 @@ class Handler(SimpleHTTPRequestHandler):
         asset_path = urlsplit(self.path).path
         self.send_header('Cache-Control', 'public, max-age=86400' if asset_path.startswith('/ocr-assets/') and not asset_path.endswith('/worker.mjs') else 'no-store')
         origin = self.headers.get('Origin', '')
-        if not urlsplit(self.path).path.startswith(('/api/auth/', '/api/me')) and re.fullmatch(r'chrome-extension://[a-p]{32}', origin):
+        if not urlsplit(self.path).path.startswith(('/api/auth/', '/api/me', '/api/feedback')) and re.fullmatch(r'chrome-extension://[a-p]{32}', origin):
             self.send_header('Access-Control-Allow-Origin', origin)
             self.send_header('Vary', 'Origin')
         super().end_headers()
@@ -116,12 +118,17 @@ class Handler(SimpleHTTPRequestHandler):
             self.reply(400, {'error': str(exc)})
 
     def personal_request(self, path):
-        if not (path == '/api/me' or path.startswith(('/api/me/', '/api/auth/'))):
+        if not (path == '/api/me' or path.startswith(('/api/me/', '/api/auth/')) or FeedbackAPI.handles(path)):
             return False
         api = PERSONAL.get(self.headers.get('Host'))
         if not api:
             self.reply(503, {'error': '个人课表服务尚未启动'})
             return True
+        if FeedbackAPI.handles(path):
+            host = self.headers.get('Host')
+            if host not in FEEDBACK:
+                FEEDBACK[host] = FeedbackAPI(api)
+            api = FEEDBACK[host]
         env = {'PATH_INFO': path, 'QUERY_STRING': urlsplit(self.path).query, 'REQUEST_METHOD': self.command,
                'CONTENT_LENGTH': self.headers.get('Content-Length', '0'), 'wsgi.input': self.rfile,
                'REMOTE_ADDR': self.client_address[0]}

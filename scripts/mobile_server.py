@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 from reservation_store import reservation_stamp, save_reservations, with_reservations
 from snapshot_store import complete, coverage, latest_complete, save_snapshot
 from personal_api import PersonalAPI
+from feedback_api import FeedbackAPI
 
 TZ = ZoneInfo('Asia/Shanghai')
 MAX_BODY = 2 * 1024 * 1024
@@ -139,6 +140,7 @@ class MobileAPI:
 _app = None
 _personal = None
 _campus = None
+_feedback = None
 _app_lock = threading.Lock()
 
 def _unrestricted_application(environ, start_response):
@@ -168,7 +170,24 @@ def _unrestricted_application(environ, start_response):
 
 
 def application(environ, start_response):
-    global _personal, _campus
+    global _personal, _campus, _feedback
+    # Feedback remains available to visitors, including people reporting access trouble.
+    if FeedbackAPI.handles(environ.get('PATH_INFO', '')):
+        try:
+            if _feedback is None:
+                with _app_lock:
+                    if _feedback is None:
+                        if _personal is None:
+                            _personal = PersonalAPI(os.environ.get('CLASSROOM_PERSONAL_DB', '/var/lib/pku-classrooms/personal.sqlite3'),
+                                os.environ.get('CLASSROOM_ORIGIN', 'https://39.96.206.228'),
+                                image_import=os.environ.get('CLASSROOM_COURSE_IMPORT') == '1')
+                        _feedback = FeedbackAPI(_personal)
+            return _feedback(environ, start_response)
+        except (OSError, sqlite3.Error):
+            body = json.dumps({'error': '反馈暂时不可用，请通过微信 w15016451147 联系开发者'}, ensure_ascii=False).encode()
+            start_response('503 Service Unavailable', [('Content-Type', 'application/json; charset=utf-8'),
+                ('Cache-Control', 'no-store'), ('Content-Length', str(len(body)))])
+            return [body]
     if os.environ.get('CLASSROOM_CAMPUS_ACCESS') != '1':
         return _unrestricted_application(environ, start_response)
     # Upload retains its existing independent credential and does not rely on a browser grant.

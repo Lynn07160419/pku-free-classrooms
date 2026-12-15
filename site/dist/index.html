@@ -19,6 +19,8 @@
   <link rel="stylesheet" href="/campus-access.css">
   <link rel="stylesheet" href="/theme.css?v=20261208-labels">
   <link rel="stylesheet" href="/motion.css?v=20261201">
+  <link rel="stylesheet" href="/feedback.css?v=20261212">
+  <script type="module" src="/feedback.mjs?v=20261212"></script>
 <link rel="stylesheet" href="/reservations.css?v=20261214">
 </head>
 <body class="classrooms-page">
@@ -40,6 +42,7 @@
     <a href="/my/">我的课表</a>
   </nav>
   <div class="theme-picker"></div>
+  <button type="button" class="text-button feedback-entry" data-open-feedback>反馈</button>
   <div class="header-right"><a class="account-link" href="/my/?account=1">账号</a></div>
 </header>
 
@@ -112,4 +115,4 @@
   </div>
   <div id="plan-results" aria-live="polite"></div>
 </section>
-<footer><button id="refresh" aria-live="polite" type="button" class="text-button" title="读取最新数据">刷新数据</button><span>北京时间 UTC+8</span></footer></main><script type="module" src="/app.mjs"></script></body></html>
+<footer><button id="refresh" aria-live="polite" type="button" class="text-button" title="读取最新数据">刷新数据</button><span>北京时间 UTC+8</span><button type="button" class="text-button" data-open-feedback>意见反馈</button></footer></main><script type="module" src="/app.mjs"></script></body></html>

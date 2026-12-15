@@ -1,5 +1,6 @@
 import {loadAccessAdmin,clearAccessAdmin} from './access.mjs?v=20261201-feedback';
 import {announce} from '../motion.mjs';
+import {loadFeedbackAdmin,clearFeedbackAdmin} from './feedback.mjs?v=20261212';
 const byId = id => document.getElementById(id);
 const stats = byId('admin-stats');
 const status = byId('admin-status');
@@ -218,6 +219,7 @@ function requireLogin(code) {
   loadVersion++;
   clearStats();
   clearAccessAdmin();
+  clearFeedbackAdmin();
   refresh.hidden = true;
   refresh.disabled = false;
   refresh.textContent = '刷新';
@@ -256,6 +258,7 @@ async function load() {
     status.hidden = true;
     stats.hidden = false;
     refresh.hidden = false;
+    void loadFeedbackAdmin();
     if (hadData) announce('统计已更新');
   } catch {
     if (version !== loadVersion) return;
@@ -300,7 +303,7 @@ login.addEventListener('submit', async event => {
 
 refresh.addEventListener('click', load);
 dateSelect.addEventListener('change', renderSelectedDate);
-window.addEventListener('pagehide', () => { loadVersion++; clearStats(); clearAccessAdmin(); });
+window.addEventListener('pagehide', () => { loadVersion++; clearStats(); clearAccessAdmin(); clearFeedbackAdmin(); });
 window.addEventListener('pageshow', event => {
   if (event.persisted) void load();
 });

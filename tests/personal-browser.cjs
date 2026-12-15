@@ -80,7 +80,8 @@ async function edit(page,label){await page.locator('.course-item').filter({hasTe
   assert.match(await morning.innerText(),/一教 103/);
   // Future dates keep the timetable, while recommendations explicitly lack room data.
   await mobile.locator('#calendar-date').fill('2026-11-12');await mobile.locator('#calendar-date').dispatchEvent('change');
-  await mobile.locator('[data-date="2026-11-12"] .date-data-note').filter({hasText:'当天暂无教室数据'}).waitFor();
+  await mobile.locator('[data-date="2026-11-12"] .date-data-note[title="当天暂无教室数据"]').waitFor();
+  assert.equal(await mobile.locator('[data-date="2026-11-12"] .date-data-note').innerText(),'暂无数据');
   assert.equal(await mobile.locator('.study-item.unavailable').count(),0);
   await mobile.locator('#today').click();await mobile.locator('.study-item:not(.unavailable)').first().waitFor();
   for(const page of [desktop,mobile])assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
@@ -100,6 +101,7 @@ async function edit(page,label){await page.locator('.course-item').filter({hasTe
   await desktop.locator('#course-room').fill('游泳馆');await save(desktop);
   await mobile.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await mobile.locator('.course-item').filter({hasText:'场馆测试-邱德拔'}).filter({hasText:'游泳馆'}).waitFor();
   // Delete only the synthetic account created by this test.
+  if(!await mobile.locator('#account-button').isVisible())await mobile.locator('.mobile-menu > summary').click();
   await mobile.locator('#account-button').click();await mobile.locator('#delete-account > summary').click();
   await mobile.locator('#delete-form input[type="password"]').fill(password);await mobile.locator('#delete-form input[type="checkbox"]').check();await mobile.locator('#delete-form button').click();await mobile.locator('#auth').waitFor({state:'visible'});
   await desktop.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await desktop.locator('#auth').waitFor({state:'visible'});

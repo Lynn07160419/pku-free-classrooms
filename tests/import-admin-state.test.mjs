@@ -156,7 +156,9 @@ test('account change and disabling import discard both owners drafts, cancel rea
 
 function adminFixture(){
   const byId=nodes(),context={currentData:{version:'old'},loadVersion:0,stats:element(),status:element(),refresh:element(),login:element(),dateSelect:element(),byId,
-    loadAccessAdmin:async()=>{},accessCleared:0,clearAccessAdmin(){context.accessCleared++;},announce(){},request:async()=>({status:503,ok:false}),render(data){context.currentData=data;}};
+    loadAccessAdmin:async()=>{},accessCleared:0,clearAccessAdmin(){context.accessCleared++;},
+    loadFeedbackAdmin:async()=>{},feedbackCleared:0,clearFeedbackAdmin(){context.feedbackCleared++;},
+    announce(){},request:async()=>({status:503,ok:false}),render(data){context.currentData=data;}};
   return run(context,
     section(adminSource,'function clearStats() {',"window.addEventListener('admin-auth-required'"),
     section(adminSource,'async function load() {',"login.addEventListener('submit'"));

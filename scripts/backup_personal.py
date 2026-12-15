@@ -11,7 +11,7 @@ def backup(database, directory, keep=7, *, prefix='personal'):
     database, directory = Path(database).resolve(), Path(directory).resolve()
     if not database.is_file():
         raise ValueError('Database does not exist')
-    if prefix not in ('personal', 'traffic'):
+    if prefix not in ('personal', 'traffic', 'feedback'):
         raise ValueError('Invalid backup prefix')
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     os.chmod(directory, 0o700)
@@ -43,3 +43,6 @@ if __name__ == '__main__':
     traffic = Path(args.database).with_name('admin-statistics.sqlite3')
     if traffic.is_file():
         print('Traffic statistics backup saved:', backup(traffic, args.directory, prefix='traffic'))
+    feedback = Path(args.database).with_name('feedback.sqlite3')
+    if feedback.is_file():
+        print('Feedback backup saved:', backup(feedback, args.directory, prefix='feedback'))
