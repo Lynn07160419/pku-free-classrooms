@@ -1,27 +1,19 @@
 import {verifyCampusNetwork} from './campus-verification.mjs';
-import {presentNotice} from './release-notice.mjs';
-import {announce,transitionContent} from './motion.mjs';
 import {shouldShowStartupNotice} from './notice-navigation.mjs';
 
-let current = null, pending = null, startup = null, polling = false, activeNotice = null;
+let current = null, pending = null, startup = null, polling = false;
 let verifying = null, lastVerification = -Infinity;
 const events = new EventTarget();
 
 export function acceptCampusStatus(state) {
   if (!state?.enabled) return;
   current = state;
-  if (activeNotice) updateNotice(activeNotice, state);
   events.dispatchEvent(new CustomEvent('change', {detail:state}));
   if ((state.verification?.required || state.library_verification?.required)
       && !verifying && Date.now() - lastVerification >= 30000) {
     lastVerification = Date.now();
     verifying = verifyCampusNetwork(state).then(result => {
-      if (!result) return;
-      const justVerified = !current?.browser_verified && !current?.account_verified
-        && (result.browser_verified || result.account_verified);
-      acceptCampusStatus(result);
-      // A delayed verification result must not reopen a notice the user dismissed.
-      if (justVerified && startup && !activeNotice) announce('校园网验证成功。' + recognizedMessage, {visual:false});
+      if (result) acceptCampusStatus(result);
     }).catch(() => {}).finally(() => {verifying = null;});
   }
   if (!polling) {
@@ -51,62 +43,12 @@ export function campusStatus(refresh = false) {
   return pending;
 }
 
-const recognizedMessage = '该来源已通过校园网验证，可以放心使用。如果你有别的设备、别的浏览器也需要验证哦';
-const noticeSeconds = state => state.transition?.auto_close_seconds
-  ?? (state.browser_verified || state.account_verified ? 10 : 30);
-
-function updateNotice(active, state) {
-  const {element, handle} = active;
-  const recognized = String(Boolean(state.browser_verified || state.account_verified));
-  const title = recognized === 'true' ? '校园网验证成功' : '访问方式调整';
-  const message = (recognized === 'true' ? recognizedMessage : state.transition?.message || '')
-    + '\n\n批量优化了操作问题，欢迎使用&反馈～';
-  const changed = element.dataset.recognized !== recognized;
-  if (element.querySelector('#campus-notice-title').textContent !== title
-      || element.querySelector('#campus-notice-message').textContent !== message) {
-    const update = () => {
-      element.querySelector('#campus-notice-title').textContent = title;
-      element.querySelector('#campus-notice-message').textContent = message;
-    };
-    if (handle) {
-      transitionContent(element.querySelector('.campus-notice-content'), update);
-      announce(title + '。' + message, {visual:false});
-    } else update();
-  }
-  element.dataset.recognized = recognized;
-  if (changed) handle?.reset(noticeSeconds(state));
-}
-
-function showNotice(state) {
-  if (activeNotice) return activeNotice.handle.closed;
-  const element = document.createElement('aside');
-  element.className = 'release-notice campus-notice';
-  element.setAttribute('role','region');
-  element.setAttribute('aria-labelledby','campus-notice-title');
-  element.setAttribute('aria-describedby','campus-notice-message');
-  element.innerHTML = `<button type="button" class="release-notice-close" aria-label="关闭访问提示">×</button>
-    <div class="campus-notice-content"><h2 id="campus-notice-title"></h2><p id="campus-notice-message"></p></div>
-    <div class="campus-actions"><button type="button" class="campus-dismiss">知道了</button></div>
-    <div class="release-notice-timing"><p class="release-notice-countdown" aria-hidden="true"></p>
-      <button type="button" class="release-notice-pause" aria-pressed="false">保留提示</button></div>`;
-  const active = {element, handle:null};
-  activeNotice = active;
-  updateNotice(active, state);
-  active.handle = presentNotice(element, {
-    seconds:noticeSeconds(state),
-    announcement:element.querySelector('#campus-notice-title').textContent + '。'
-      + element.querySelector('#campus-notice-message').textContent,
-  });
-  return active.handle.closed.then(() => { if (activeNotice === active) activeNotice = null; });
-}
-
+// Choose the announcement once. Later access checks must not reset its timer.
 export function showStartupNotices(showReleaseNotice) {
-  if (startup) return startup;
-  startup = campusStatus().then(async state => {
-    if (!shouldShowStartupNotice()) return;
-    if (state?.transition?.active) {
-      await showNotice(state);
-    } else await showReleaseNotice();
+  if (!startup) startup = campusStatus().then(state => {
+    if (shouldShowStartupNotice() && state?.transition?.active) {
+      return showReleaseNotice(state.transition);
+    }
   });
   return startup;
 }

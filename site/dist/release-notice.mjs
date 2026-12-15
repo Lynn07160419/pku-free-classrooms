@@ -1,11 +1,10 @@
 import {announce} from './motion.mjs';
 
-const seenKey = 'quna:release:2026-11-17-capacity-mobile';
 let dismissed;
 
 // Reading, selecting, or focusing a notice pauses its timer. Its lifecycle never
 // moves focus away from the work underneath.
-export function presentNotice(notice, {seconds = 5, onShow, announcement = ''} = {}) {
+export function presentNotice(notice, {seconds = 20, announcement = ''} = {}) {
   let remaining = Math.max(0, Number(seconds) || 0) * 1000;
   let previousTick = 0, timer = 0, closeTimer = 0, closing = false, finished = false, shown = false;
   let hovering = false, keepVisible = false, wasPaused = false;
@@ -43,13 +42,6 @@ export function presentNotice(notice, {seconds = 5, onShow, announcement = ''} =
     wasPaused = isPaused;
     if (shown && !closing && remaining <= 0 && !isPaused && seconds > 0) close();
     else renderTiming();
-  }
-  function reset(nextSeconds) {
-    seconds = Math.max(0, Number(nextSeconds) || 0);
-    remaining = seconds * 1000;
-    previousTick = Date.now();
-    if (timing) timing.hidden = !seconds;
-    renderTiming();
   }
   function readingChanged() { if (!closing) tick(); }
   const enter = () => { hovering = true; readingChanged(); };
@@ -99,7 +91,6 @@ export function presentNotice(notice, {seconds = 5, onShow, announcement = ''} =
     previousTick = Date.now();
     wasPaused = paused();
     renderTiming();
-    onShow?.();
     if (announcement) announce(announcement, {visual:false});
     timer = setInterval(tick, 250);
     document.dispatchEvent(new CustomEvent('noticechange'));
@@ -112,26 +103,22 @@ export function presentNotice(notice, {seconds = 5, onShow, announcement = ''} =
   notice.addEventListener('focusin', readingChanged);
   notice.addEventListener('focusout', () => queueMicrotask(readingChanged));
   pause?.addEventListener('click', togglePause);
-  notice.querySelectorAll('.release-notice-close, .campus-dismiss')
+  notice.querySelectorAll('.release-notice-close, .release-notice-dismiss')
     .forEach(button => button.addEventListener('click', () => close()));
   document.addEventListener('visibilitychange', visibilityChanged);
   document.addEventListener('selectionchange', readingChanged);
   document.addEventListener('keydown', escape);
   window.addEventListener('pagehide', pageHide);
-  reset(seconds);
+  if (timing) timing.hidden = !seconds;
   document.body.append(notice);
   show();
-  return {closed, close, reset};
+  return {closed, close};
 }
 
 // Share one notice across the public query and personal timetable pages.
-export function showReleaseNotice() {
+export function showReleaseNotice({message, auto_close_seconds: seconds} = {}) {
   if (dismissed) return dismissed;
-  for (const name of ['localStorage', 'sessionStorage']) {
-    try {
-      if (window[name].getItem(seenKey) === 'seen') return dismissed = Promise.resolve();
-    } catch {}
-  }
+  if (!message) return Promise.resolve();
   const notice = document.createElement('aside');
   notice.className = 'release-notice';
   notice.setAttribute('role', 'region');
@@ -140,18 +127,11 @@ export function showReleaseNotice() {
   notice.innerHTML = `
     <button type="button" class="release-notice-close" aria-label="关闭更新提示">×</button>
     <h2 id="release-notice-title">版本更新</h2>
-    <p id="release-notice-message">新版本已发布，现在可以按照座位数挑教室啦<br>手机端界面优化，欢迎体验～<br>截图/Excel/csv 识别课表火热测试中，蹲蹲反馈！</p>
+    <p id="release-notice-message"></p>
     <div class="release-notice-timing"><p class="release-notice-countdown" aria-hidden="true"></p>
-      <button type="button" class="release-notice-pause" aria-pressed="false">保留提示</button></div>`;
-  dismissed = presentNotice(notice, {
-    seconds:5,
-    announcement:'版本更新。' + notice.querySelector('#release-notice-message').textContent,
-    onShow() {
-      // Remember on display so a refresh or a second page does not repeat it.
-      for (const name of ['localStorage', 'sessionStorage']) {
-        try { window[name].setItem(seenKey, 'seen'); } catch {}
-      }
-    },
-  }).closed;
+      <button type="button" class="release-notice-pause" aria-pressed="false">保留提示</button>
+      <button type="button" class="release-notice-dismiss">知道了</button></div>`;
+  notice.querySelector('#release-notice-message').textContent = message;
+  dismissed = presentNotice(notice, {seconds, announcement:'版本更新。' + message}).closed;
   return dismissed;
 }

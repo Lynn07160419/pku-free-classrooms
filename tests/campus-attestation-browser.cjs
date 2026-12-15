@@ -67,8 +67,9 @@ const pageErrors=[];
         return route.fulfill({contentType:'text/html',body:`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
           <h1>教室查询</h1><p id="content">查询结果仍可使用</p><input id="ongoing-input" aria-label="正在输入"><output id="state"></output>
           <script type="module">import {showStartupNotices,watchCampusStatus} from '/campus-access.mjs';
+          import {showReleaseNotice} from '/release-notice.mjs';
           watchCampusStatus(s=>document.querySelector('#state').textContent=JSON.stringify(s));
-          void showStartupNotices(async()=>{});</script>`});
+          void showStartupNotices(showReleaseNotice);</script>`});
       });
       await c.route('https://witness.test/**',async route=>{
         const request=route.request(); witnessCalls++;
@@ -87,16 +88,16 @@ const pageErrors=[];
     // Slow verification: dismiss the notice first, then receive actual success.
     let release; hold=new Promise(resolve=>{release=resolve;});
     await page.goto(origin);
-    await page.getByRole('heading',{name:'访问方式调整'}).waitFor();
-    assert.equal(await page.locator('.campus-notice').evaluate(element=>element.tagName),'ASIDE');
-    await page.getByRole('button',{name:'关闭访问提示'}).click();
-    await page.locator('.campus-notice').waitFor({state:'detached'});
+    await page.getByRole('heading',{name:'版本更新'}).waitFor();
+    assert.equal(await page.locator('.release-notice').evaluate(element=>element.tagName),'ASIDE');
+    await page.getByRole('button',{name:'关闭更新提示'}).click();
+    await page.locator('.release-notice').waitFor({state:'detached'});
     assert.equal(await page.locator('dialog').count(),0);
     await page.locator('#ongoing-input').fill('继续输入');
     release();hold=null;
     await page.waitForFunction(()=>JSON.parse(document.querySelector('#state').textContent).browser_verified);
-    await page.waitForFunction(()=>document.querySelector('.motion-live')?.textContent.includes('校园网验证成功'));
-    assert.equal(await page.locator('.campus-notice,dialog,.motion-announcement').count(),0,'Late success is announced without reopening a notice');
+    assert.doesNotMatch(await page.locator('body').textContent(),/校园网验证成功|访问方式调整/);
+    assert.equal(await page.locator('.release-notice,dialog,.motion-announcement').count(),0,'Late verification stays silent');
     assert.equal(await page.evaluate(()=>document.activeElement.id),'ongoing-input');
     assert.equal(await page.locator('#ongoing-input').inputValue(),'继续输入');
     const grant=(await c.cookies(origin)).find(cookie=>cookie.name==='__Host-pku_campus');
@@ -107,7 +108,8 @@ const pageErrors=[];
     await api({settings:{mode:'verified'}});
     const previousCalls=witnessCalls;
     await page.reload();
-    await page.getByRole('heading',{name:'校园网验证成功'}).waitFor();
+    await page.getByRole('heading',{name:'版本更新'}).waitFor();
+    await page.waitForFunction(()=>document.querySelector('#state').textContent.length>0);
     const remembered=await page.evaluate(()=>JSON.parse(document.querySelector('#state').textContent));
     assert(remembered.allowed&&remembered.browser_verified&&!remembered.on_campus);
     assert.equal(witnessCalls,previousCalls);
@@ -125,9 +127,9 @@ const pageErrors=[];
     // A failed external endpoint keeps the public page usable, no false success.
     await api({settings:{mode:'public'}}); failed=true;
     await visitor.reload();
-    await visitor.getByRole('heading',{name:'访问方式调整'}).waitFor();
-    await visitor.getByRole('button',{name:'关闭访问提示'}).click();
-    await visitor.locator('.campus-notice').waitFor({state:'detached'});
+    await visitor.getByRole('heading',{name:'版本更新'}).waitFor();
+    await visitor.getByRole('button',{name:'关闭更新提示'}).click();
+    await visitor.locator('.release-notice').waitFor({state:'detached'});
     assert(await visitor.locator('#content').isVisible());
     assert.equal((await fresh.cookies(origin)).some(cookie=>cookie.name==='__Host-pku_campus'),false);
     // Reconnect to campus: the online event retries without another user step.
@@ -135,8 +137,8 @@ const pageErrors=[];
     await visitor.locator('#ongoing-input').fill('继续查询');
     await visitor.evaluate(()=>dispatchEvent(new Event('online')));
     await visitor.waitForFunction(()=>JSON.parse(document.querySelector('#state').textContent).browser_verified);
-    await visitor.waitForFunction(()=>document.querySelector('.motion-live')?.textContent.includes('校园网验证成功'));
-    assert.equal(await visitor.locator('.campus-notice,dialog,.motion-announcement').count(),0);
+    assert.doesNotMatch(await visitor.locator('body').textContent(),/校园网验证成功|访问方式调整/);
+    assert.equal(await visitor.locator('.release-notice,dialog,.motion-announcement').count(),0);
     assert.equal(await visitor.evaluate(()=>document.activeElement.id),'ongoing-input');
     assert.equal(await visitor.locator('#ongoing-input').inputValue(),'继续查询');
     assert.deepEqual(pageErrors,[]);

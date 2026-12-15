@@ -118,7 +118,9 @@ with tempfile.TemporaryDirectory(prefix='quna-campus-preview-') as tmp:
         personal.admin_user_id_file.write_text(db.execute("SELECT id FROM users WHERE username='preview_admin'").fetchone()[0])
         row = db.execute('SELECT payload FROM campus_settings').fetchone()
         settings = json.loads(row[0])
-        settings.update(transition_enabled=True)
+        settings.update(transition_enabled=True,
+                        transition_start=(now - timedelta(days=1)).strftime('%Y-%m-%dT%H:%M'),
+                        transition_end=(now + timedelta(days=1)).strftime('%Y-%m-%dT%H:%M'))
         db.execute('UPDATE campus_settings SET payload=?', (json.dumps(settings),))
     print(json.dumps({'url': origin, 'admin': 'preview_admin', 'password': 'preview-campus-2026', 'data': 'synthetic only'}), flush=True)
     server.serve_forever()

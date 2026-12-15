@@ -23,6 +23,11 @@ LIBRARY_ENDPOINT = 'https://thesis.lib.pku.edu.cn/md/ip/ipPermission'
 LIBRARY_SOURCE = 'library:thesis.lib.pku.edu.cn'
 LIBRARY_LABEL = '论文平台检测（浏览器上报）'
 LIBRARY_PATH = '/api/access/library-verify'
+UPDATE_MESSAGE = (
+    '北大空间的预约信息接入啦！勾选「预约教室」，就能查看各个时段的预约情况。\n\n'
+    '数据每 3 小时更新一次，可能存在延迟，具体以北大空间的记录为准。\n\n'
+    '我们也开放了「意见反馈」窗口。有什么使用上的小烦恼、想要的新功能，或者单纯想和开发者聊聊天，都欢迎来找我～'
+)
 DEFAULT_SETTINGS = {
     'mode': 'public',
     'library_verification_enabled': True,
@@ -215,10 +220,7 @@ class CampusAccess:
                 'browser_verified': bool(device), 'account_verified': account_verified,
                 'signed_in': bool(user_id), 'browser_expires': device['expires'] if device else None,
                 'revision': revision, 'transition': {'active': transition, 'ends_at': deadline.isoformat(),
-                    'message': (f'去哪儿自习即将启用北大访问限制。请在 {deadline.month} 月 {deadline.day} 日前连接 PKU/My BJMU 校园网，然后打开本站。系统将自动完成身份识别\n\n'
-                        '发布之后全力修复了校园网认证的问题，若你在 PKU/My BJMU 环境内，本对话框弹出 30s 内仍无法验证成功，请私信开发者\n'
-                        '微信：w15016451147\n邮箱：w.n.j@stu.pku.edu.cn'),
-                    'auto_close_seconds': 10 if verified else 30, 'after_end': 'manual'}}
+                    'message': UPDATE_MESSAGE, 'auto_close_seconds': 20, 'after_end': 'manual'}}
             state['library_verification'] = {'endpoint': LIBRARY_ENDPOINT,
                 'required': bool(settings['library_verification_enabled'] and mode != 'strict' and not verified)}
             if self.attestation.enabled:

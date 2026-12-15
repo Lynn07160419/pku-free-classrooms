@@ -212,17 +212,19 @@ function fixture({seed = {}, reduced = true} = {}) {
   };
 }
 
-test('release notice stays non-modal, expires after five seconds and is remembered', async () => {
-  const f = fixture(), api = f.load('release-notice'), closed = api.showReleaseNotice();
+const update = {active:true, message:'预约信息与意见反馈', auto_close_seconds:20};
+
+test('release notice stays non-modal and expires after twenty seconds even for returning users', async () => {
+  const f = fixture({seed:{'quna:release:2026-11-17-capacity-mobile':'seen'}}), api = f.load('release-notice'), closed = api.showReleaseNotice(update);
   const notice = f.document.querySelector('.release-notice');
   assert.equal(notice.tagName, 'ASIDE'); assert.equal(notice.getAttribute('role'), 'region');
   assert.equal(notice.querySelector('[autofocus]'), null);
   assert.equal(f.focusCalls.length, 0); assert.equal(f.announcements[0].options.visual, false);
-  assert.equal(api.showReleaseNotice(), closed);
-  f.advance(4999); assert(notice.isConnected);
+  assert.equal(api.showReleaseNotice(update), closed);
+  f.advance(19999); assert(notice.isConnected);
   f.advance(1); await closed; assert(!notice.isConnected);
-  assert.equal(f.focusCalls.length, 0); assert.equal(f.store.get('quna:release:2026-11-17-capacity-mobile'), 'seen');
-  await api.showReleaseNotice(); assert.equal(f.document.querySelector('.release-notice'), null);
+  assert.equal(f.focusCalls.length, 0);
+  await api.showReleaseNotice(update); assert.equal(f.document.querySelector('.release-notice'), null);
 });
 
 test('reading, focus, selection, manual retention, hidden tabs and editors pause notices', async t => {
@@ -235,18 +237,18 @@ test('reading, focus, selection, manual retention, hidden tabs and editors pause
     editor(f) { const editor = new f.Element('dialog'); f.document.body.append(editor); editor.show(); return () => editor.close(); },
   };
   for (const [name, pause] of Object.entries(cases)) await t.test(name, async () => {
-    const f = fixture(), api = f.load('release-notice'), closed = api.showReleaseNotice();
+    const f = fixture(), api = f.load('release-notice'), closed = api.showReleaseNotice(update);
     const notice = f.document.querySelector('.release-notice');
-    f.advance(2000); const resume = pause(f, notice); f.advance(10000);
+    f.advance(2000); const resume = pause(f, notice); f.advance(25000);
     assert(notice.isConnected); assert.match(notice.querySelector('.release-notice-countdown').textContent, /暂停/);
-    resume(); await flush(); f.advance(3500); await closed; assert(!notice.isConnected);
+    resume(); await flush(); f.advance(18500); await closed; assert(!notice.isConnected);
   });
 });
 
 test('page hide finishes an in-flight dismissal and preserves one close event', async () => {
   const f = fixture({reduced:false}), api = f.load('release-notice');
   let closes = 0; f.document.addEventListener('close', () => closes++, true);
-  const closed = api.showReleaseNotice(), notice = f.document.querySelector('.release-notice');
+  const closed = api.showReleaseNotice(update), notice = f.document.querySelector('.release-notice');
   notice.querySelector('.release-notice-close').click(); assert(notice.isConnected);
   f.emit(f.window, 'pagehide'); await closed; f.advance(1000);
   assert(!notice.isConnected); assert.equal(closes, 1); assert.equal(f.focusCalls.length, 0);
@@ -254,11 +256,11 @@ test('page hide finishes an in-flight dismissal and preserves one close event', 
 
 const pendingStatus = {
   enabled:true, allowed:true, mode:'public', browser_verified:false, account_verified:false,
-  transition:{active:true, message:'原始校园提示', auto_close_seconds:30}, verification:{required:true},
+  transition:update, verification:{required:true},
 };
 const verifiedStatus = {
   ...pendingStatus, browser_verified:true,
-  transition:{...pendingStatus.transition, auto_close_seconds:10}, verification:{required:false},
+  verification:{required:false},
 };
 function campusFixture() {
   const f = fixture(), verification = deferred();
@@ -268,30 +270,49 @@ function campusFixture() {
   return {...f, api, verification};
 }
 
-test('campus verification updates the same notice and resets its timer to ten seconds', async () => {
+test('verification in the background never changes the update or restarts its timer', async () => {
   const f = campusFixture(), changes = [];
   f.api.watchCampusStatus(state => changes.push(state));
-  const startup = f.api.showStartupNotices(async () => {}); await flush();
-  const notice = f.document.querySelector('.campus-notice');
-  assert.match(notice.querySelector('.release-notice-countdown').textContent, /30 秒/);
+  const startup = f.api.showStartupNotices(f.api.showReleaseNotice); await flush();
+  const notice = f.document.querySelector('.release-notice');
+  assert.match(notice.querySelector('.release-notice-countdown').textContent, /20 秒/);
   f.advance(3000); f.verification.resolve(verifiedStatus); await flush();
-  assert.equal(f.document.querySelector('.campus-notice'), notice);
-  assert.equal(notice.querySelector('#campus-notice-title').textContent, '校园网验证成功');
-  assert.match(notice.querySelector('.release-notice-countdown').textContent, /10 秒/);
+  assert.equal(f.document.querySelector('.release-notice'), notice);
+  assert.equal(notice.querySelector('#release-notice-title').textContent, '版本更新');
+  assert.equal(notice.querySelector('#release-notice-message').textContent, update.message);
+  assert.equal(f.announcements.length, 1);
+  assert.match(notice.querySelector('.release-notice-countdown').textContent, /17 秒/);
   assert.equal(changes.at(-1), verifiedStatus);
-  f.advance(9999); assert(notice.isConnected); f.advance(1); await startup; assert(!notice.isConnected);
+  f.advance(16999); assert(notice.isConnected); f.advance(1); await startup; assert(!notice.isConnected);
 });
 
-test('late verification announces success without reopening or disturbing an input', async () => {
-  const f = campusFixture(), startup = f.api.showStartupNotices(async () => {}); await flush();
-  f.document.querySelector('.campus-dismiss').click(); await startup;
+test('late verification stays silent without reopening or disturbing an input', async () => {
+  const f = campusFixture(), startup = f.api.showStartupNotices(f.api.showReleaseNotice); await flush();
+  f.document.querySelector('.release-notice-dismiss').click(); await startup;
   const input = new f.Element('input'); input.value = '正在写的内容'; f.document.body.append(input); input.focus();
   const focusCount = f.focusCalls.length;
   f.verification.resolve(verifiedStatus); await flush();
-  assert.equal(f.document.querySelector('.campus-notice'), null);
-  assert.match(f.announcements.at(-1).message, /校园网验证成功/);
+  assert.equal(f.document.querySelector('.release-notice'), null);
+  assert.equal(f.announcements.length, 1);
+  assert.equal(f.announcements[0].message, '版本更新。' + update.message);
   assert.equal(f.announcements.at(-1).options.visual, false);
   assert.equal(f.document.activeElement, input); assert.equal(input.value, '正在写的内容'); assert.equal(f.focusCalls.length, focusCount);
+});
+
+test('the same announcement covers both verified states, and expiry does not reveal an older notice', async () => {
+  for (const field of ['browser_verified','account_verified']) {
+    const f = campusFixture();
+    f.api.acceptCampusStatus({...verifiedStatus, browser_verified:false, [field]:true});
+    const startup = f.api.showStartupNotices(f.api.showReleaseNotice);
+    await flush();
+    assert.equal(f.document.querySelector('#release-notice-message').textContent, update.message);
+    assert.match(f.document.querySelector('.release-notice-countdown').textContent, /20 秒/);
+    f.advance(20000); await startup;
+  }
+  const f = campusFixture();
+  f.api.acceptCampusStatus({...pendingStatus, transition:{...update, active:false}});
+  await f.api.showStartupNotices(f.api.showReleaseNotice);
+  assert.equal(f.document.querySelector('.release-notice'), null);
 });
 
 test('internal navigation keeps access checks but does not present another startup notice', async () => {
@@ -299,20 +320,20 @@ test('internal navigation keeps access checks but does not present another start
   let releaseCalls = 0;
   f.context.shouldShowStartupNotice = () => false;
   await f.api.showStartupNotices(async () => { releaseCalls++; });
-  assert.equal(f.document.querySelector('.campus-notice'), null);
+  assert.equal(f.document.querySelector('.release-notice'), null);
   assert.equal(releaseCalls, 0);
   f.verification.resolve(verifiedStatus); await flush();
   assert.equal((await f.api.campusStatus()).browser_verified, true);
-  assert.equal(f.document.querySelector('.campus-notice'), null);
+  assert.equal(f.document.querySelector('.release-notice'), null);
 });
 
 test('restoring a cached page checks current access without reopening its dismissed notice', async () => {
-  const f = campusFixture(), startup = f.api.showStartupNotices(async () => {}); await flush();
-  f.document.querySelector('.campus-dismiss').click(); await startup;
+  const f = campusFixture(), startup = f.api.showStartupNotices(f.api.showReleaseNotice); await flush();
+  f.document.querySelector('.release-notice-dismiss').click(); await startup;
   f.context.fetch = async () => ({ok:true, json:async () => verifiedStatus});
   f.emit(f.window, 'pageshow', {persisted:true}); await flush();
   assert.equal((await f.api.campusStatus()).browser_verified, true);
-  assert.equal(f.document.querySelector('.campus-notice'), null);
+  assert.equal(f.document.querySelector('.release-notice'), null);
 });
 
 test('only an explicit access refusal creates the campus gate', () => {

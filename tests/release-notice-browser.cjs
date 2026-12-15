@@ -1,13 +1,14 @@
 // Read-only checks for the version notice and its interaction with onboarding.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs');
-const base=process.env.PKU_SITE_URL||'http://127.0.0.1:8873';
-const out=process.env.PKU_RELEASE_QA_DIR||'.runtime/release-notice-20261117/local';
+const base=process.env.PKU_SITE_URL||process.env.PKU_CAMPUS_URL||'http://127.0.0.1:8898';
+const out=process.env.PKU_RELEASE_QA_DIR||'.runtime/release-notice-20261215/local';
+const update=require('./release-copy.cjs');
 const errors=[];
 async function pageFor(browser,width,returning=true){
   const context=await browser.newContext({viewport:{width,height:width>760?900:844},reducedMotion:'reduce'});
-  if(returning)await context.addInitScript(()=>{localStorage.setItem('xushi-guide:done','seen');for(const release of ['course-entry','course-import'])localStorage.setItem('quna:release:2026-11-16-'+release,'seen');});
-  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
+  if(returning)await context.addInitScript(()=>{localStorage.setItem('xushi-guide:done','seen');localStorage.setItem('quna:release:2026-11-17-capacity-mobile','seen');});
+  const page=await context.newPage();page.setDefaultTimeout(8500);page.on('pageerror',e=>errors.push(e.message));
   return {context,page,notice:page.locator('.release-notice')};
 }
 async function mockAccount(page){
@@ -27,7 +28,9 @@ async function mockAccount(page){
       assert.equal(await notice.getAttribute('role'),'region');
       assert.equal(await notice.evaluate(element=>element.contains(document.activeElement)),false,'A notice must not take focus');
       assert.equal(await notice.locator('h2').innerText(),'版本更新');
-      assert.equal(await notice.locator('#release-notice-message').innerText(),'新版本已发布，现在可以按照座位数挑教室啦\n手机端界面优化，欢迎体验～\n截图/Excel/csv 识别课表火热测试中，蹲蹲反馈！');
+      assert.equal(await notice.locator('#release-notice-message').innerText(), update);
+      assert.match(await notice.locator('.release-notice-countdown').innerText(),/20 秒/);
+      assert.equal(await notice.locator('a').count(), 0);
       if(width===390){
         await page.locator('#timetable').waitFor({state:'visible'});
         assert(await notice.isVisible(),'Loading an existing account must not dismiss the notice');
@@ -41,13 +44,16 @@ async function mockAccount(page){
       }
       await notice.getByRole('button',{name:'关闭更新提示'}).click();
       await notice.waitFor({state:'detached'});
-      await page.reload();await page.locator('.guide-entry').waitFor();
-      assert.equal(await notice.count(),0,'No repeat on refresh');
-      await page.goto(base+'/my/');await page.locator('.guide-entry').waitFor();
-      assert.equal(await notice.count(),0,'No repeat on another page');
+      await page.reload();await notice.waitFor();
+      await notice.getByRole('button',{name:'知道了'}).click();await notice.waitFor({state:'detached'});
+      if(width!==390){
+        await page.locator('.site-nav a[href="/my/"]').click();
+        await page.locator('html[data-page-ready="true"]').waitFor();
+        assert.equal(await notice.count(),0,'No repeat on internal navigation');
+      }
       const next=await context.newPage();
-      await next.goto(base+'/?mode=range');await next.locator('.guide-entry').waitFor();
-      assert.equal(await next.locator('.release-notice').count(),0,'No repeat in a new tab');
+      await next.goto(base+'/?mode=range');await next.locator('.release-notice').waitFor();
+      assert.equal(await next.locator('#release-notice-message').innerText(),update);
       await context.close();
     }
     {
@@ -57,7 +63,7 @@ async function mockAccount(page){
       await page.locator('html[data-page-ready="true"]').waitFor();
       const position=await page.evaluate(()=>({focus:document.activeElement?.id||document.activeElement?.tagName,x:scrollX,y:scrollY}));
       assert(!(await page.locator('.guide-dialog').isVisible()),'The tutorial waits for the notice');
-      await page.clock.runFor(4999);assert(await notice.isVisible(),'Does not close before five seconds');
+      await page.clock.runFor(19999);assert(await notice.isVisible(),'Does not close before twenty seconds');
       await page.clock.runFor(1);await notice.waitFor({state:'detached'});
       await page.clock.runFor(1799);assert(!(await page.locator('.guide-dialog').isVisible()),'The tutorial waits for an idle moment after the notice');
       await page.clock.runFor(1);
@@ -65,7 +71,7 @@ async function mockAccount(page){
       assert.deepEqual(await page.evaluate(()=>({focus:document.activeElement?.id||document.activeElement?.tagName,x:scrollX,y:scrollY})),position,'Automatic onboarding preserves focus and scroll');
       await page.locator('.guide-skip').click();
       await page.reload();await page.locator('.guide-entry').waitFor();
-      assert.equal(await notice.count(),0);
+      await notice.waitFor();await page.keyboard.press('Escape');await notice.waitFor({state:'detached'});
       assert(!(await page.locator('.guide-dialog').isVisible()));
       await page.getByRole('button',{name:'新手教程',exact:true}).click();
       await page.locator('.guide-dialog[open]').waitFor();
@@ -85,6 +91,6 @@ async function mockAccount(page){
       await context.close();
     }
     assert.deepEqual(errors,[]);
-    console.log(JSON.stringify({non_modal:true,focus_preserved:true,manual_close:true,five_second_auto_close:true,once_per_browser_version:true,previous_version_seen:true,all_three_entry_pages:true,new_tab_no_repeat:true,tutorial_idle_delay:true,existing_account:true,account_link:true,desktop_mobile_320:true,large_text:true}));
+    console.log(JSON.stringify({non_modal:true,focus_preserved:true,manual_close:true,twenty_second_auto_close:true,internal_navigation_no_repeat:true,previous_version_seen:true,all_three_entry_pages:true,new_tab_repeat:true,tutorial_idle_delay:true,existing_account:true,account_link:true,desktop_mobile_320:true,large_text:true}));
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

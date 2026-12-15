@@ -21,6 +21,13 @@
 .release-notice[data-notice-state="closing"] { pointer-events: none; animation: notice-leave var(--motion-duration-exit, 120ms) var(--motion-ease-in, ease-in) both; }
 .release-notice h2 { margin: 0 36px 10px 0; font-size: 1.125rem; line-height: 1.4; }
 .release-notice p { margin: 0; color: var(--text, #202a36); font-size: .9375rem; line-height: 1.7; overflow-wrap: anywhere; }
+#release-notice-message { white-space: pre-line; }
+.release-notice-dismiss {
+  margin-left: auto; min-height: 44px; padding: 4px 12px; border: 0; border-radius: var(--control-radius, 6px);
+  background: var(--surface-subtle, #f5f6f7); color: var(--red); font: inherit; font-size: .875rem; font-weight: 600;
+}
+.release-notice-dismiss:hover { background: var(--line, #e4e7eb); }
+.release-notice-dismiss:active { background: var(--control-border, #d5dae0); }
 .release-notice-timing { display: flex; align-items: center; flex-wrap: wrap; gap: 0 12px; margin-top: 8px; }
 .release-notice-timing[hidden] { display: none; }
 .release-notice .release-notice-countdown { color: var(--muted); font-size: .8125rem; font-variant-numeric: tabular-nums; }

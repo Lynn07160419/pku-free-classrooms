@@ -48,9 +48,9 @@
         <p class="stats-note">IP 未匹配时，用浏览器上报的论文平台权限补充识别，可被伪造。仅用于公开模式和校园网验证版，严格模式仍要求实时网络证明。关闭后，此方式取得的资格停止生效。</p>
       </div>
       <form id="transition-form" class="access-form">
-        <label class="access-check"><input type="checkbox" name="transition_enabled">开启过渡提示</label>
+        <label class="access-check"><input type="checkbox" name="transition_enabled">显示版本更新公告</label>
         <div class="access-dates"><label>开始时间（北京时间）<input type="datetime-local" name="transition_start" required></label><label>结束时间（北京时间）<input type="datetime-local" name="transition_end" required></label></div>
-        <p class="stats-note">期间每次打开或刷新页面都会提示，可手动关闭；未验证提示 30 秒后自动关闭，验证成功提示 10 秒后自动关闭。到期只停止提示。</p>
+        <p class="stats-note">期间每次打开或刷新网页，所有人都会看到同一条公告。20 秒后自动关闭，可提前关闭或暂停计时。到期只停止公告。</p>
         <button type="submit" class="quiet">保存提示设置</button>
       </form>
       <details class="access-details"><summary>校园网地址段</summary>
