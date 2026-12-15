@@ -16,7 +16,8 @@ async function pick(page,id,value){if(['frequency','repeat-end'].includes(id))aw
   await page.route('**/api/**',route=>{
    const path=new URL(route.request().url()).pathname;
    const profile={user:{username:'picker-test',revision:1},csrf:'mock',preferences:{proximity:'balanced'}};let json;
-   if(path==='/api/auth/session')json=profile;
+   if(path==='/api/access/status')json={enabled:false};
+    else if(path==='/api/auth/session')json=profile;
    else if(path==='/api/me/calendar')json={...profile,courses:[],events:[]};
    else if(path==='/api/data')json={snapshot:{queries:[],periods:[]},config:{buildings:{}}};
    else if(path==='/api/collector/status')json={};
@@ -32,7 +33,7 @@ async function pick(page,id,value){if(['frequency','repeat-end'].includes(id))aw
   await page.waitForFunction(()=>document.querySelector('#calendar-date').value==='2026-11-06');
   assert.match(await trigger(page,'calendar-date').innerText(),/2026\/11\/06/);
   await page.locator('#add-course').click();
-  assert.equal(await page.locator('#course-form [aria-pressed=true]').count(),0);
+  assert.equal(await page.locator('#start-status').inputValue(),'started');
   await page.locator('[data-choice-for="start-status"] [data-value="started"]').click();
   await page.locator('#weekdays input[value="3"]').check();
   await page.locator('[data-period="2"]').click();await page.locator('[data-period="3"]').click();
@@ -62,12 +63,12 @@ async function pick(page,id,value){if(['frequency','repeat-end'].includes(id))aw
   assert.equal(await page.locator('#course-end').inputValue(),'12:01');
   await clickPlace(page,'[data-building="地学"]');await page.locator('#course-room').fill('206');
   await pick(page,'frequency','weekly');await showRecurrence(page);await page.locator('#interval').fill('1');await pick(page,'repeat-end','until');
-  assert(await page.locator('#save-course').isDisabled());
+  await page.locator('#save-course').click();assert(await page.locator('#course-validation').isVisible());
   await trigger(page,'until').click();await page.screenshot({path:`${out}/calendar-${width}-${scale}.png`});
   await page.locator('.picker-days [data-date="2026-11-30"]').click();
   assert.equal(await page.locator('#until').inputValue(),'2026-11-30');
   await page.waitForFunction(()=>!document.querySelector('#save-course').disabled);
-  await pick(page,'repeat-end','count');assert(await page.locator('#save-course').isDisabled());
+  await pick(page,'repeat-end','count');await page.locator('#save-course').click();assert(await page.locator('#course-validation').isVisible());
   await showRecurrence(page);await page.locator('#repeat-count').fill('3');await page.waitForFunction(()=>!document.querySelector('#save-course').disabled);
   // Escape closes only the picker and returns focus, preserving the course draft.
   await trigger(page,'frequency').click();await page.keyboard.press('Escape');assert(await page.locator('#course-dialog').evaluate(d=>d.open));

@@ -7,17 +7,18 @@ const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_10
 // Add a genuinely full-range room alongside the historical transfer pair.
 const query=fixture.snapshot.queries.find(q=>q.date==='2026-09-28'&&q.building==='一教');
 query.rows.push({...query.rows[0],room:'199',...Object.fromEntries(Array.from({length:12},(_,i)=>['c'+(i+1),'']))});
-const available=async page=>Number((await page.locator('#building-count').innerText()).split(' / ')[0]);
+const available=async page=>Number(await page.locator('#building-count').getAttribute('data-available'));
 (async()=>{
  const browser=await chromium.launch({headless:true,channel:'chrome'});
  try{
   for(const viewport of [{width:1440,height:1050},{width:393,height:852}]){
    const page=await returningPage(browser, {viewport});const errors=[];page.on('pageerror',e=>errors.push(e.message));
+   await page.clock.setFixedTime(new Date('2026-09-28T13:00:00+08:00'));
    await page.route('**/api/data',r=>r.fulfill({json:fixture}));
    await page.goto((process.env.PKU_SITE_URL||'http://127.0.0.1:8791')+'/?mode=range');await page.waitForSelector('#date option',{state:'attached'});
    await page.locator('#date').selectOption('2026-09-28');
    await page.locator('#start').fill('13:00');await page.locator('#end').fill('18:00');
-   await page.locator('[data-timetable-building="all"]').waitFor();
+   await page.locator('[data-timetable-building="all|all"]').waitFor();
    assert.equal(await page.locator('#building-current').innerText(),'不限教学楼');
    await building(page,'一教');
    assert(await available(page)>0);assert.equal(await page.locator('.plan').count(),1);

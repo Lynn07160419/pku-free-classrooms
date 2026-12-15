@@ -25,14 +25,14 @@ async function geometry(page){
   }
   for(const room of board.rooms){
    assert(Math.abs(room.rect.x-board.axis.x)<1);assert(Math.abs(room.rect.width-board.axis.width)<1);
-   for(const segment of room.segments){assert.equal(segment.text,'');assert.equal(segment.rect.height,14);assert(['rgb(104, 180, 147)','rgb(187, 100, 116)'].includes(segment.color));assert.equal(segment.backgroundImage,'none');assert(Math.abs(segment.rect.x-x.get(segment.start))<1);assert(Math.abs(segment.rect.right-x.get(segment.end))<1);}
+   for(const segment of room.segments){assert.equal(segment.text,'');assert.equal(segment.rect.height,13);assert(['rgb(77, 157, 134)','rgb(217, 145, 153)'].includes(segment.color));assert.equal(segment.backgroundImage,'none');assert(Math.abs(segment.rect.x-x.get(segment.start))<1);assert(Math.abs(segment.rect.right-x.get(segment.end))<1);}
   }
  }
 }
 async function disclosure(page,width){
  await page.setViewportSize({width,height:900});
  const board=page.locator('.room-board'),toggle=page.locator('.room-toggle'),limit=width<=760?6:8;
- const total=Number((await page.locator('#building-count').innerText()).match(/\/ (\d+) 间可用/)[1]);assert(total>limit);
+ const total=Number(await page.locator('#building-count').getAttribute('data-total'));assert(total>limit);
  await page.waitForFunction(limit=>document.querySelectorAll('.room').length===limit,limit);
  assert.equal(await toggle.getAttribute('aria-expanded'),'false');
  assert.equal(await board.locator('.room:visible').count(),limit);
@@ -58,7 +58,7 @@ async function disclosure(page,width){
  await page.waitForFunction(y=>scrollY>y,top);await singleScroll();
  const navOffset=width<=760?(await page.locator('body > header').boundingBox()).height:0;
  assert(Math.abs((await page.locator('.ruler-scroll').boundingBox()).y-navOffset)<2);
- if(await scroller.evaluate(el=>el.scrollWidth>el.clientWidth)){
+ if(await scroller.evaluate(el=>el.scrollWidth-el.clientWidth>=96)){
   await scroller.evaluate(el=>{el.scrollLeft=48;});
   await page.waitForFunction(()=>document.querySelector('.ruler-scroll').scrollLeft===48);
   await page.locator('.ruler-scroll').evaluate(el=>{el.scrollLeft=96;});
@@ -99,7 +99,7 @@ async function crosshair(page,width){
  }
  await aligned();
  await page.screenshot({path:`${output}/crosshair-${width}.png`});
- if(await page.locator('.room-scroll').evaluate(el=>el.scrollWidth>el.clientWidth)){
+ if(await page.locator('.room-scroll').evaluate(el=>el.scrollWidth-el.clientWidth>=48)){
   await page.locator('.room-scroll').evaluate(el=>{el.scrollLeft=48;});
   await page.waitForFunction(()=>document.querySelector('.crosshair-time')?.dataset.time!=='480');await aligned();
  }
@@ -127,7 +127,8 @@ async function crosshair(page,width){
   assert.equal(await page.locator('#sources,#source-content,#floor-note').count(),0);
   assert.equal(await page.locator('#building-choices button').count(),11);assert.equal(await page.locator('[data-choose="all"]').getAttribute('aria-pressed'),'true');
   await building(page,'一教');
-  const roomNames=await page.locator('.room-name').allTextContents();assert.deepEqual(roomNames,[...roomNames].sort((a,b)=>a.localeCompare(b,'zh-CN',{numeric:true})));
+  const availability=await page.locator('.room-meta .status').evaluateAll(nodes=>nodes.map(n=>Number(n.classList.contains('free'))));
+  assert(availability.includes(1));assert.deepEqual(availability,[...availability].sort((a,b)=>b-a));
   assert.match(await page.locator('.timeline').first().getAttribute('aria-label'),/\d{2}:\d{2}–\d{2}:\d{2} (可自习|课表占用|未开放|未确认)/);
   const expected=[...new Set([...fixture.snapshot.periods.flatMap(p=>[minute(p.start),minute(p.end)]),420,1350])].sort((a,b)=>a-b);
   assert.deepEqual(await page.locator('.ruler-axis').first().locator('.ruler-tick').evaluateAll(ts=>ts.map(t=>Number(t.dataset.time))),expected);
@@ -150,7 +151,7 @@ async function crosshair(page,width){
   }
   await page.setViewportSize({width:1440,height:1000});
   await building(page,'二教');await geometry(page);
-  assert(await page.locator('[data-timetable-building="二教"] .room').count()>6);
+  assert(await page.locator('[data-timetable-building="二教|all"] .room').count()>6);
   await building(page,'二教');await geometry(page);
   const ticks=await page.locator('.ruler-tick').evaluateAll(ts=>ts.map(t=>Number(t.dataset.time)));assert.equal(ticks[0],450);assert.equal(ticks.at(-1),1320);
   await floor(page,'1');await page.locator('#date').selectOption('2026-09-29');await geometry(page);

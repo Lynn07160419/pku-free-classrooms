@@ -44,7 +44,8 @@
   document.addEventListener('DOMContentLoaded', () => {
     picker = document.querySelector('.theme-picker');
     if (!picker) return;
-    picker.innerHTML = `<button type="button" class="theme-trigger text-button" aria-expanded="false" aria-controls="theme-options">外观</button>
+    const inHeader = picker.closest('.site-head');
+    picker.innerHTML = `<button type="button" class="theme-trigger text-button" aria-expanded="false" aria-controls="theme-options" aria-label="外观" title="外观">${inHeader ? '<svg class="ink" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 4a8 8 0 0 1 0 16Z" fill="currentColor"/></svg><span>外观</span>' : '外观'}</button>
       <fieldset class="theme-options" id="theme-options" hidden><legend>外观</legend>
         ${Object.keys(labels).map(value => `<label><input type="radio" name="site-theme" value="${value}"><span></span></label>`).join('')}
       </fieldset>`;

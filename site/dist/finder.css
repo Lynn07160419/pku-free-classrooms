@@ -1,0 +1,296 @@
+/* Finder: one rail of conditions, a single uninterrupted list of answers. */
+.finder{max-width:calc(var(--shell) + 2*var(--gutter));padding:36px var(--gutter) 40px;display:grid;grid-template-columns:minmax(265px,25%) minmax(0,1fr);column-gap:clamp(40px,5vw,74px);align-items:start}
+.finder .query-panel{min-width:0;container:query / inline-size}
+.finder .matches{min-width:0;display:flex;flex-direction:column;container-type:inline-size;container-name:matches}
+.finder .panorama{display:block;width:100%;height:auto;border-radius:16px;margin-bottom:21px}
+[data-theme=dark] .panorama{filter:brightness(.69) saturate(.75)}
+.finder #query-form{display:flex;flex-direction:column;gap:20px}
+.finder #query-form>*{width:100%;min-width:0}
+.finder .query-group-heading{font-size:.9375rem;min-height:32px;margin:0 0 8px;font-weight:600;color:var(--text)}
+.finder .query-group-heading>span{display:inline-flex;align-items:center;gap:7px}
+.query-group-heading .ink{color:var(--muted);width:18px;height:18px}
+.finder .fields{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}
+.finder .fields:has(#end-label:not([hidden])){grid-template-columns:minmax(0,1fr) minmax(0,1.17fr)}
+.finder .fields:has(#end-label:not([hidden]))>label:first-child{grid-column:1/-1}
+.finder :is(.fields .web-trigger,.building-selector>summary,.room-type-filter .web-trigger){background:var(--surface-subtle);border:1px solid transparent;min-height:46px;padding:9px 13px;gap:7px;line-height:1.4;font-size:.9375rem;border-radius:11px;color:var(--text)}
+.finder :is(.fields .web-trigger,.building-selector>summary,.room-type-filter .web-trigger):hover{border-color:var(--control-border)}
+.finder :is(.fields .web-trigger,.room-type-filter .web-trigger)[aria-expanded=true],.finder .building-selector[open]>summary{border-color:var(--red);background:var(--selected);color:var(--red)}
+.finder .location-line{align-items:start;gap:9px}
+.finder .building-selector{flex:1 1 100%;min-width:0}
+.finder #building-current{font-weight:550;font-size:.9375rem;overflow-wrap:anywhere}
+.finder .building-selector>summary{justify-content:space-between}
+.finder .location-value{display:flex;flex-wrap:wrap;align-items:center;column-gap:9px}
+.finder #locate{width:100%;min-height:46px;border:0;border-radius:11px;background:var(--selected);color:var(--red);font-size:.9375rem;justify-content:center;font-weight:600;gap:7px;white-space:nowrap}
+.finder #locate:hover{background:color-mix(in srgb,var(--selected),var(--red) 6%)}
+.finder .building-options{width:min(29rem,85vw);top:calc(100% + 6px);left:0;right:auto;background:var(--surface-raised);padding:18px;box-shadow:var(--lift);border:1px solid var(--line);border-radius:15px}
+.finder .building-choices{grid-template-columns:repeat(4,minmax(0,1fr))}
+.finder .filter-review{display:flex;align-items:center;justify-content:space-between;padding-top:14px;gap:10px}
+#reset-place{min-width:44px}
+#place-done{font-size:.9375rem;flex:1 1 auto;white-space:normal;min-width:0;max-width:100%}
+.finder .location-feedback{margin:4px 0 0;line-height:1.45}
+.finder .location-status{margin:6px 0 0}
+.finder .durations{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:7px}
+.durations button{border:0;border-radius:9px;min-height:44px;font-size:.875rem;background:transparent;color:var(--muted);padding:3px}
+.durations button:hover{background:var(--surface-subtle)}
+.durations button[aria-pressed=true]{font-weight:600;color:var(--red);background:var(--selected)}
+.finder .results-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:14px 16px;margin:0 0 9px}
+.finder .result-summary{grid-column:1;grid-row:1;justify-content:flex-start;align-items:center;gap:0;text-align:left}
+.finder #building-count{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 15px;font-size:1.4rem;line-height:1.4;letter-spacing:-.025em;font-weight:650;color:var(--text);margin-right:auto}
+.finder #building-count b{font-size:1.75rem;letter-spacing:-.045em;line-height:1.15}
+.finder #building-count small{font-size:.9375rem;font-weight:450;letter-spacing:0;color:var(--muted)}
+.finder .result-views{grid-column:2;grid-row:1;width:11rem;display:grid;font-size:.9375rem}
+.finder .result-availability{grid-row:2;grid-column:1/-1;display:flex;align-items:center;flex-wrap:wrap;gap:0 18px;min-height:44px}
+.finder .room-type-filter{margin-right:0}
+.finder .room-type-filter .web-field{width:7rem}
+.finder .room-type-filter .web-trigger{min-height:44px;font-weight:550;font-size:.875rem}
+.finder .only-free{font-size:.875rem;color:var(--text)}
+.finder .only-free input{height:17px;width:17px}
+.finder #timeline-legend{order:3;margin-left:auto;min-height:28px}
+.finder .legend span::before{background:var(--lake);border-radius:3px}
+.finder .legend .occupied::before{background:var(--busy)}
+.finder #transfer-link{order:2;color:var(--red);text-decoration:none}
+#search-line{grid-column:1/-1;display:flex;align-items:center;gap:10px}
+#search-line label{flex:1;min-width:0;display:flex;gap:10px;align-items:center;padding:0 12px;background:var(--surface-subtle);border-radius:11px;color:var(--muted)}
+#search-line label:focus-within{box-shadow:inset 0 0 0 1.5px var(--red)}
+#room-search{border:0;background:transparent;flex:1;min-width:0;font:inherit;font-size:1rem;height:44px;outline:none;color:var(--text)}
+#cancel-search{min-width:44px;color:var(--red)}
+.finder .reservation-note{font-size:.875rem;margin:0 0 12px}
+#suggestion{margin:2px 0 14px;color:var(--text);background:var(--pale);border-radius:12px;padding:6px 16px;display:flex;gap:0 8px;flex-wrap:wrap;align-items:center;justify-content:space-between;font-size:.9375rem}
+#suggestion button{display:flex;align-items:center;gap:6px;color:var(--green);font-weight:650;text-align:left}
+#suggestion .ink{width:18px}
+.finder #results{order:2;min-width:0;--room-label-width:6.5rem;--room-row-height:3.6rem;--time-padding:1.5rem}
+.finder #results .building{margin:0}
+.finder #plans{order:3}
+.finder #plans.best-plan{order:1;margin:0 0 20px}
+.finder footer{order:4;display:flex;flex-wrap:wrap;justify-content:flex-start;gap:4px 18px;margin:16px 0 0;padding:6px 0}
+.finder footer #refresh{margin-left:auto}
+.finder #results .empty{text-align:center;line-height:1.75;padding:44px 16px;color:var(--muted)}
+.finder .empty button{color:var(--red)}
+/* Room ledger. Its small overview uses a fixed 07:00–22:30 scale. */
+.finder .room-summary-list{display:block;border:0}
+.finder .room-result,.list-head{display:grid;grid-template-columns:minmax(10.5rem,1fr) minmax(10rem,1fr) minmax(10rem,1.8fr) 44px;align-items:center;gap:0 clamp(16px,2vw,36px);padding:0 0 0 12px}
+.list-head{background:var(--surface-subtle);font-size:.8125rem;min-height:38px;color:var(--muted);border-radius:9px}
+.list-head>:last-child{text-align:center}
+.mini-scale{position:relative;line-height:1.4;height:1.4em}
+.mini-scale span{position:absolute;top:0}
+.mini-scale span:nth-child(2){left:32.26%;transform:translateX(-50%)}
+.mini-scale span:nth-child(3){left:70.968%;transform:translateX(-50%)}
+.mini-scale span:last-child{right:0}
+.finder .room-result{position:relative;min-height:78px;padding-block:12px;border:0;border-bottom:1px solid var(--line);cursor:pointer;color:var(--text)}
+.finder .room-result:nth-child(n+9){content-visibility:auto;contain-intrinsic-block-size:auto 78px}
+.finder .room-result:hover,.finder .room-result:focus-within{background:var(--hover)}
+.finder .room-result-heading{display:flex;align-items:center;gap:2px 8px;flex-wrap:wrap;min-width:0}
+.finder .room-result-heading strong{display:inline-flex;align-items:center;max-width:100%;line-height:1.45}
+.open-room{display:inline-block;border:0;background:none;padding:0;text-align:left;font-weight:650;font-size:1.125rem;line-height:1.45;color:var(--text);overflow-wrap:anywhere;letter-spacing:-.01em}
+.open-room:hover{color:var(--red)}
+.finder .room-result-capacity{flex-basis:100%;order:2;color:var(--muted);font-size:.875rem;line-height:1.5}
+.finder .room-result .reservation-badge{font-size:.75rem;line-height:1.4;margin:0;padding:2px 6px;z-index:1}
+.finder .room-result .decision{display:grid;align-content:center;gap:2px}
+.finder .room-result .decision p{margin:0;font-size:1rem;font-weight:570;color:var(--text);line-height:1.5}
+.finder .room-result:is([data-status="free"],[data-status="bookable"]) .decision p{color:var(--green)}
+.finder .room-result .room-result-status{display:block;font-size:.875rem;margin:0;color:var(--muted);font-weight:400}
+.finder .room-result .room-result-status:empty{display:none}
+.finder .room-result .save-room{background:transparent;color:#819299;position:relative}
+.finder .room-result .save-room:is(:hover,[aria-pressed=true]){color:var(--red)}
+.finder .room-result .save-room:hover{background:var(--selected)}
+.finder .room-result .save-room .ink{width:19px}
+.ribbon{position:relative;height:10px;border-radius:4px;display:block;background:var(--line)}
+.ribbon i{position:absolute;top:0;bottom:0;pointer-events:none}
+.ribbon i.in-hours{background:color-mix(in srgb,var(--busy) 72%,var(--surface));border-radius:3px}
+.ribbon i.available{background:var(--lake);border-radius:3px}
+.ribbon i.cursor{top:-5px;bottom:-5px;border-left:2px solid var(--text);box-shadow:-1px 0 0 var(--page)}
+[data-mode=range] .ribbon i.cursor{border:1.5px solid var(--text);border-radius:5px}
+.finder .room-toggle{font-size:.9375rem;min-height:52px}
+.finder .room-board{border:0;border-bottom:1px solid var(--line);background:var(--surface)}
+.finder .room-name{background:transparent;border:0;font-weight:650;color:var(--text);font-size:.9375rem;padding:0 2px;line-height:1.5}
+.finder .room-name:hover{color:var(--red);text-decoration:underline}
+.finder .room-meta .capacity{font-size:.8125rem}
+.finder .timeline .segment{height:13px;border-radius:3px;background:var(--busy)}
+.finder .timeline .segment:is(.bookable,.free){background:var(--lake)}
+.finder .timeline .segment:is(.closed,.unknown,.unavailable){background:var(--line)}
+.finder .ruler-scroll,.finder .ruler-corner,.finder .room-meta,.finder .query-time-label{background:var(--surface-subtle)}
+.finder .crosshair-room .room-meta{background:var(--pale)}
+.finder .query-marker,.finder .query-range{border-color:var(--red)}
+.finder .query-marker{background:var(--red)}
+.finder .room.reservation-room{--room-row-height:4.8rem}
+.finder .plan{border-color:var(--line);box-shadow:none}
+.finder .plan-step{border-radius:10px;background:var(--pale);color:var(--green)}
+/* Room details. */
+.room-details{width:min(28rem,calc(100% - 28px));padding:20px 24px 24px;max-height:90dvh;overscroll-behavior:contain;color:var(--text);background:var(--surface-raised)}
+.detail-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.room-details .detail-head h2{font-size:1.5rem}
+.room-details .detail-head button{margin:-6px -10px 0 0}
+.detail-info,.detail-hint{font-size:.875rem;color:var(--muted);margin:2px 0 18px}
+.detail-days{display:flex;gap:4px;flex-wrap:wrap}
+.detail-days button{flex:auto;border:0;background:var(--surface-subtle);color:var(--text);min-height:44px;border-radius:10px;font-size:.875rem;padding:5px}
+.detail-days [aria-pressed=true]{color:var(--red);background:var(--selected);font-weight:630}
+.detail-body{margin:20px 0}
+.detail-body h3{font-size:1rem}
+.detail-body ol{list-style:none;padding:0;margin:6px 0}
+.detail-body li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;padding:11px 0;border-bottom:1px solid var(--line)}
+.detail-body li time{color:var(--green);font-weight:600}
+.detail-body li span{font-size:.875rem;color:var(--muted)}
+.copy-room{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;border:none;color:var(--red);background:var(--selected);border-radius:11px;min-height:46px;font-weight:600}
+.copy-fallback{width:100%;margin-top:8px;height:7em;color:var(--text);background:var(--surface-subtle)}
+@media(min-width:1001px) and (min-height:800px){
+  .finder .query-panel{top:24px}
+}
+@media(min-width:761px) and (max-width:1080px){
+  .finder{grid-template-columns:250px minmax(0,1fr);gap:32px;padding-inline:24px}
+}
+@container matches (max-width:700px){
+  .finder .room-result,.list-head{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px;gap:0 8px;padding-left:4px}
+  .mini-scale,.ribbon{display:none}
+  .finder .results-toolbar{gap:8px}
+  .finder .result-views{width:8rem;font-size:.875rem}
+  .finder .result-views .ink{display:none}
+  .finder #building-count{font-size:1.1rem;gap:2px 10px}
+  .finder #building-count b{font-size:1.375rem}
+  .finder #building-count small{font-size:.875rem}
+}
+@media(max-width:760px){
+  .finder{display:block;padding:10px var(--gutter) max(24px,env(safe-area-inset-bottom))}
+  .finder .panorama{display:none}
+  .finder #query-form{gap:8px}
+  .finder .query-group-heading{display:none}
+  .finder .fields:has(#end-label:not([hidden])){grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) minmax(0,1.2fr)}
+  .finder .fields:has(#end-label:not([hidden]))>label:first-child{grid-column:auto}
+  .finder :is(.fields .web-trigger,.building-selector>summary){padding:9px 10px;min-height:44px;gap:6px}
+  .finder .location-line{flex-wrap:nowrap;gap:8px}
+  .finder #locate{width:auto;flex:none;padding:8px 12px;min-height:44px;font-size:.875rem}
+  .finder .building-selector{flex:1}
+  .finder .building-selector>.building-options{width:100cqi;padding:12px 0 4px;box-shadow:none;border:0;margin:0;background:transparent;position:static}
+  .finder .durations{margin:4px 0 0}
+  .finder .results-toolbar{display:grid;grid-template-columns:auto minmax(0,1fr);margin:8px 0 3px;gap:0 8px}
+  .finder .result-summary{grid-column:1/-1;grid-row:1;flex-wrap:wrap;display:flex;min-height:44px}
+  .finder #building-count{flex:1;min-width:7rem}
+  .finder .result-views{width:7.25rem;grid-column:1;grid-row:2;align-self:start}
+  .finder .result-availability{grid-column:2;grid-row:2;display:flex;gap:0 14px;justify-content:flex-end;max-width:100%}
+  .finder .room-type-filter .web-field{width:5.3rem}
+  .finder .room-type-filter .web-trigger{background:none;padding:6px 3px;gap:5px;border:none}
+  .finder .only-free{gap:6px;white-space:nowrap}
+  .finder #timeline-legend{height:auto}
+  .finder #transfer-link{min-height:36px}
+  .finder #back-to-now{min-height:44px;padding-left:4px}
+  .finder #search-line{grid-row:2;padding-bottom:6px}
+  .finder .results-toolbar:has(#search-line:not([hidden])) :is(.result-availability,.result-views){grid-row:3}
+  .finder .list-head{display:none}
+  .finder .room-summary-list{border-top:1px solid var(--line)}
+  .finder .room-result{grid-template-columns:minmax(0,1fr) auto 44px;gap:0 4px;padding:12px 0;min-height:74px}
+  .finder .room-result .decision{justify-items:end;text-align:right;max-width:10.5rem}
+  .finder .room-result-heading{gap:3px 5px}
+  .finder .room-result .open-room{font-size:1.0625rem}
+  .finder .room-result-capacity{margin:0;flex-basis:auto}
+  .finder .room-result-heading strong{flex-basis:100%}
+  .finder .room-result .reservation-badge{padding:2px 4px}
+  .finder .room-result .room-result-status,.finder .room-result-capacity{font-size:.8125rem}
+  .finder #results{--room-label-width:5.8rem;--room-row-height:3.3rem;--time-padding:1.4rem}
+  .finder #results .room-name{font-size:.875rem}
+  .finder #suggestion{font-size:.875rem;padding:7px 10px}
+  .finder footer{gap:0 12px;margin:0}
+  .finder #data-stamp{flex:1 1 100%}
+  .room-details{padding:16px 18px 18px}
+}
+@media(max-width:370px){
+  .finder .result-views{width:6.1rem}
+  .finder #capacity-current:not(.is-active){display:none}
+  .finder .room-type-filter .web-field{width:4.95rem}
+  .finder .room-type-filter .web-trigger{padding-inline:1px}
+  .finder .result-availability,.finder .room-type-filter .web-trigger,.finder .only-free{font-size:.8125rem}
+  .finder .result-availability{gap:0 6px}
+  .finder .results-toolbar{column-gap:3px}
+  .finder .fields .web-trigger{padding-inline:6px;gap:2px;font-size:.875rem}
+  .finder .fields:has(#end-label:not([hidden])){gap:5px;grid-template-columns:1.47fr 1fr 1.23fr}
+  .finder #end-label{gap:3px}
+  .finder #locate{padding-inline:8px}
+  .finder #building-count small{font-size:.8125rem}
+  .finder .room-result .decision p{font-size:.9375rem}
+}
+@container matches (max-width:16.75rem){
+  .finder .results-toolbar{display:flex;flex-wrap:wrap;gap:0 6px}
+  .finder .result-summary{width:100%;flex:auto}
+  .finder .result-availability{flex:1 1 auto}
+  .finder #search-line{width:100%;order:-1}
+  .finder .room-result{grid-template-columns:minmax(0,1fr) 44px}
+  .finder .room-result .decision{grid-row:2;grid-column:1;justify-items:start;text-align:left;max-width:none}
+  .finder .room-result .save-room{grid-column:2;grid-row:1/3}
+}
+
+.finder .room-result,.finder .list-head{font-variant-numeric:tabular-nums}
+.finder .room-result .reservation-badge::after{inset:-5px 0}
+.finder .room-toggle{margin-bottom:0}
+@media(max-width:760px){
+  .finder .location-line:has([open]){display:grid;grid-template-columns:minmax(0,1fr) auto}
+  .finder .result-availability .room-type-filter{flex:none}
+  .finder .result-availability:has(#timeline-legend:not([hidden])) #timeline-legend{font-size:.8125rem;min-height:26px}
+  .finder .room-result .decision{max-width:9.25rem}
+}
+
+@media(min-width:761px){
+  .finder .query-panel{position:relative;z-index:7}
+  .finder .building-options{top:0;left:calc(100% + 12px);width:min(440px,55vw);transform:translateY(-46%);max-height:min(72dvh,32rem);overflow:auto;overscroll-behavior:contain}
+}
+@media(min-width:1001px) and (min-height:800px){
+  .finder .query-panel{position:sticky}
+}
+@container query (max-width:16.5rem){
+  .finder .fields:has(#end-label:not([hidden])){grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}
+  .finder .fields:has(#end-label:not([hidden]))>label:first-child{grid-column:1/-1}
+  .finder .durations{grid-template-columns:repeat(2,1fr)}
+  .finder .location-line,.finder .location-line:has([open]){display:grid;grid-template-columns:minmax(0,1fr)}
+  .finder .location-line #locate{width:100%}
+  .finder .building-choices{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .finder .building-options-heading,.finder .filter-review{flex-wrap:wrap}
+  .finder .building-choice{padding:4px;overflow-wrap:anywhere}
+  .finder .capacity-inputs{gap:5px}
+  .finder .capacity-inputs input{padding:6px 3px}
+  .finder .location-value{min-width:0}
+}
+@container query (max-width:12rem){
+  .finder .fields,.finder .fields:has(#end-label:not([hidden])){grid-template-columns:minmax(0,1fr)}
+  .finder #end-label{gap:0}
+  .finder #end-label>span:first-child{display:none}
+}
+@media(min-width:761px){
+  .finder .results-toolbar{gap:12px}
+  .finder .result-summary{grid-column:1/-1}
+  .finder .result-availability{grid-column:1;grid-row:2}
+  .finder .result-views{grid-column:2;grid-row:2;align-self:start}
+  .finder #search-line{grid-row:2}
+  .finder .results-toolbar:has(#search-line:not([hidden])) :is(.result-availability,.result-views){grid-row:3}
+  @container matches (max-width:40rem){
+    .finder .room-result,.finder .list-head{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px;gap:0 8px;padding-left:4px}
+    .finder .mini-scale,.finder .ribbon{display:none}
+    .finder .result-views{width:8rem;font-size:.875rem}
+    .finder .result-views .ink{display:none}
+  }
+  @container matches (max-width:32rem){
+    .finder .result-availability{gap:0 9px}
+    .finder #timeline-legend{margin-left:0}
+  }
+  @container matches (max-width:24rem){
+    .finder .results-toolbar{display:flex;flex-wrap:wrap}
+    .finder .result-summary{width:100%}
+  }
+}
+.finder .room-result-heading .open-room:after{content:"";position:absolute;inset:0 44px 0 0}
+.finder .room-result :is(.save-room,.reservation-badge){position:relative;z-index:1}
+.finder .room-result .reservation-badge:after{inset:-5px 0}
+/* Short breaks use a single time range at every width to avoid collisions. */
+.finder .room-board.has-crosshair .crosshair-interval{display:block;color:var(--green);background:var(--pale);border-radius:5px}
+.finder .room-board.has-crosshair .query-time-label,.finder .room-board.has-crosshair .ruler-tick.crosshair-time .ruler-label{visibility:hidden}
+
+@media(min-width:1150px){
+  .finder .results-toolbar{grid-template-columns:minmax(0,1fr) minmax(0,17.5rem)}
+  .finder .result-summary{grid-column:1}
+  .finder .result-views{justify-self:end}
+  .finder #search-line{grid-column:2;grid-row:1}
+  .finder .results-toolbar:has(#search-line:not([hidden])) :is(.result-availability,.result-views){grid-row:2}
+  .finder #room-search{font-size:.9375rem}
+  #search-line:not(:has(#room-search:not(:placeholder-shown))) #cancel-search{display:none}
+}
+@media(min-width:761px){
+  .finder .result-availability{align-self:start}
+  .finder #timeline-legend{flex-wrap:wrap}
+}
+.finder .building-options #place-done{min-height:44px}

@@ -13,6 +13,7 @@ const firstPassword = 'local-test-first-password';
 const newPassword = 'local-test-reset-password';
 
 async function logout(page) {
+  if(!await page.locator('#account-button').isVisible())await page.locator('.mobile-menu summary').click();
   await page.locator('#account-button').click();
   await page.locator('#logout').click();
   await page.locator('#auth').waitFor({state: 'visible'});
@@ -125,7 +126,8 @@ async function checkFlow(browser, width) {
     await page.getByText(courseTitle, {exact: true}).waitFor();
 
     if (!mobile) {
-      await page.locator('#account-button').click();
+      if(!await page.locator('#account-button').isVisible())await page.locator('.mobile-menu summary').click();
+  await page.locator('#account-button').click();
       await page.getByText('修改密保', {exact: true}).click();
       const settings = page.locator('#security-form');
       await settings.getByRole('button', {name: /^密保问题/}).click();

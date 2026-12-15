@@ -7,7 +7,7 @@ const rangeLink = '.site-nav a[href="/?mode=range"]';
 const timetableLink = '.site-nav a[href="/my/"]';
 const rangeNavigationStep = {
   target: rangeLink, title: '安排一段自习时间',
-  description: '点「安排一段时间」，选好开始时间和结束时间，即可查看全程可用的教室。',
+  description: '点「安排一段时间」，选个时长，就能找到中途不用换座的教室。',
   action: rangeLink, finishOnClick: true,
 };
 
@@ -17,11 +17,11 @@ function classroomSteps() {
     {
       target: '.query-controls', title: '选好自习时间',
       description: range ? '选好日期、开始时间和结束时间，查询结果会自动更新。'
-        : '打开「空闲教室」就能查看此刻的结果。改选日期或时间，结果会自动更新。',
+        : '优先显示现在能用的教室。点教室号看全天时段，点书签收藏常去的教室。',
     },
     {
       target: '.building-picker', title: '选择地点和座位数',
-      description: '点开地点可选教学楼、楼层，也能填写最少或最多座位数。留空就是不限。点「离我最近」并允许定位后，教学楼会按距离排序。',
+      description: '地点里可以多选教学楼，按楼层和座位数筛选。点「离我最近」会优先显示附近的教室。',
     },
     {
       target: '#only-free-control', title: '查看可用教室',
@@ -33,7 +33,7 @@ function classroomSteps() {
   if (!range) steps.push({
     ...rangeNavigationStep, description: '试着点高亮的入口，切到按时段查询。',
     finishOnClick: false,
-    feedback: () => '已切到时段查询。选好开始时间和结束时间，即可查看全程可用的教室。',
+    feedback: () => '已切到时段查询。选个时长，就能找到中途不用换座的教室。',
   });
   steps.push({
     target: timetableLink, title: '打开我的课表',

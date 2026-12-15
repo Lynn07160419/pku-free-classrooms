@@ -31,7 +31,8 @@ async function expand(page){const b=page.locator('.room-toggle');if(await b.isVi
   await openFilters(page);await page.locator('#min-seats').fill('40');await page.locator('#max-seats').fill('80');
   assert.equal(await page.locator('#capacity-current').innerText(),'40–80 座');
   assert.deepEqual((await roomNames(page)).sort(),['一教 102','一教 103','一教 104','一教 106','一教 107']);
-  assert.equal(await page.locator('#building-count').innerText(),'4 / 5 间可用');
+  assert.equal(await page.locator('#building-count').innerText(),'4 间可自习');
+  assert.equal(await page.locator('#building-count').getAttribute('data-total'),'5');
   await page.screenshot({path:`${out}/filters-${width}.png`});
   await page.locator('#min-seats').fill('81');assert.match(await page.locator('#capacity-error').innerText(),/最多座位数不能少于/);assert.equal(await page.locator('#room-list').count(),0);
   await page.locator('#min-seats').fill('0');assert.match(await page.locator('#capacity-error').innerText(),/正整数/);
@@ -41,7 +42,8 @@ async function expand(page){const b=page.locator('.room-toggle');if(await b.isVi
   await page.locator('#range-mode').click();await page.locator('#start').fill('13:00');await page.locator('#end').fill('17:00');
   assert.equal(await page.locator('#min-seats').inputValue(),'80');
   assert.deepEqual((await roomNames(page)).sort(),['一教 104','一教 106','一教 107']);
-  assert.equal(await page.locator('#building-count').innerText(),'1 / 3 间可用');
+  assert.equal(await page.locator('#building-count').innerText(),'1 间全程可用');
+  assert.equal(await page.locator('#building-count').getAttribute('data-total'),'3');
   assert.deepEqual(await page.locator('.plan-step small').allTextContents(),['一教 106','一教 107']);
   await page.locator('#only-free').check();assert.deepEqual(await roomNames(page),['一教 104']);
   const before=await page.locator('.result-views').boundingBox();await page.locator('[data-result-view=timeline]').click();
@@ -55,7 +57,7 @@ async function expand(page){const b=page.locator('.room-toggle');if(await b.isVi
   await openFilters(page);await page.locator('#clear-seats').click();assert.equal(await page.locator('#capacity-current').innerText(),'座位不限');assert.deepEqual(await roomNames(page),['201']);
   await page.locator('[data-choose=all]').click();await expand(page);assert((await roomNames(page)).includes('一教 105'));
   await openFilters(page);await page.locator('#min-seats').fill('150');await page.locator('#building-selector summary').click();
-  await page.locator('#locate').click();assert.equal(await page.locator('#building-current').innerText(),'二教');assert.deepEqual(await roomNames(page),['501']);
+  await page.locator('#locate').click();assert.equal(await page.locator('#building-current').innerText(),'不限教学楼');assert.deepEqual(await roomNames(page),['二教 501']);
   if(width<761){
    assert(await page.locator('.mobile-menu').isVisible());assert(await page.locator('.site-switcher').isHidden());
    await page.locator('.mobile-menu summary').click();assert(await page.getByRole('link',{name:'北大知道',exact:true}).isVisible());assert(await page.locator('.account-link').isVisible());

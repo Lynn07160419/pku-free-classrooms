@@ -9,9 +9,10 @@ const out=process.env.PKU_FORM_OUT||'.runtime/course-form-responsive/qa';
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function blank(page){
  assert.equal(await page.locator('.course-form-body').evaluate(el=>el.scrollTop),0);
- assert.equal(await page.locator('#course-form [aria-pressed=true]').count(),0);
+ assert.equal(await page.locator('#course-form [aria-pressed=true]').count(),1);
+ assert.equal(await page.locator('#start-status').inputValue(),'started');
  assert.equal(await page.locator('#weekdays input:checked').count(),0);
- assert(await page.locator('#course-form input,#course-form select').evaluateAll(fields=>fields.filter(e=>e.type!=='checkbox'&&!['repeat-end','frequency','interval'].includes(e.id)).every(e=>e.value==='')));
+ assert(await page.locator('#course-form input,#course-form select').evaluateAll(fields=>fields.filter(e=>e.type!=='checkbox'&&!['repeat-end','frequency','interval','start-status'].includes(e.id)).every(e=>e.value==='')));
  assert.equal(await page.locator('#repeat-end').inputValue(),'forever');
  assert.equal(await page.locator('#repeat-end').getAttribute('required'),null);
  assert.equal(await page.locator('#frequency').inputValue(),'weekly');assert.equal(await page.locator('#interval').inputValue(),'1');
@@ -50,7 +51,8 @@ async function ready(page){await page.waitForFunction(()=>document.querySelector
    const body=document.querySelector('.course-form-body').getBoundingClientRect(),heading=document.querySelector('#course-dialog .dialog-heading').getBoundingClientRect(),actions=document.querySelector('#course-dialog .form-actions').getBoundingClientRect();
    return {headerTop:heading.top,footerTop:actions.top,contained:body.top>=heading.bottom-1&&body.bottom<=actions.top+1&&actions.bottom<=innerHeight};
   });
-  const beforeScroll=await bounds();assert(beforeScroll.contained);
+  await page.waitForFunction(()=>!document.querySelector('#course-dialog').getAnimations().length);
+  const beforeScroll=await bounds();assert(beforeScroll.contained,JSON.stringify({width,...beforeScroll}));
   await page.locator('.course-form-body').evaluate(el=>el.scrollTop=el.scrollHeight);assert.deepEqual(await bounds(),beforeScroll);
   await page.locator('.course-form-body').evaluate(el=>el.scrollTop=0);
   await pause(450);assert.equal(previewRequests.length,0);
@@ -87,12 +89,18 @@ async function ready(page){await page.waitForFunction(()=>document.querySelector
   assert(!(await page.locator('#calendar').innerText()).includes('后台更新'));
   assert.equal(await page.locator('#course-title').inputValue(),'社会学导论');
   await page.locator('#course-dialog .close-dialog').first().click();await page.locator('.course-item').filter({hasText:'后台更新'}).waitFor();
-  await page.locator('#add-course').click();await blank(page);
+  await page.locator('#add-course').click();
+  assert.equal(await page.locator('#course-title').inputValue(),'社会学导论');
+  page.once('dialog',dialog=>dialog.dismiss());await page.locator('#reset-draft').click();
+  assert.equal(await page.locator('#course-title').inputValue(),'社会学导论');
+  page.once('dialog',dialog=>dialog.accept());await page.locator('#reset-draft').click();await blank(page);
   await click('[data-choice-for="start-status"] [data-value="scheduled"]');assert.equal(await page.locator('#first-date').inputValue(),'');
   await click('#toggle-custom-time');assert.equal(await page.locator('#course-start').inputValue(),'');assert.equal(await page.locator('#course-end').inputValue(),'');
   await page.locator('#course-start').fill('12:00');await page.locator('#course-end').fill('10:00');assert.match(await page.locator('#course-validation').innerText(),/结束时间须晚于/);
   assert.equal(await page.locator('#course-validation').evaluate(el=>el.parentElement.id),'course-time-feedback');
-  await page.locator('#course-dialog .close-dialog').first().click();await page.locator('#add-course').click();await blank(page);
+  await page.locator('#course-dialog .close-dialog').first().click();await page.locator('#add-course').click();
+  assert.equal(await page.locator('#course-start').inputValue(),'12:00');
+  assert.equal(await page.locator('#course-end').inputValue(),'10:00');
   assert(await page.locator('#course-dialog').evaluate(e=>e.scrollWidth<=e.clientWidth));
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await context.close();
  }

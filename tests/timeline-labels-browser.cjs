@@ -25,13 +25,14 @@ async function baseline(page){
 async function selection(page,times){
  await page.waitForFunction(expected=>JSON.stringify([...document.querySelectorAll('.crosshair-time')].map(e=>Number(e.dataset.time)))===JSON.stringify(expected),times,{timeout:5000}).catch(async error=>{console.error('Selection mismatch',times,await page.locator('.crosshair-time').evaluateAll(es=>es.map(e=>e.dataset.time)));throw error;});
  const shown=await visible(page);
- if(page.viewportSize().width<=760){
+ {
   const label=page.locator('.crosshair-interval');assert(await label.isVisible());
   const clock=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
   assert.equal(await label.textContent(),times.map(clock).join('–'));
   const bounds=await label.boundingBox(),board=await page.locator('.room-board').boundingBox(),corner=await page.locator('.ruler-corner').boundingBox();
   assert(bounds.x>=corner.x+corner.width&&bounds.x+bounds.width<=board.x+board.width,'Exact interval stays inside the visible time area');
- }else for(const time of times)assert(shown.includes(time),'Precise endpoints must be visible');
+ }
+ for(const time of times)assert(!shown.includes(time),'The time range replaces both endpoint labels');
  assert.equal(new Set(shown).size,shown.length,'An anchor that is also an endpoint appears only once');
 }
 async function spaced(page){

@@ -45,8 +45,8 @@ async function save(page){
       await page.locator('#add-course').click();
       assert(!(await page.locator('#save-course').isDisabled()));
       await page.locator('#save-course').click();
-      assert.match(await page.locator('#course-validation').innerText(),/是否已开始/);
-      assert(await page.evaluate(()=>!!document.activeElement.closest('#start-status-label')));
+      assert.match(await page.locator('#course-validation').innerText(),/周几上课/);
+      assert(await page.evaluate(()=>!!document.activeElement.closest('#weekdays')));
       await fillCourse(page);
       await page.locator('#save-course').click();
       assert.match(await page.locator('#course-validation').innerText(),/请选择周几上课/);

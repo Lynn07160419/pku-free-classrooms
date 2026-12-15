@@ -17,7 +17,8 @@ async function setup(browser,width){
   const profile=()=>({user:{username:'预览',revision:state.revision},csrf:'mock',preferences:{proximity:state.preference,study_choices:state.choices}});
   await context.route('**/api/**',async route=>{
     const path=new URL(route.request().url()).pathname,method=route.request().method();let json,status=200;
-    if(path==='/api/auth/session')json=profile();
+    if(path==='/api/access/status')json={enabled:false};
+    else if(path==='/api/auth/session')json=profile();
     else if(path==='/api/data')json=state.missing?{...publicData,snapshot:{...fixture,queries:[]}}:publicData;
     else if(path==='/api/collector/status')json=publicData.collector;
     else if(path==='/api/me/calendar')json={...profile(),events:state.events,courses:state.events};
@@ -46,9 +47,9 @@ async function controlPositions(page,selectors){
   fs.mkdirSync(out,{recursive:true});const browser=await chromium.launch({channel:'chrome',headless:true}),metrics=[];
   try {for(const width of [390,320,768,1440]){
     const {context,page,state,errors}=await setup(browser,width);
-    await page.goto(base+'/');await page.locator('[data-timetable-building="all"]').waitFor();await noOverflow(page);
+    await page.goto(base+'/');await page.locator('[data-timetable-building="all|all"]').waitFor();await noOverflow(page);
     const visibleControls=page.locator('.query-panel button:visible,.query-panel summary:visible,.results-toolbar button:visible,.results-toolbar input:visible');
-    assert.equal(await visibleControls.count(),7,'Mode selection belongs in the main navigation');
+    assert.equal(await visibleControls.count(),9,'Four inputs, two views, type, availability and search');
     assert.equal(await page.locator('.site-nav a:visible').count(),3);
     assert.equal(await page.locator('#building-choices button:visible,#floor-choices button:visible').count(),0);
     if(width<=760){
@@ -101,7 +102,7 @@ async function controlPositions(page,selectors){
     await page.locator('[data-result-view="timeline"]').click();await page.locator('.room-board').waitFor();
     assert(await page.locator('.result-availability #timeline-legend').isVisible());
     assert.deepEqual(await controlPositions(page,resultControls),resultPositions,'The legend must not shift the view or filter controls');
-    await page.reload();await page.locator('[data-timetable-building="all"]').waitFor();
+    await page.reload();await page.locator('[data-timetable-building="all|all"]').waitFor();
     assert.equal(await page.locator('[data-result-view="timeline"]').getAttribute('aria-pressed'),'true');
     if(width===390){
       await page.setViewportSize({width:1440,height:844});
@@ -112,12 +113,12 @@ async function controlPositions(page,selectors){
     }
     await page.locator('[data-result-view="list"]').click();
     await page.locator('#range-mode').click();await page.locator('#start').fill('14:00');await page.locator('#end').fill('15:00');
-    await page.locator('.room-result').first().waitFor();assert.equal(await page.locator('button[type="submit"]').count(),0);
+    await page.locator('.room-result').first().waitFor();assert.equal(await page.locator('#query-form button[type="submit"]').count(),0);
     await page.locator('[data-result-view="timeline"]').click();
     assert.equal(await page.locator('#start').inputValue(),'14:00');assert.equal(await page.locator('#end').inputValue(),'15:00');
     await page.locator('[data-result-view="list"]').click();
     await page.locator('#start').fill('23:00');await page.locator('#end').fill('23:30');
-    assert.equal(await page.locator('#only-free-label').innerText(),'只看全程可用');
+    assert.equal(await page.locator('#only-free').getAttribute('aria-label'),'只看全程可用');
     await page.locator('#only-free').check();assert.match(await page.locator('#results').innerText(),/没有符合条件的教室/);
     await page.locator('#only-free').uncheck();
     await page.locator('#now-mode').click();
@@ -182,6 +183,7 @@ async function controlPositions(page,selectors){
       await page.locator('#add-course').click();
       await page.setViewportSize({width,height:480});
       await page.locator('#course-title').fill('软键盘打开时仍可继续填写');
+      await page.waitForFunction(()=>!document.querySelector('#course-dialog').getAnimations().length);
       const keyboard=await page.locator('#course-dialog').evaluate(el=>{const actions=el.querySelector('.form-actions').getBoundingClientRect(),body=el.querySelector('.course-form-body');return {footerVisible:actions.bottom<=innerHeight+1,oneScroll:body.scrollHeight>body.clientHeight&&el.scrollHeight<=el.clientHeight+1,backgroundLocked:getComputedStyle(document.body).overflow==='hidden'};});
       assert.deepEqual(keyboard,{footerVisible:true,oneScroll:true,backgroundLocked:true});
       await page.locator('#course-dialog .close-dialog').first().click();await page.setViewportSize({width,height:844});

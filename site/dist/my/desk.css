@@ -1,0 +1,150 @@
+/* A private timetable uses the same hierarchy as the finder. */
+.timetable-page main{max-width:calc(var(--shell) + 2*var(--gutter));padding:34px var(--gutter) 40px}
+.timetable-page #notice:empty{display:none}
+.timetable-page .auth-section{max-width:930px;margin:clamp(32px,10vh,110px) auto;display:grid;align-items:start;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(40px,9vw,112px)}
+.auth-intro{min-width:0;padding:5px 0}
+.auth-intro img{width:100%;display:block;height:auto;border-radius:19px}
+.auth-intro p{margin:24px 0 8px;font-weight:660;font-size:1.55rem;letter-spacing:-.035em}
+.auth-intro span{display:block;line-height:1.8;color:var(--muted);font-size:1rem;max-width:24em;text-wrap:pretty}
+.sign-form{min-width:0}
+.sign-form h1{font-size:1.65rem;letter-spacing:-.025em;margin-bottom:23px}
+.sign-form .stack,.sign-form #auth-fields{gap:13px}
+.sign-form .stack input:not([type=checkbox]),.sign-form .web-trigger{border:1px solid var(--line);background:var(--surface-subtle);padding:11px 14px;min-height:48px;font-size:1rem;border-radius:11px}
+.sign-form .stack label,.sign-form legend{font-size:.9375rem;color:var(--text);font-weight:550}
+.sign-form .stack label input{font-weight:400}
+.sign-form .stack fieldset:has(legend){min-width:0}
+.sign-form .auth-password-heading{margin:0}
+.sign-form #auth-password{margin-top:0}
+.sign-form :is(input,.web-trigger):focus-visible{outline:2px solid var(--red);outline-offset:1px}
+.sign-form .auth-actions{margin-top:5px;gap:6px 16px;justify-content:center}
+.sign-form .auth-actions button{font-size:.9375rem}
+.sign-form #auth-submit{width:100%;font-size:1rem;min-height:48px}
+.sign-form .auth-password-heading .text-button{font-size:.875rem}
+.sign-form .recovery-help{font-size:.875rem}
+.sign-form .stack p:empty{display:none}
+.timetable-page :is(#event-dialog,#study-dialog) .link-to-rooms{display:flex;align-items:center;gap:7px;text-decoration:none;width:fit-content;min-height:44px;font-size:.9375rem;color:var(--red);font-weight:550}
+.timetable-page .link-to-rooms:hover{text-decoration:underline}
+.link-to-rooms .ink{width:17px}
+#course-welcome{display:flex;gap:20px;padding:15px 18px;align-items:center;justify-content:space-between;border-radius:14px;background:var(--pale);margin:12px 0 20px}
+#course-welcome h2{font-size:1rem;color:var(--green)}
+#course-welcome p{margin:4px 0 0;font-size:.875rem;line-height:1.65}
+#welcome-hide{font-size:1.4rem;min-width:44px}
+.timetable-page .calendar-toolbar{min-height:46px;gap:12px 20px;margin-bottom:14px}
+.calendar-toolbar h1{font-size:1.55rem;letter-spacing:-.02em}
+.calendar-toolbar .view-controls{width:10.5rem;font-size:.9375rem}
+.timetable-page .calendar-toolbar #add-course{padding-inline:18px}
+.calendar-toolbar .date-controls .date-stepper{border-radius:11px}
+.calendar-toolbar .date-stepper .quiet{min-width:44px;font-size:1.25rem}
+.timetable-page #schedule-legend{gap:18px;margin:0 0 12px}
+.schedule-scroll .week-strip button{padding:9px 2px;gap:2px;align-content:start;border:0;position:relative;font-weight:450}
+.timetable-page .week-strip button:hover{background:var(--hover);border-radius:10px}
+.timetable-page .week-strip button span{font-size:.875rem}
+.timetable-page .week-strip button b{font-size:1.05rem;min-height:26px;line-height:26px}
+.timetable-page .week-strip button[aria-pressed=true]{color:var(--red);background:var(--selected);border:0;border-radius:11px}
+.timetable-page .week-strip{gap:0;padding:0 0 9px}
+.week-strip .date-data-note{font-size:.8125rem}
+.timetable-page .schedule-event{border-radius:8px}
+:root:not([data-theme=dark]) .course-item{--event-fill:#deebfa;color:#204c7b}
+:root:not([data-theme=dark]) .study-item:not(.unavailable){--event-fill:#ddf1e9;color:#135d49}
+.timetable-page .schedule-event::before{opacity:.8;inset:1px 1.5px}
+.timetable-page .schedule-event:hover::before{opacity:1}
+.timetable-page .day-column,.timetable-page .time-axis{border-color:var(--line)}
+.timetable-page .calendar.agenda{margin-top:0}
+.timetable-page .agenda-list{margin:auto}
+.timetable-page .agenda-item{position:relative;display:grid;grid-template-columns:8.75rem minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:16px 12px;min-height:84px;border-bottom:1px solid var(--line);border-radius:0;background:transparent;line-height:1.5}
+.timetable-page .agenda-item:hover{background:var(--hover)}
+.timetable-page .agenda-time{grid-area:1 / 1;white-space:nowrap;font-weight:550;color:var(--text);font-size:1rem}
+.timetable-page .agenda-detail{grid-area:1 / 2;gap:2px;padding:0 14px;position:relative}
+.timetable-page .agenda-detail::before{content:"";position:absolute;left:0;top:4px;bottom:4px;border-radius:3px;background:#779cc9;width:3px}
+.agenda-study .agenda-detail::before{background:var(--lake)}
+.agenda-study.unavailable .agenda-detail::before{background:var(--control-border)}
+.timetable-page .agenda-kind{grid-area:1 / 3;font-size:.875rem;padding:3px 8px;border-radius:7px}
+.timetable-page .agenda-detail strong{font-size:1.1rem;line-height:1.45}
+.timetable-page .agenda-detail>span{font-size:.875rem}
+.timetable-page .agenda-course.in-progress .agenda-kind{background:#e9f1fb;color:#285785}
+.timetable-page .agenda-study.in-progress .agenda-kind{background:var(--pale);color:var(--green)}
+[data-theme=dark] .timetable-page .agenda-course.in-progress .agenda-kind{background:var(--course-fill);color:var(--course-text)}
+.timetable-page .agenda-ended summary{min-height:44px;display:flex;align-items:center;font-size:.9375rem}
+.timetable-page .agenda-ended .agenda-item :is(.agenda-detail strong,.agenda-time,.agenda-kind){color:var(--muted)}
+#study-dialog .study-options .study-option{border-radius:10px;padding-inline:12px;min-height:60px}
+#study-dialog .study-option[aria-pressed=true]{background:var(--pale);color:var(--green)}
+#study-dialog .study-option-heading strong{font-size:1.0625rem}
+#study-dialog .study-modes button{min-height:44px}
+#study-dialog .study-gap{padding-top:10px}
+#study-dialog .gap-anchors{margin-block:0 12px;line-height:1.65}
+#study-dialog .study-option-state{font-size:.875rem}
+#study-dialog .study-shared-detail{line-height:1.7}
+#study-dialog .route-note{font-size:.875rem;margin:12px 0 4px}
+#study-dialog #study-near{margin-top:8px}
+.timetable-page dialog .dialog-heading .quiet{min-width:44px;min-height:44px;padding:4px}
+.timetable-page #course-dialog .course-section{padding-block:18px;border-color:var(--line)}
+.timetable-page .course-section .direct-choices button{border-radius:9px}
+.timetable-page #course-dialog .course-form-body{scroll-padding-block:18px}
+#course-form .weekday-inputs label{border-radius:10px}
+#course-form .period-picker button,#course-form [data-period]{border-radius:9px}
+#course-form .field-label,.timetable-page #course-form legend{color:var(--muted)}
+#course-form #weekly-fields legend{color:var(--text);font-weight:560}
+#course-form #weekly-fields legend small{font-weight:400}
+#course-form .course-name-label input{border-radius:10px}
+#course-form .course-place-heading{border-radius:10px}
+.timetable-page #course-entry-dialog .course-entry-options button{border-radius:12px}
+.timetable-page #course-entry-dialog .course-entry-options button:hover{background:var(--surface-subtle)}
+.timetable-page #course-entry-dialog .course-entry-options svg{color:var(--red)}
+@media(min-width:761px){
+  .timetable-page #schedule-content.agenda-view{max-width:920px;margin-inline:auto}
+  .timetable-page #schedule-content.agenda-view .week-strip{margin-bottom:4px}
+  .timetable-page .calendar-toolbar .date-controls{gap:10px}
+}
+@media(max-width:970px){
+  .calendar-toolbar .view-controls{width:7.5rem}
+  .view-controls .ink{display:none}
+  .timetable-page .calendar-toolbar{gap:10px}
+  .timetable-page .auth-section{gap:clamp(24px,6vw,54px)}
+}
+@media(max-width:760px){
+  .timetable-page main{padding:14px var(--gutter) max(28px,env(safe-area-inset-bottom))}
+  .timetable-page .auth-section{max-width:27rem;display:flex;flex-direction:column;gap:16px;margin:12px auto}
+  .auth-intro,.sign-form{width:100%}
+  .auth-intro{padding:0}
+  .auth-intro img{display:none}
+  .auth-intro p{display:none}
+  .auth-intro span{font-size:.9375rem;line-height:1.65}
+  .sign-form h1{font-size:1.35rem;margin:6px 0 16px}
+  .auth-section:has(:is(#register-recovery-fields,#recovery-challenge):not([hidden])) .auth-intro{display:none}
+  .timetable-page .calendar-toolbar{margin:0 0 10px;gap:10px 6px}
+  .timetable-page .calendar-toolbar .view-controls{width:8rem}
+  .timetable-page .calendar-toolbar #add-course{font-size:.9375rem;padding-inline:14px}
+  .timetable-page .calendar-toolbar .date-controls{gap:8px}
+  .timetable-page .calendar-toolbar #today{min-width:44px}
+  .timetable-page .week-strip button{min-height:54px;padding:6px 1px;gap:2px}
+  .timetable-page .week-strip button b{font-size:1rem}
+  .timetable-page .week-strip button span{font-size:.8125rem}
+  .timetable-page .week-strip .date-data-note{font-size:.75rem}
+  .timetable-page .agenda-item{grid-template-columns:minmax(0,1fr) auto;gap:3px 7px;min-height:78px;padding:13px 2px}
+  .timetable-page .agenda-time{grid-area:1 / 1;font-size:.9375rem;line-height:1.3}
+  .timetable-page .agenda-detail{grid-area:2 / 1 / 3 / 3;gap:3px 10px;display:flex;align-items:baseline;flex-wrap:wrap;padding:0}
+  .timetable-page .agenda-detail::before{display:none}
+  .timetable-page .agenda-detail strong{font-size:1.0625rem}
+  .timetable-page .agenda-kind{grid-area:1 / 2;line-height:1.4;font-size:.8125rem;padding:2px 6px;white-space:normal}
+  .timetable-page .agenda-time{color:var(--muted);font-size:.875rem}
+  .timetable-page .agenda-time::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin:0 8px 2px 0;background:#779cc9}
+  .timetable-page .agenda-study .agenda-time::before{background:var(--lake)}
+  .timetable-page .agenda-study.unavailable .agenda-time::before{background:var(--control-border)}
+  .timetable-page #schedule-legend{margin:0 0 6px}
+  .timetable-page #course-dialog .course-section{padding-block:13px}
+  #course-welcome{gap:0;padding:12px}
+  #course-welcome p{font-size:.875rem}
+  #course-welcome h2{font-size:.9375rem}
+  .timetable-page #course-dialog[open],.timetable-page #course-import-dialog[open]{border-radius:0;box-shadow:none}
+  #course-dialog .course-section h3{font-size:1.0625rem}
+  .timetable-page #course-form .form-actions{padding-block:9px max(10px,env(safe-area-inset-bottom))}
+}
+
+#reset-draft{min-height:44px;color:var(--muted);margin-right:auto}
+
+@media(max-width:760px){
+  /* Full-screen editors already occupy the viewport. Only fade them in. */
+  .timetable-page dialog:is(#course-dialog,#course-import-dialog):not([open]){transform:none}
+  .timetable-page dialog:is(#course-dialog,#course-import-dialog)[open]{height:var(--editor-height,100dvh);top:var(--editor-offset,0px);transform:none;bottom:auto}
+  @starting-style{.timetable-page dialog:is(#course-dialog,#course-import-dialog)[open]{transform:none}}
+}

@@ -38,8 +38,10 @@ const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_10
  assert.equal(await page.locator('[data-choose="三教"]').getAttribute('aria-pressed'),'true');
  await page.locator('[data-floor="2"]').click();
  const requests=[];page.on('request',r=>requests.push(r.url()));
- await page.locator('#locate').click();assert.equal(await page.evaluate(()=>window.geoCalls),1);await openLocation(page);assert(await page.locator('#floor-picker').isVisible());assert.equal(await page.locator('[data-floor=""]').getAttribute('aria-pressed'),'true');
- assert.equal(await page.locator('#building-current').first().innerText(),'二教');assert.match(await page.locator('#location-status').innerText(),/由近到远/);assert.doesNotMatch(await page.locator('#location-status').innerText(),/直线约/);assert.match(await page.locator('#building-hours').innerText(),/直线约/);
+ await page.locator('#locate').click();assert.equal(await page.evaluate(()=>window.geoCalls),1);await openLocation(page);assert(await page.locator('#floor-picker').isVisible());assert.equal(await page.locator('[data-floor="2"]').getAttribute('aria-pressed'),'true');
+ assert.equal(await page.locator('#building-current').first().innerText(),'一教、三教');
+ assert.match(await page.locator('#location-status').innerText(),/最近可用.*二教/);
+ assert(await page.locator('.room-name').evaluateAll(nodes=>nodes.every(n=>/^[一三]教 2/.test(n.textContent))));
  assert.doesNotMatch(await page.locator('#location-status').innerText(),/相邻楼距离接近/);
  await assertDistanceOrder(page,locations['二教']);
  const sortedOrder=await order(page);
@@ -48,7 +50,9 @@ const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_10
  assert.deepEqual(await order(page),sortedOrder);assert.equal(await page.locator('#building').inputValue(),'文史');
  assert(!requests.some(u=>u.includes('latitude')||u.includes('39.9881902')||u.includes('longitude')||u.includes('116.3074195')));
  await building(page,'all');assert.deepEqual(await order(page),sortedOrder);
- await page.locator('[data-nearest="二教"]').click();assert.equal(await page.locator('.building').count(),1);
+ assert.equal(await page.locator('#building-current').innerText(),'不限教学楼');
+ assert.match(await page.locator('.room-name').first().innerText(),/^二教/);
+ await building(page,'文史');await page.locator('[data-nearest="二教"]').click();assert.equal(await page.locator('.building').count(),1);
  await page.locator('#clear-location').click();assert.equal(await page.locator('#location-status').innerText(),'');assert(!/直线约/.test(await page.locator('#building-hours').innerText()));
  assert.deepEqual(await order(page),defaultOrder);
  assert.equal(await page.locator('.building').count(),1);assert.equal(await page.locator('#building').inputValue(),'二教');
@@ -60,7 +64,7 @@ const fixture={snapshot:JSON.parse(fs.readFileSync('tests/fixtures/2026-09-28_10
  assert.equal((await order(page))[0],'国关');await assertDistanceOrder(page,locations['国关']);
  await page.evaluate(()=>Object.defineProperty(navigator,'geolocation',{value:{getCurrentPosition(success){success({coords:{latitude:39.9881902,longitude:116.3074195,accuracy:10}});}},configurable:true}));
  await page.locator('#locate').click();await assertDistanceOrder(page,locations['二教']);
- await page.locator('#range-mode').click();await page.locator('#start').fill('23:00');await page.locator('#end').fill('23:30');assert.match(await page.locator('#location-status').innerText(),/没有可直接使用/);
+ await page.locator('#range-mode').click();await page.locator('#start').fill('23:00');await page.locator('#end').fill('23:30');assert.match(await page.locator('#location-status').innerText(),/暂无匹配/);
  assert.deepEqual(errors,[]);
  await page.setViewportSize({width:390,height:844});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await page.locator('#now-mode').click();await page.locator('#clear-location').click();await page.screenshot({path:'/tmp/pku-buildings-mobile.png'});

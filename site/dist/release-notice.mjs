@@ -127,11 +127,27 @@ export function showReleaseNotice({message, auto_close_seconds: seconds} = {}) {
   notice.innerHTML = `
     <button type="button" class="release-notice-close" aria-label="关闭更新提示">×</button>
     <h2 id="release-notice-title">版本更新</h2>
+    <button type="button" class="notice-summary" aria-controls="release-notice-message" aria-expanded="false" hidden></button>
     <p id="release-notice-message"></p>
     <div class="release-notice-timing"><p class="release-notice-countdown" aria-hidden="true"></p>
       <button type="button" class="release-notice-pause" aria-pressed="false">保留提示</button>
       <button type="button" class="release-notice-dismiss">知道了</button></div>`;
-  notice.querySelector('#release-notice-message').textContent = message;
+  const content = notice.querySelector('#release-notice-message');
+  content.textContent = message;
+  const summary = notice.querySelector('.notice-summary');
+  // Only the long reservation announcement has a condensed version.
+  // Future or operational messages must be shown in full.
+  if (summary && message.startsWith('北大空间的预约信息接入啦') && message.includes('意见反馈')) {
+    const brief = '北大空间预约每 3 小时更新，欢迎留言反馈。';
+    function toggle(open) {
+      summary.hidden = false;
+      summary.setAttribute('aria-expanded', String(open));
+      summary.textContent = open ? '收起详情' : brief + ' 查看详情';
+      content.hidden = !open;
+    }
+    summary.addEventListener('click', () => toggle(content.hidden));
+    toggle(false);
+  }
   dismissed = presentNotice(notice, {seconds, announcement:'版本更新。' + message}).closed;
   return dismissed;
 }

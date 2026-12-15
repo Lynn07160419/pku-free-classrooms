@@ -22,6 +22,8 @@
   <link rel="stylesheet" href="/feedback.css?v=20261212">
   <script type="module" src="/feedback.mjs?v=20261212"></script>
 <link rel="stylesheet" href="/reservations.css?v=20261214">
+  <link rel="stylesheet" href="/yan.css">
+  <link rel="stylesheet" href="/finder.css">
 </head>
 <body class="classrooms-page">
 <nav class="site-switcher" aria-label="站点切换">
@@ -31,27 +33,29 @@
   <a href="https://www.pinhaoke.love/">拼好课</a>
   <span aria-current="true">去哪儿自习</span>
 </nav>
-<header>
+<header class="site-head">
   <a class="brand brand-link" href="/" aria-label="去哪儿自习首页">
     <img class="brand-logo" src="/assets/quna-zixi-house-book.svg" width="36" height="36" alt="" decoding="async">
     <strong class="brand-name">去哪儿自习</strong>
   </a>
+  <span class="lake-mark" aria-hidden="true"></span>
   <nav class="site-nav" aria-label="主导航">
     <a id="now-mode" href="/" aria-current="page">空闲教室</a>
     <a id="range-mode" href="/?mode=range">安排一段时间</a>
     <a href="/my/">我的课表</a>
   </nav>
   <div class="theme-picker"></div>
-  <button type="button" class="text-button feedback-entry" data-open-feedback>反馈</button>
-  <div class="header-right"><a class="account-link" href="/my/?account=1">账号</a></div>
+  <button type="button" class="text-button feedback-entry" data-ink="message" data-open-feedback>反馈</button>
+  <div class="header-right"><a class="account-link" data-ink="account" href="/my/?account=1">账号</a></div>
 </header>
 
-<main><h1 id="query-page-title" class="sr-only" tabindex="-1">空闲教室查询</h1>
+<main class="finder"><h1 id="query-page-title" class="sr-only" tabindex="-1">空闲教室查询</h1>
 <section class="query-panel" aria-label="查询条件">
+  <img class="panorama" src="/assets/weiming.svg" width="400" height="164" alt="">
   <form id="query-form">
     <div class="query-controls" role="group" aria-labelledby="query-time-title">
       <div class="query-group-heading">
-        <span id="query-time-title">自习时间</span>
+        <span id="query-time-title" data-ink="time">自习时间</span>
         <button id="back-to-now" class="text-button" type="button" hidden>回到此刻</button>
       </div>
       <div class="fields">
@@ -59,10 +63,13 @@
         <div class="time-field"><label id="start-caption" class="sr-only" for="start">时间</label><input id="start" type="time" required></div>
         <label id="end-label" hidden><span aria-hidden="true">至</span><input id="end" type="time" aria-label="结束时间" aria-describedby="end-required"></label>
       </div>
+      <div class="durations" id="durations" role="group" aria-label="自习时长" hidden>
+        <button type="button" data-length="60">1 小时</button><button type="button" data-length="120">2 小时</button><button type="button" data-length="180">3 小时</button><button type="button" data-length="240">4 小时</button>
+      </div>
       <small id="end-required" class="field-error" role="status"></small>
     </div>
     <div class="building-picker" role="group" aria-labelledby="location-title">
-      <div class="query-group-heading"><span id="location-title">地点与座位</span></div>
+      <div class="query-group-heading"><span id="location-title" data-ink="place">地点与座位</span></div>
       <div class="location-line">
         <details id="building-selector" class="building-selector">
           <summary aria-labelledby="location-title building-current floor-current capacity-current">
@@ -83,6 +90,7 @@
               </div>
               <p id="capacity-error" class="field-error" role="alert"></p>
             </div>
+            <div class="filter-review"><button id="reset-place" type="button" class="text-button">重置</button><button type="button" id="place-done" class="primary">查看结果</button></div>
           </div>
         </details>
         <button id="locate" type="button"><svg class="location-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2" class="location-center"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg><span id="locate-label" aria-live="polite">离我最近</span></button>
@@ -93,19 +101,24 @@
     <p id="form-error" class="error" role="alert" tabindex="-1"></p>
   </form>
 </section>
+<div class="matches">
 <p id="sync-status" role="status" hidden></p>
 <div class="results-toolbar">
-  <div class="result-views segmented-control" role="group" aria-label="教室视图"><button type="button" data-result-view="list">列表</button><button type="button" data-result-view="timeline">时间表</button></div>
+  <div class="result-summary">
+    <div id="building-count" role="status" hidden></div>
+    <button class="icon-action" id="open-search" type="button" data-ink="search" aria-expanded="false" aria-controls="search-line" aria-label="搜教室" title="搜教室"></button>
+    <button class="icon-action" id="saved-only" type="button" data-ink="bookmark" aria-pressed="false" aria-label="只看收藏" title="只看收藏" hidden></button>
+  </div>
+  <div id="search-line" hidden><label data-ink="search"><input id="room-search" type="search" autocomplete="off" maxlength="36" aria-label="搜索教室号或教学楼" placeholder="输入教室号或楼名，如二教 301"></label><button id="cancel-search" type="button" class="text-button">取消</button></div>
+  <div class="result-views segmented-control" role="group" aria-label="教室视图"><button type="button" data-ink="list" data-result-view="list">列表</button><button type="button" data-ink="timeline" data-result-view="timeline">时间表</button></div>
   <div class="result-availability">
-    <div class="result-summary">
-      <label class="room-type-filter"><span class="sr-only">教室类型</span><select id="room-kind" aria-label="教室类型"><option value="all">全部教室</option><option value="walkin">免预约教室</option><option value="reservation">预约教室</option></select></label>
-      <span id="building-count" role="status" hidden></span>
-      <a id="transfer-link" class="text-button" href="#plans" hidden>换教室方案</a>
-    </div>
+    <label class="room-type-filter"><span class="sr-only">教室类型</span><select id="room-kind" aria-label="教室类型"><option value="all">全部教室</option><option value="walkin">免预约</option><option value="reservation">预约教室</option></select></label>
+    <a id="transfer-link" class="text-button" href="#plans" hidden>换教室方案</a>
     <div id="timeline-legend" class="legend" hidden><span>可用</span><span class="occupied">不可用</span></div>
     <label id="only-free-control" class="only-free"><input id="only-free" type="checkbox"><span id="only-free-label">只看可用</span></label>
   </div>
 </div>
+<p id="suggestion" hidden></p>
 <p class="reservation-note" id="reservation-note" hidden></p>
 <section id="results" tabindex="-1" aria-label="查询结果"><div class="empty">正在加载教室信息…</div></section>
 <section id="plans" aria-labelledby="plans-title" hidden>
@@ -115,4 +128,4 @@
   </div>
   <div id="plan-results" aria-live="polite"></div>
 </section>
-<footer><button id="refresh" aria-live="polite" type="button" class="text-button" title="读取最新数据">刷新数据</button><span>北京时间 UTC+8</span><button type="button" class="text-button" data-open-feedback>意见反馈</button></footer></main><script type="module" src="/app.mjs"></script></body></html>
+<footer><span id="data-stamp"></span><button id="refresh" aria-live="polite" type="button" class="text-button" title="读取最新数据">刷新数据</button><button type="button" class="text-button" data-open-feedback>意见反馈</button></footer></div></main><script type="module" src="/app.mjs"></script></body></html>

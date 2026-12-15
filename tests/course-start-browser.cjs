@@ -16,8 +16,11 @@ async function ready(page){await page.waitForFunction(()=>document.querySelector
 async function save(page){await page.waitForFunction(()=>!document.querySelector('#save-course').disabled);await page.locator('#save-course').click();await page.waitForFunction(()=>!document.querySelector('#course-dialog').open);}
 async function weekday(page,values){for(let i=0;i<7;i++)await page.locator(`#weekdays input[value="${i}"]`).setChecked(values.includes(i));}
 async function blankForm(page){
- assert.equal(await page.locator('#course-form [aria-pressed=true]').count(),0);assert.equal(await page.locator('#weekdays input:checked').count(),0);
- assert(await page.locator('#course-form input,#course-form select').evaluateAll(fields=>fields.filter(e=>e.type!=='checkbox'&&!['repeat-end','frequency','interval'].includes(e.id)).every(e=>e.value==='')));
+ if(await page.locator('#reset-draft').isVisible()){
+   page.once('dialog',dialog=>dialog.accept());await page.locator('#reset-draft').click();
+ }
+ assert.equal(await page.locator('#start-status').inputValue(),'started');assert.equal(await page.locator('#weekdays input:checked').count(),0);
+ assert(await page.locator('#course-form input,#course-form select').evaluateAll(fields=>fields.filter(e=>e.type!=='checkbox'&&!['repeat-end','frequency','interval','start-status'].includes(e.id)).every(e=>e.value==='')));
  assert.equal(await page.locator('#repeat-end').inputValue(),'forever');
  assert.equal(await page.locator('#repeat-end').getAttribute('required'),null);
  assert.equal(await page.locator('#frequency').inputValue(),'weekly');assert.equal(await page.locator('#interval').inputValue(),'1');

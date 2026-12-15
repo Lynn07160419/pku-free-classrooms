@@ -28,6 +28,11 @@ async function mockAccount(page){
       assert.equal(await notice.getAttribute('role'),'region');
       assert.equal(await notice.evaluate(element=>element.contains(document.activeElement)),false,'A notice must not take focus');
       assert.equal(await notice.locator('h2').innerText(),'版本更新');
+      const details=notice.locator('.notice-summary');
+      assert.match(await details.innerText(), /北大空间.*反馈/);
+      assert(await notice.locator('#release-notice-message').isHidden());
+      await details.click();
+      assert.equal(await details.getAttribute('aria-expanded'),'true');
       assert.equal(await notice.locator('#release-notice-message').innerText(), update);
       assert.match(await notice.locator('.release-notice-countdown').innerText(),/20 秒/);
       assert.equal(await notice.locator('a').count(), 0);

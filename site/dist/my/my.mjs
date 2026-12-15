@@ -1,3 +1,5 @@
+import {icon} from '../ink.mjs';
+import {durationText} from '../room-choice.mjs';
 import {compactViewport,readView,saveView} from '../view-preferences.mjs';
 import {transitionContent,announce} from '../motion.mjs';
 import {installGuide} from '../guide.mjs';
@@ -24,6 +26,22 @@ function preferredTimetableView(){
 }
 let session={user:null,csrf:''}, selectedDate=beijingNow().date, view=preferredTimetableView();
 let accountRequested=new URLSearchParams(location.search).get('account')==='1';
+// Some phone keyboards shrink only the visual viewport. Keep the form
+// actions inside it and let just the form body scroll.
+const viewport=window.visualViewport;
+function sizeEditors(){
+  const style=document.documentElement.style;
+  if(!viewport||viewport.scale!==1||!compactViewport.matches){
+    style.removeProperty('--editor-height');
+    style.removeProperty('--editor-offset');
+    return;
+  }
+  style.setProperty('--editor-height','min(100dvh, '+viewport.height+'px)');
+  style.setProperty('--editor-offset',viewport.offsetTop+'px');
+}
+viewport?.addEventListener('resize',sizeEditors);
+viewport?.addEventListener('scroll',sizeEditors);
+sizeEditors();
 const endedDates=new Set();let agendaNextEnd=Infinity;
 compactViewport.addEventListener('change',()=>{view=preferredTimetableView();renderCalendar();});
 let calendar={events:[],courses:[]}, publicData=null, revision=null, preference='balanced';
@@ -99,7 +117,7 @@ function acceptSession(result) {
   if(old===name&&result.user&&result.user.revision<session.user.revision)return;
   if(old!==name) {
     navigationSequence++;$('calendar').removeAttribute('aria-busy');
-    courseDrafts.clear();courseDirty=false;
+    courseDrafts.clear();courseDirty=false;welcomeDismissed=false;$('reset-draft').onclick=null;
     firstCourseResult=null;$('first-course-result').hidden=true;
     calendar={events:[],courses:[]};revision=null;editing=null;selectedEvent=null;scheduleSlots.clear();activeStudyKey=null;
     calendarSequence++;renderedWindow=null;renderedViewportKey='';$('calendar').replaceChildren();
@@ -208,6 +226,8 @@ function setMarkup(element,html){
   element.innerHTML=html;renderedMarkup.set(element,html);
 }
 
+let welcomeDismissed=false;
+$('welcome-hide').onclick=()=>{welcomeDismissed=true;$('course-welcome').hidden=true;};
 function renderCalendarContent() {
   if(campusBlocked||!session.user||revision===null)return;
   if($('course-dialog').open){calendarRenderPending=true;return;}
@@ -224,6 +244,8 @@ function renderCalendarContent() {
   const dates=Array.from({length:7},(_,i)=>addDays(first,i));
   $('schedule-content').classList.toggle('agenda-view',view==='agenda');
   $('calendar').classList.toggle('agenda',view==='agenda');
+  $('course-welcome').hidden=welcomeDismissed||!!calendar.courses?.length||!!calendar.events.length||!!firstCourseResult;
+  $('course-methods').textContent=$('add-course').dataset.importChoices==='true'?'可以导入截图、Excel 或 CSV，也可以手动填写。':'选择上课时间和地点，就能看到自习推荐。';
   const visibleDates=view==='week'?dates:[selectedDate];
   const visibleEvents=calendar.events.filter(e=>visibleDates.includes(e.date));
   scheduleSlots=new Map();
@@ -247,7 +269,7 @@ function renderCalendarContent() {
   $('calendar-data-status').textContent=view==='week'?'':dayMessage(selectedDate);
   $('calendar-data-status').hidden=!$('calendar-data-status').textContent;
   $('study-tools').hidden=!scheduleSlots.size&&(!!publicData||!publicError);
-  $('study-preference').hidden=![...scheduleSlots.values()].some(s=>s.result.full.length&&s.gap.kind!=='all-day');
+  $('study-preference').hidden=true;
   renderFirstCourseResult();
   renderedToday=today;
   if(view==='agenda'){
@@ -294,14 +316,15 @@ function renderCalendarContent() {
 }
 
 function renderAgenda(events,now,missingData){
-  const rows=events.map(e=>({start:minute(e.start_time),end:minute(e.end_time),kind:'course',html:`<button type="button" class="agenda-item agenda-course" data-course="${esc(e.id)}" data-original="${e.original_date}"><span class="agenda-time">${e.start_time}–${e.end_time}</span><span class="agenda-detail"><strong>${esc(title(e))}</strong><span>${esc(place(e))}</span>${e.conflict?'<span class="conflict-note">课程时间冲突</span>':''}</span><span class="agenda-kind">课程</span></button>`}));
+  const isNow=(start,end)=>selectedDate===now.date&&start<=minute(now.time)&&minute(now.time)<end;
+  const rows=events.map(e=>({start:minute(e.start_time),end:minute(e.end_time),kind:'course',html:`<button type="button" class="agenda-item agenda-course${isNow(minute(e.start_time),minute(e.end_time))?' in-progress':''}" data-course="${esc(e.id)}" data-original="${e.original_date}"><span class="agenda-time">${e.start_time}–${e.end_time}</span><span class="agenda-detail"><strong>${esc(title(e))}</strong><span>${esc(place(e))}</span>${e.conflict?'<span class="conflict-note">课程时间冲突</span>':''}</span><span class="agenda-kind">${isNow(minute(e.start_time),minute(e.end_time))?'上课中':'课程'}</span></button>`}));
   if(!missingData)for(const [key,{gap:g,result:r,best,start,end}] of scheduleSlots){
     const label=best?`${best.building} ${best.room.room}`:studyUnavailable(g,r);
-    rows.push({start,end,kind:'study',html:`<button type="button" class="agenda-item agenda-study${best?'':' unavailable'}" data-study="${esc(key)}" data-study-kind="${g.kind}"><span class="agenda-time">${clock(start)}–${clock(end)}</span><span class="agenda-detail"><strong>${esc(label)}</strong>${best?`<span>${esc(seatLabel(best.room))}</span>`:''}</span><span class="agenda-kind">推荐自习</span></button>`});
+    rows.push({start,end,kind:'study',html:`<button type="button" class="agenda-item agenda-study${isNow(start,end)?' in-progress':''}${best?'':' unavailable'}" data-study="${esc(key)}" data-study-kind="${g.kind}"><span class="agenda-time">${clock(start)}–${clock(end)}</span><span class="agenda-detail"><strong>${esc(label)}</strong>${best?`<span>${esc(seatLabel(best.room))}${best.nextRoom?'　下节课在这里':best.previousRoom?'　不用换教室':best.nextTravel?'　到下节课约 '+best.nextTravel+' 分钟':''}</span>`:''}</span><span class="agenda-kind">推荐自习</span></button>`});
   }
   rows.sort((a,b)=>a.start-b.start||(a.kind===b.kind?a.end-b.end:a.kind==='course'?-1:1));
   const isToday=selectedDate===now.date,time=minute(now.time);
-  agendaNextEnd=isToday?Math.min(...rows.filter(r=>r.end>time).map(r=>r.end)):Infinity;
+  agendaNextEnd=isToday?Math.min(...rows.flatMap(r=>[r.start,r.end]).filter(t=>t>time)):Infinity;
   const ended=rows.filter(r=>isToday&&r.end<=time),upcoming=rows.filter(r=>!isToday||r.end>time);
   setMarkup($('calendar'),`<section class="agenda-list" data-day="${selectedDate}" aria-label="${shortDate(selectedDate)}日程">${upcoming.map(r=>r.html).join('')||`<p class="agenda-empty">${ended.length?'今天的安排已结束':events.length||missingData?'暂无课程安排':'这一天暂无安排'}</p>`}${ended.length?`<details class="agenda-ended" data-date="${selectedDate}" ${endedDates.has(selectedDate)?'open':''}><summary>已结束 ${ended.length} 项</summary>${ended.map(r=>r.html).join('')}</details>`:''}</section>`);
 }
@@ -381,8 +404,8 @@ async function showFirstCourseResult(id,course,dates){
 function distanceLabel(n){return n<1?'同楼':n<1000?`约 ${Math.round(n/10)*10} 米`:`约 ${(n/1000).toFixed(1)} 公里`;}
 function routeLabel(c) {
   if(c.previousRoom&&c.nextRoom)return '<small>前后两堂课都在这里，可自习到上课</small>';
-  return (c.previousRoom?'<small>留在上堂课教室，无需移动</small>':c.previousTravel?`<small>上一堂 - 这里：${distanceLabel(c.previousDistance)}，步行约 ${c.previousTravel} 分钟</small>`:'')+
-    (c.nextRoom?'<small>下一堂课就在这里，可自习到上课</small>':c.nextTravel?`<small>这里 - 下一堂：${distanceLabel(c.nextDistance)}，步行约 ${c.nextTravel} 分钟</small>`:'');
+  return (c.previousRoom?'<small>留在上堂课教室，无需移动</small>':c.previousTravel?`<small>从上节课过来，${distanceLabel(c.previousDistance)}，步行约 ${c.previousTravel} 分钟</small>`:'')+
+    (c.nextRoom?'<small>下一堂课就在这里，可自习到上课</small>':c.nextTravel?`<small>到下节课，${distanceLabel(c.nextDistance)}，步行约 ${c.nextTravel} 分钟</small>`:'');
 }
 function renderStudyFilters(date) {
   $('study-custom').hidden=studyMode!=='custom';
@@ -413,11 +436,27 @@ function studyOptionHTML(c,i,best,sharedTime,sharedRoute){
     <span class="study-option-state" ${saving?'role="status"':''}>${saving?'保存中…':selected?'✓ 已选':'选择'}</span></button>`;
 }
 
+// A fragment never sends the course to the server. Only a reference building,
+// day and time are passed to the finder, never a title, room number or owner.
+function findNearby(id,course,date,start,end=null){
+  const link=$(id);
+  const building=course?.reference_building||course?.building;
+  const now=beijingNow();
+  const covered=publicData?.snapshot?.queries.some(q=>q.date===date);
+  link.hidden=!covered||date<now.date||!Object.hasOwn(locations,building)||start>=1350||start<0||end!==null&&end<=start;
+  if(link.hidden){link.removeAttribute('href');link.textContent='';return;}
+  const params=new URLSearchParams({near:building,date,at:clock(start)});
+  if(end!==null)params.set('until',clock(end));
+  link.href=(end?'/?mode=range':'/')+'#'+params;
+  link.innerHTML=icon('near')+esc(id==='event-near'?'下课后，找'+building+'附近的教室':'查看'+building+'附近的其他教室');
+}
 function renderRecommendations() {
   const slot=scheduleSlots.get(activeStudyKey);
   if(!slot){$('study-dialog').close();$('study-results').replaceChildren();return;}
   const {date,day,gap:g,best}=slot;
+  $('study-preference').hidden=studyMode==='custom';
   renderStudyFilters(date);
+  findNearby('study-near',g.after||g.before,date,best?.start??g.start,best?.end??g.end);
   const minSeats=$('study-min-seats').value,maxSeats=$('study-max-seats').value,range=capacityRange(minSeats,maxSeats);
   const seatError=studyMode==='custom'?([$('study-min-seats'),$('study-max-seats')].some(input=>!input.validity.valid)?'座位数请填写正整数':range.error):'';
   $('study-capacity-error').textContent=seatError;
@@ -430,10 +469,10 @@ function renderRecommendations() {
   const sharedRoute=r.full.length>1&&r.full.every(c=>routeLabel(c)===routeLabel(first))?routeLabel(first):null;
   const focused=document.activeElement?.dataset.studyRoom;
   $('study-results').setAttribute('aria-busy',String(savingStudyChoice));
-  $('study-heading').textContent=shortDate(date)+' 自习';
+  $('study-heading').textContent=shortDate(date)+' 自习'+(best?'　'+durationText(best.end-best.start):'');
   const reference=[g.before,g.after].filter(c=>c&&!c.building&&c.reference_building).map(c=>`${place(c)}按${c.reference_building}估算`).join('；');
   const courseLabel=c=>`${esc(title(c))}（${esc(place(c))}）`;
-  const route=[g.before?courseLabel(g.before):'', '自习', g.after?courseLabel(g.after):''].filter(Boolean).join(' - ');
+  const route=[g.before?courseLabel(g.before):'', '自习', g.after?courseLabel(g.after):''].filter(Boolean).join(' → ');
   const anchored=!!(g.before||g.after);
   $('study-results').innerHTML=`<article class="study-gap">${anchored?`<p class="gap-anchors">${route}${reference?`<br>${esc(reference)}`:''}</p>`:''}${r.message?`<p class="muted">${esc(r.message)}</p>`:studyMode==='custom'&&!studyBuildings.size?'<p class="muted">请选择教学楼。</p>':''}
     ${r.full.length?`<div class="study-list-heading"><h4>全程空闲</h4></div>
@@ -544,6 +583,8 @@ for(const fields of [registerRecovery,accountRecovery]){
 }
 
 function renderAuth() {
+  $('username').placeholder=authMode==='register'?'3–32 位字母、数字、_ 或 -':'请输入用户名';
+  $('auth-password').placeholder=authMode==='login'?'请输入密码':'至少 10 个字符';
   const recovering=authMode==='recover', resetting=recovering&&recoveryStep==='password';
   const askName=!recovering||recoveryStep==='username';
   for(const [id,visible] of [['username',askName],['auth-password',!recovering||resetting],['auth-confirm-password',resetting]]){
@@ -994,7 +1035,7 @@ function openEditor(c=null,scope='all',event=null){
   editing=c?{id:c.id,version:c.version,scope,original_date:event.original_date}:null;
   $('course-form').reset();$('editor-title').textContent=c?`修改课程（${{one:'仅本次',future:'本次及以后',all:'整个系列'}[scope]}）`:'添加课程';
   $('course-title').value=c?.title||'';$('first-date').value=first;openTimeFields(c);
-  $('start-status').value=c?((c.started??first<=editorToday)?'started':'scheduled'):'';
+  $('start-status').value=c?((c.started??first<=editorToday)?'started':'scheduled'):'started';
   initiallyStarted=$('start-status').value==='started';
   $('course-place').value=c?.place||'';$('reference-building').value=c?.reference_building||'';$('course-room').value=c?.room||'';
   chooseBuilding(c?(c.building||'其他地点'):'');
@@ -1021,6 +1062,16 @@ function openEditor(c=null,scope='all',event=null){
     chooseBuilding(draft.chosenBuilding);timeFields();recurrenceFields();
   }
   $('course-dialog').showModal();$('course-dialog').querySelector('.course-form-body').scrollTop=0;schedulePreview();
+  const reset=$('reset-draft');
+  reset.hidden=!draft||!!editing;
+  reset.textContent='重新填写';
+  reset.onclick=()=>{
+    if(formBusy||editing||!draft)return;
+    if(!confirm('清空这份未保存的草稿，重新填写课程？'))return;
+    courseDrafts.delete('new');courseDirty=false;
+    openEditor();
+    $('start-status-label').querySelector('button').focus({preventScroll:true});
+  };
   if(draft)announce('已恢复未保存的课程');
 }
 $('add-course').onclick=()=>{if(!courseImport.open())openEditor();};
@@ -1090,6 +1141,7 @@ function openEvent(event){
   $('event-description').textContent=`${event.date} ${event.start_time}–${event.end_time}\n${place(event)}${event.conflict?'\n与其他课程时间冲突':''}`;
   $('scope-label').hidden=event.recurrence.freq==='none';$('edit-scope').value=event.recurrence.freq==='none'?'all':'one';
   $('event-error').textContent='';$('event-remove-confirm').hidden=true;$('cancel-occurrence').hidden=false;
+  findNearby('event-near',event,event.date,minute(event.end_time));
   $('event-dialog').showModal();
 }
 function openStudy(key){

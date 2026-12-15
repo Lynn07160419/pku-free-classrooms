@@ -2,6 +2,7 @@
 import asyncio
 import io
 import json
+import os
 import sys
 import tempfile
 from datetime import datetime, timedelta
@@ -140,7 +141,7 @@ async def check(browser, folder):
     assert await book.get_attribute('rel') == 'noopener noreferrer'
     await dialog.locator('.reservation-rules summary').click()
     assert await dialog.locator('.reservation-rules li').count() == len(CATALOG['rules'])
-    assert await dialog.locator('a, [role="link"], footer').count() == 0
+    assert await dialog.locator('a, [role="link"]').count() == 1
     at += timedelta(hours=3)
     snapshot['fetched_at'] = at.isoformat()
     for row in snapshot['rooms']:
@@ -175,13 +176,13 @@ async def check(browser, folder):
     await page.locator('[data-choose="四教"]').click()
     await page.locator('#building-selector summary').click()
     await page.locator('#only-free').check()
-    assert await page.locator('#building-count').inner_text() == '0 间可自习 · 1 间可预约'
+    assert await page.locator('#building-count').inner_text() == '1 间可预约'
     assert await page.locator('[data-reservation="四教-504"]').count() == 1
     assert '没有全程空闲' not in await page.locator('#plans').inner_text()
     await page.locator('[data-reservation="四教-504"]').click()
     assert '单次最多 2 节' in await dialog.locator('.reservation-intro').inner_text()
-    assert await dialog.locator('a, [role="link"], footer').count() == 0
-    assert await page.locator('[href*="bdkj.pku.edu.cn"]').count() == 0
+    assert await dialog.locator('a, [role="link"]').count() == 1
+    assert await page.locator('[href*="bdkj.pku.edu.cn"]').count() == 1
     print('Full-day booking matches count alongside walk-in rooms with a separate booking rule')
     await context.close()
 
@@ -189,7 +190,7 @@ async def check(browser, folder):
 async def main():
     with tempfile.TemporaryDirectory() as folder:
         async with async_playwright() as driver:
-            browser = await driver.chromium.launch(channel='chromium', headless=True, chromium_sandbox=True)
+            browser = await driver.chromium.launch(channel=os.getenv('PKU_BROWSER_CHANNEL', 'chromium'), headless=True, chromium_sandbox=True)
             try:
                 await check(browser,Path(folder))
             finally:

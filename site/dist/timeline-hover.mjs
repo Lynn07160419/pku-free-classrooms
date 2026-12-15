@@ -3,7 +3,6 @@ export function installTimelineHover(board) {
   const axis=board.querySelector('.ruler-axis');
   const ticks=[...axis.querySelectorAll('.ruler-tick')];
   const anchors=ticks.filter(tick=>tick.classList.contains('major'));
-  const compact=matchMedia('(max-width: 760px)');
   const intervalLabel=document.createElement('span');
   intervalLabel.className='crosshair-interval';
   intervalLabel.setAttribute('aria-hidden','true');
@@ -46,10 +45,10 @@ export function installTimelineHover(board) {
     const half=intervalLabel.getBoundingClientRect().width/2;
     intervalLabel.style.left=Math.max(visibleLeft+half+4,Math.min(left+width/2,visibleRight-half-4))+'px';
     // Visibility preserves label geometry, so hidden anchors can be measured too.
-    const precise=compact.matches?[intervalLabel.getBoundingClientRect()]:ticks.slice(row,row+2).map(tick=>tick.querySelector('.ruler-label').getBoundingClientRect());
+    const precise=intervalLabel.getBoundingClientRect();
     const obscured=anchors.map(tick=>{
       const label=tick.querySelector('.ruler-label').getBoundingClientRect();
-      return (compact.matches||!tick.classList.contains('crosshair-time'))&&precise.some(p=>label.left<p.right+4&&label.right>p.left-4);
+      return label.left<precise.right+4&&label.right>precise.left-4;
     });
     anchors.forEach((tick,i)=>tick.classList.toggle('label-obscured',obscured[i]));
     board.style.setProperty('--crosshair-left',left+'px');
