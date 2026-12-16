@@ -5,6 +5,7 @@ import {icon} from './ink.mjs';
 import {durationText,windowsFor} from './room-choice.mjs';
 import {capturedTime} from './reservations.mjs';
 import {announce} from './motion.mjs';
+import {timelineScale,timelineSegments} from './timeline.mjs';
 
 const key='quna:saved-rooms:1';
 const esc=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -31,14 +32,67 @@ export function savedButton(room){
 
 // A proportional overview in the desktop list. Exact times remain available
 // without hovering, including when using a touch screen or assistive technology.
+const from=7*60,to=22*60+30;
+const percent=t=>Math.max(0,Math.min(100,(t-from)/(to-from)*100));
 export function ribbon(room,query){
-  const x=t=>Math.max(0,Math.min(100,(t-420)/930*100));
-  const span=(start,end,cls)=>`<i class="${cls}" style="left:${x(start).toFixed(3)}%;width:${(x(end)-x(start)).toFixed(3)}%"></i>`;
+  const span=(start,end,cls)=>`<i class="${cls}" style="left:${percent(start).toFixed(3)}%;width:${(percent(end)-percent(start)).toFixed(3)}%"></i>`;
   const hours=room.access?.hours;
   const used=hours?span(minute(hours.open),minute(hours.close),'in-hours'):'';
   const periods=windowsFor(room).map(([start,end])=>span(start,end,'available')).join('');
-  const marker=query.start>=420&&query.start<1350?span(query.start,query.end??query.start,'cursor'):'';
+  const marker=query.start>=from&&query.start<to?span(query.start,query.end??query.start,'cursor'):'';
   return `<span class="ribbon" aria-hidden="true">${used}${periods}${marker}</span>`;
+}
+
+// Resolve the same continuous spans as the full timetable, but only for the
+// room under the pointer. One shared label stays still within each span.
+export function installRibbonHover(results,lookup){
+  const labels={free:'空闲',occupied:'占用',closed:'未开放',unknown:'待确认',bookable:'可预约',reserved:'已预约',unavailable:'不可预约'};
+  const peek=document.createElement('span');
+  peek.className='ribbon-peek';
+  const label=document.createElement('span');
+  label.className='ribbon-label';
+  const end=document.createElement('b');
+  peek.append(label);
+  let track=null,segments=[],active=null;
+  function reset(){
+    peek.remove();
+    track=active=null;
+    segments=[];
+  }
+  function inspect(event){
+    if(event.pointerType==='touch')return;
+    const target=event.target.closest('.ribbon');
+    if(!target)return;
+    if(target!==track){
+      reset();
+      const {room,periods}=lookup(target.closest('[data-detail]').dataset.detail);
+      if(!room)return;
+      track=target;
+      const {ticks}=timelineScale(periods,[room]);
+      segments=timelineSegments(room,periods,{ticks:[from,...ticks.filter(t=>t>from&&t<to),to]});
+    }
+    const {left,width}=track.getBoundingClientRect();
+    const time=from+(event.clientX-left)/width*(to-from);
+    const span=segments.find(s=>time>=s.start&&time<s.end);
+    if(!span)return reset();
+    if(active===span)return;
+    active=span;
+    peek.dataset.kind=span.kind;
+    peek.style.setProperty('--from',percent(span.start)+'%');
+    peek.style.setProperty('--to',percent(span.end)+'%');
+    end.textContent=clock(span.end);
+    label.replaceChildren(labels[span.kind]+' '+clock(span.start)+'–',end);
+    if(!peek.parentNode)track.append(peek);
+  }
+  results.addEventListener('pointerover',inspect);
+  results.addEventListener('pointermove',inspect,{passive:true});
+  results.addEventListener('pointerout',e=>{if(track&&e.target===track)reset();});
+  results.addEventListener('pointercancel',reset);
+  results.addEventListener('pointerdown',reset);
+  window.addEventListener('blur',reset);
+  window.addEventListener('resize',reset);
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')reset();});
+  return reset;
 }
 
 let dialog,repaint;

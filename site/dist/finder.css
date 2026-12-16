@@ -100,6 +100,19 @@
 .ribbon i.available{background:var(--lake);border-radius:3px}
 .ribbon i.cursor{top:-5px;bottom:-5px;border-left:2px solid var(--text);box-shadow:-1px 0 0 var(--page)}
 [data-mode=range] .ribbon i.cursor{border:1.5px solid var(--text);border-radius:5px}
+/* The overview stays 10px tall. Its transparent hit area makes it easy
+   to scan across rooms without aiming at the thin line. */
+.ribbon::before{content:"";position:absolute;inset:-17px 0}
+.ribbon-peek{position:absolute;inset:0;pointer-events:none;color:var(--muted);--label-width:min(100%,9.25rem)}
+.ribbon-peek:is([data-kind=free],[data-kind=bookable]){color:var(--green)}
+.ribbon-peek:is([data-kind=occupied],[data-kind=reserved]){color:var(--red)}
+.ribbon-peek::before{content:"";position:absolute;left:var(--from);right:calc(100% - var(--to));top:-2px;bottom:-2px;border-inline:2px solid currentColor;background:color-mix(in srgb,currentColor 16%,transparent);border-radius:2px}
+.ribbon-label{position:absolute;bottom:calc(100% + 5px);left:clamp(0px,calc((var(--from) + var(--to) - var(--label-width))/2),100% - var(--label-width));width:var(--label-width);text-align:center;font-size:.875rem;font-weight:500;line-height:1.4;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ribbon-label b{font-weight:700}
+@media(prefers-reduced-motion:no-preference){
+  .ribbon-label{animation:reveal-interval .1s ease-out}
+  @keyframes reveal-interval{from{opacity:0;transform:translateY(2px)}}
+}
 .finder .room-toggle{font-size:.9375rem;min-height:52px}
 .finder .room-board{border:0;border-bottom:1px solid var(--line);background:var(--surface)}
 .finder .room-name{background:transparent;border:0;font-weight:650;color:var(--text);font-size:.9375rem;padding:0 2px;line-height:1.5}

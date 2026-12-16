@@ -1,4 +1,4 @@
-import {saved,readSaved,toggleSaved,savedButton,ribbon,openDetails,closeDetails,updateDetails} from './room-details.mjs';
+import {saved,readSaved,toggleSaved,savedButton,ribbon,installRibbonHover,openDetails,closeDetails,updateDetails} from './room-details.mjs';
 import {roomMatches,rankRooms,durationText,windowAt,nextWindow,initialRange,walkMinutes} from './room-choice.mjs';
 import {icon,decorate} from './ink.mjs';
 import {queryCoverage,hasQueryDate,queryDates} from './query-dates.mjs';
@@ -255,7 +255,12 @@ const rulerObserver=new ResizeObserver(()=>layoutRuler());
 let rulerLayout,rulerLayoutKey='',rulerViewKey='',rulerScrollLeft=null,timelineHover;
 const expandedScopes=new Set();
 let displayedRooms=null;
+const resetRibbon=installRibbonHover($('results'),id=>({
+  room:displayedRooms?.rooms.find(room=>room.id===id),
+  periods:data?.snapshot.periods
+}));
 function syncRoomRows() {
+  resetRibbon();
   const {rooms,query,scale}=displayedRooms;
   const list=$('room-list'),limit=compactViewport.matches?6:8;
   const expanded=expandedScopes.has(query.scope),count=expanded?rooms.length:Math.min(rooms.length,limit);
@@ -429,6 +434,7 @@ function listRoomHTML(room,o){
     ${ribbon(room,o)}${savedButton(room)}</article>`;
 }
 function resetRoomDisplay(){
+  resetRibbon();
   const scroll=$('results').querySelector('.room-scroll');
   if(scroll)rulerScrollLeft=scroll.scrollLeft;
   timelineHover?.destroy();
