@@ -1,3 +1,5 @@
+import './keyboard.mjs';
+
 // A pending IME candidate is visible in .value, but is not yet user input.
 // Capture once so controls added later (including imported rows) work too.
 const composing=new WeakSet();

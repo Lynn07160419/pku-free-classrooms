@@ -6,7 +6,7 @@ const dialog=document.createElement('dialog');
 dialog.id='feedback-dialog';dialog.setAttribute('aria-labelledby','feedback-title');
 dialog.innerHTML=`<div class="feedback-heading"><h2 id="feedback-title">反馈一下</h2><button type="button" class="text-button feedback-close" aria-label="关闭反馈">×</button></div>
 <form id="feedback-form" novalidate>
-  <fieldset class="feedback-body">
+  <div class="feedback-body"><fieldset>
     <p class="feedback-intro">哪里不顺手，或有什么想法，都可以告诉我。</p>
     <label for="feedback-message">想说什么</label>
     <textarea id="feedback-message" maxlength="5000" rows="5" placeholder="比如：哪一步出了问题，或希望增加什么功能…" aria-describedby="feedback-error"></textarea>
@@ -18,7 +18,7 @@ dialog.innerHTML=`<div class="feedback-heading"><h2 id="feedback-title">反馈�
     <input id="feedback-contact" type="text" maxlength="200" placeholder="微信或邮箱" autocomplete="off">
     <p id="feedback-error" class="feedback-error" role="alert"></p>
     <p id="feedback-upload" role="status" aria-live="polite"></p>
-  </fieldset>
+  </fieldset></div>
   <div class="feedback-actions"><div class="feedback-wechat"><span>也可以加微信 <strong>w15016451147</strong></span><button type="button" class="text-button" id="feedback-copy">复制微信</button></div><button class="primary" id="feedback-submit" type="submit">发送反馈</button></div>
 </form>
 <section class="feedback-success" hidden tabindex="-1"><h3>收到啦，感谢反馈！</h3><p id="feedback-receipt"></p><button type="button" class="quiet" id="feedback-another">再写一条</button><button type="button" class="primary feedback-close">完成</button></section>`;

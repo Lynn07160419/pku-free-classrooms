@@ -27,22 +27,6 @@ function preferredTimetableView(){
 }
 let session={user:null,csrf:''}, selectedDate=beijingNow().date, view=preferredTimetableView();
 let accountRequested=new URLSearchParams(location.search).get('account')==='1';
-// Some phone keyboards shrink only the visual viewport. Keep the form
-// actions inside it and let just the form body scroll.
-const viewport=window.visualViewport;
-function sizeEditors(){
-  const style=document.documentElement.style;
-  if(!viewport||viewport.scale!==1||!compactViewport.matches){
-    style.removeProperty('--editor-height');
-    style.removeProperty('--editor-offset');
-    return;
-  }
-  style.setProperty('--editor-height','min(100dvh, '+viewport.height+'px)');
-  style.setProperty('--editor-offset',viewport.offsetTop+'px');
-}
-viewport?.addEventListener('resize',sizeEditors);
-viewport?.addEventListener('scroll',sizeEditors);
-sizeEditors();
 const endedDates=new Set();let agendaNextEnd=Infinity;
 compactViewport.addEventListener('change',()=>{view=preferredTimetableView();renderCalendar();});
 let calendar={events:[],courses:[]}, publicData=null, revision=null, preference='balanced';

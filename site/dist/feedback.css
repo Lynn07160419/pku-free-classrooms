@@ -8,7 +8,8 @@ html:has(#feedback-dialog[open]) { overflow: hidden; }
 #feedback-dialog h2 { font-size: 1.25rem; }
 #feedback-dialog .feedback-heading button { width: 44px; height: 44px; font-size: 1.5rem; }
 #feedback-form { display: flex; flex-direction: column; min-height: 0; }
-#feedback-dialog .feedback-body { min-width: 0; margin: 0; border: 0; padding: 4px 24px 16px; overflow: auto; }
+#feedback-dialog .feedback-body { min-width: 0; min-height: 0; padding: 4px 24px 16px; overflow: auto; overscroll-behavior: contain; }
+#feedback-dialog .feedback-body fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 #feedback-dialog p { margin: 8px 0 16px; line-height: 1.6; }
 #feedback-dialog .feedback-intro { color: var(--muted); font-size: .875rem; }
 #feedback-dialog label { display: block; margin: 0 0 8px; font-size: 1rem; }

@@ -142,6 +142,6 @@
 @media(max-width:760px){
   /* Full-screen editors already occupy the viewport. Only fade them in. */
   .timetable-page dialog:is(#course-dialog,#course-import-dialog):not([open]){transform:none}
-  .timetable-page dialog:is(#course-dialog,#course-import-dialog)[open]{height:var(--editor-height,100dvh);top:var(--editor-offset,0px);transform:none;bottom:auto}
+  .timetable-page dialog:is(#course-dialog,#course-import-dialog)[open]{height:100dvh;top:0;transform:none;bottom:auto}
   @starting-style{.timetable-page dialog:is(#course-dialog,#course-import-dialog)[open]{transform:none}}
 }

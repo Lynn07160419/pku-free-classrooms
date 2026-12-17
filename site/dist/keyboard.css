@@ -1,0 +1,73 @@
+/* Use the visible space above the keyboard, including when the browser pans. */
+:root[data-keyboard] {
+  scroll-padding-bottom: calc(var(--keyboard-bottom) + 10px);
+}
+:root[data-keyboard] body:not(:has(dialog[open])) {
+  padding-bottom: var(--keyboard-bottom);
+}
+:root[data-keyboard] .release-notice { visibility: hidden; }
+:root[data-keyboard] dialog[open]:is(#account-dialog,#study-dialog,#feedback-dialog) {
+  inset-block: calc(var(--keyboard-top) + 6px) calc(var(--keyboard-bottom) + 6px);
+  margin-block: auto;
+  max-height: calc(var(--keyboard-height) - 12px);
+  overscroll-behavior: contain;
+}
+:root[data-keyboard] dialog[open]:is(#course-dialog,#course-import-dialog) {
+  inset-block: var(--keyboard-top) auto;
+  margin-block: 0;
+  height: var(--keyboard-height);
+  max-height: var(--keyboard-height);
+}
+:root[data-keyboard] #feedback-dialog .feedback-actions {
+  justify-content: flex-end;
+  padding-block: 7px;
+}
+:root[data-keyboard] #feedback-dialog .feedback-wechat { display: none; }
+:root[data-keyboard] #feedback-dialog textarea {
+  min-height: 48px;
+  max-height: clamp(48px,calc(var(--keyboard-height) - 158px),150px);
+}
+:root[data-keyboard] #networks-form textarea {
+  max-height: max(52px,calc(var(--keyboard-height) - 118px));
+}
+:root[data-keyboard] :is(#course-dialog,#course-import-dialog) .form-actions { padding-block: 7px; }
+:root[data-keyboard] #account-dialog .stack p:empty { display: none; }
+@media (max-width: 760px), (pointer: coarse) {
+  #study-dialog .study-seat-range input, .field-picker .picker-time-entry input,
+  .admin-page .access-form :is(textarea,input:not([type=checkbox])) { font-size: 1rem; }
+  #networks-form > .stats-note:not([role]) { order: -1; }
+  .access-form > .stats-note[role=status] { order: 1; }
+  /* Keep the explanation with the question and the answer beside its action. */
+  :is(#register-recovery-fields,#account-recovery-fields) label:has(input[name=answer]) { order: 1; }
+}
+:root[data-keyboard=short] body > header { position: relative; }
+:root[data-keyboard=short] { scroll-padding-top: 6px; }
+:root[data-keyboard=short] :is(#course-dialog,#course-import-dialog) .dialog-heading,
+:root[data-keyboard=short] #feedback-dialog .feedback-heading { padding-block: 0; }
+:root[data-keyboard=short] :is(#course-dialog,#course-import-dialog) .form-actions,
+:root[data-keyboard=short] #feedback-dialog .feedback-actions { padding-block: 3px; }
+:root[data-keyboard=short] #course-import-dialog :is(.import-beta,#import-count) { display: none; }
+:root[data-keyboard=short] #feedback-dialog textarea {
+  padding-block: 6px;
+  max-height: clamp(48px,calc(var(--keyboard-height) - 130px),120px);
+}
+:root[data-keyboard=short] #account-dialog .stack,
+:root[data-keyboard=short] #auth-form { gap: 8px; }
+:root[data-keyboard=short] #auth-form .auth-actions { margin-top: 0; }
+:root[data-keyboard=short] .finder .filter-review { padding-top: 6px; }
+@media (min-width: 761px) {
+  :root[data-keyboard=short] .finder .building-options { max-height: max(180px,72dvh); }
+}
+/* In landscape a keyboard can leave less than 150px. Share one action row. */
+@media (min-width: 480px) {
+  :root[data-keyboard=short] :is(#course-dialog,#course-import-dialog,#feedback-dialog) > :is(.dialog-heading,.feedback-heading) {
+    position: absolute;
+    inset: auto auto 3px 10px;
+    z-index: 1;
+    padding: 0;
+    border: 0;
+  }
+  :root[data-keyboard=short] :is(#course-dialog,#course-import-dialog,#feedback-dialog) > :is(.dialog-heading,.feedback-heading) > :not(button) { display: none; }
+  :root[data-keyboard=short] :is(#course-dialog,#course-import-dialog) .form-actions { padding-inline-start: 66px; }
+  :root[data-keyboard=short] #feedback-dialog textarea { max-height: max(48px,calc(var(--keyboard-height) - 88px)); }
+}
