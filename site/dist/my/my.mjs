@@ -1,3 +1,4 @@
+import {onCommittedInput} from '../text-input.mjs';
 import {icon} from '../ink.mjs';
 import {durationText} from '../room-choice.mjs';
 import {compactViewport,readView,saveView} from '../view-preferences.mjs';
@@ -499,7 +500,7 @@ $('study-floors').onclick=e=>{
   const button=e.target.closest('[data-study-floor]');if(!button||savingStudyChoice)return;
   studyFloor=button.dataset.studyFloor;studyChoiceError='';renderRecommendations();
 };
-for(const id of ['study-min-seats','study-max-seats'])$(id).addEventListener('input',()=>{studyChoiceError='';renderRecommendations();});
+for(const id of ['study-min-seats','study-max-seats'])onCommittedInput($(id),()=>{studyChoiceError='';renderRecommendations();});
 $('study-results').onclick=async e=>{
   const button=e.target.closest('[data-study-choice]'),key=activeStudyKey,slot=scheduleSlots.get(key);
   if(!button||!slot||savingStudyChoice)return;
@@ -1075,15 +1076,16 @@ function openEditor(c=null,scope='all',event=null){
   if(draft)announce('已恢复未保存的课程');
 }
 $('add-course').onclick=()=>{if(!courseImport.open())openEditor();};
-$('course-form').oninput=e=>{
+onCommittedInput($('course-form'),e=>{
   courseDirty=true;
   if(e.target.tagName==='SELECT'||e.target.type==='checkbox'||e.target.type==='date')return;
   if(e.target.id==='course-room'){$('room-error').textContent='';$('course-room').setAttribute('aria-invalid','false');}
   if(['interval','repeat-count'].includes(e.target.id))recurrenceFields();
   schedulePreview();
-};
+});
 $('course-room').onblur=()=>{if(validationTarget!==$('course-room')&&$('course-room').required&&!$('course-room').value.trim()){$('room-error').textContent='请填写教室号';$('course-room').setAttribute('aria-invalid','true');}};
 $('course-form').onchange=e=>{
+  if(e.target.type==='text')return; // Handled by onCommittedInput above.
   courseDirty=true;
   if(e.target.id==='start-status'&&e.target.value==='scheduled'&&!firstDateChosen){
     $('first-date').value='';

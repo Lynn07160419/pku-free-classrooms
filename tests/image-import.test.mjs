@@ -6,6 +6,7 @@ import {parseTimetable,readTimeRange,readCourseCell,imageBorders,imageColumnBord
 const row={title:'高等数学',weekday:0,start_time:'08:00',end_time:'09:50',place:'理教',room:'203',weeks:'1-16',parity:'all'};
 test('academic weeks keep gaps and odd/even dates relative to an explicit Monday',()=>{
   assert.deepEqual(parseWeeks('第 1–6 周','odd'),[1,3,5]);
+  assert.deepEqual(parseWeeks('第１－３周，５～６周'),[1,2,3,5,6]);
   const even=coursesForReview({...row,weekday:3,parity:'even'},'2026-09-07')[0];
   assert.equal(even.start_date,'2026-09-17');assert.equal(even.recurrence.interval,2);assert.equal(even.recurrence.until,'2026-12-24');
   const gaps=coursesForReview({...row,weeks:'1-2,5-6,9'},'2026-09-07');

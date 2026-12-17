@@ -1,3 +1,4 @@
+import {onCommittedInput} from '../text-input.mjs';
 import {coursesForReview} from './course-import-data.mjs';
 import {courseLocations} from '../course-locations.mjs';
 import {createBrowserRecognizer} from './image-import-browser.mjs';
@@ -68,14 +69,16 @@ export function installCourseImport({api,onImported,onManual}) {
     dialog.addEventListener('drop',e=>{e.preventDefault();void recognize(e.dataTransfer?.files[0]);});
     find('course-import-form').onsubmit=submit;
     find('import-semester').addEventListener('input',()=>{find('import-semester').removeAttribute('aria-invalid');find('import-error').textContent='';});
-    find('import-rows').addEventListener('input',event=>{
-      event.target.removeAttribute('aria-invalid');
-      const changed=event.target.closest('.import-course');if(changed)changed.querySelector('.import-row-error').textContent='';
+    onCommittedInput(find('import-rows'),event=>{
+      const field=event.target,item=field.closest('.import-course');
+      if(!item)return;
+      field.removeAttribute('aria-invalid');
+      item.querySelector('.import-row-error').textContent='';
       find('import-error').textContent='';
-      for(const item of find('import-rows').children){
-        const row=readRow(item);item.querySelector('.import-row-caption').textContent=`${row.title||'未命名课程'}  周${days[row.weekday]??'?'} ${row.start_time||'?'}-${row.end_time||'?'}`;
+      if(field.matches('.import-select'))updateCount();
+      else if(['title','weekday','start_time','end_time'].includes(field.name)){
+        item.querySelector('.import-row-caption').textContent=caption(readRow(item));
       }
-      updateCount();
     });
   }
   function captureDraft(){
@@ -204,9 +207,12 @@ export function installCourseImport({api,onImported,onManual}) {
       }
     }finally{if(seq===sequence){request=null;setBusy(false);}}
   }
+  function caption(row){
+    return `${row.title||'未命名课程'} 周${days[row.weekday]??'?'} ${row.start_time||'?'}-${row.end_time||'?'}`;
+  }
   function rowHTML(row,i){
     const field=(label,name,type='text',extra='')=>`<label>${label}<input name="${name}" type="${type}" value="${esc(row[name])}" ${row.saved?'disabled':''} ${extra}></label>`;
-    return `<article class="import-course"><div class="import-row-heading"><input type="checkbox" class="import-select" ${row.saved?'disabled':row.selected===false?'':'checked'} aria-label="导入第 ${i+1} 条课程"><details ${row.expanded??(i===0||!row.place||!row.weeks)?'open':''}><summary><span class="import-row-caption">${esc(row.title||'未命名课程')} 周${days[row.weekday]??'?'} ${esc(row.start_time)}-${esc(row.end_time)}</span><span class="import-edit-hint">${row.saved?'已保存':'核对'}</span></summary>
+    return `<article class="import-course"><div class="import-row-heading"><input type="checkbox" class="import-select" ${row.saved?'disabled':row.selected===false?'':'checked'} aria-label="导入第 ${i+1} 条课程"><details ${row.expanded??(i===0||!row.place||!row.weeks)?'open':''}><summary><span class="import-row-caption">${esc(caption(row))}</span><span class="import-edit-hint">${row.saved?'已保存':'核对'}</span></summary>
       <div class="import-row-fields">${field('课程名称','title','text','maxlength="100"')}<label>星期<select name="weekday" ${row.saved?'disabled':''}><option value="">请选择</option>${days.map((d,j)=>`<option value="${j}" ${String(j)===String(row.weekday)?'selected':''}>周${d}</option>`).join('')}</select></label>
       ${field('开始时间','start_time','time','required')}${field('结束时间','end_time','time','required')}${field('上课地点','place','text','list="import-places" maxlength="100" required')}${field('教室号','room','text','maxlength="30" placeholder="体育场馆可不填"')}
       ${field('上课周数','weeks','text','placeholder="如 1-16 或 1-8,10-16" required')}<label>单 / 双周<select name="parity" ${row.saved?'disabled':''}><option value="">请选择</option><option value="all" ${row.parity==='all'?'selected':''}>每周</option><option value="odd" ${row.parity==='odd'?'selected':''}>单周</option><option value="even" ${row.parity==='even'?'selected':''}>双周</option></select></label></div>

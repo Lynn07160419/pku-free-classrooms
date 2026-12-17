@@ -1,3 +1,4 @@
+import {isComposing,onCommittedInput} from './text-input.mjs';
 import {saved,readSaved,toggleSaved,savedButton,ribbon,installRibbonHover,openDetails,closeDetails,updateDetails} from './room-details.mjs';
 import {roomMatches,rankRooms,durationText,windowAt,nextWindow,initialRange,walkMinutes} from './room-choice.mjs';
 import {icon,decorate} from './ink.mjs';
@@ -49,16 +50,15 @@ function syncDurations(){
   }
 }
 const roomSearch=$('room-search');
-let composingSearch=false,searchTerm=roomSearch.value.trim();
+let searchTerm=roomSearch.value.trim();
 function applySearch(event){
-  if(composingSearch||event.isComposing)return;
+  if(isComposing(event))return;
   const value=roomSearch.value.trim();
   if(value===searchTerm)return;
   searchTerm=value;
   render();
 }
 function clearSearch(){
-  composingSearch=false;
   searchTerm=roomSearch.value='';
 }
 const wideSearch=matchMedia('(min-width:1150px)');
@@ -80,18 +80,8 @@ function updateSearch(show){
 }
 $('open-search').onclick=()=>updateSearch($('search-line').hidden);
 $('cancel-search').onclick=()=>updateSearch(false);
-// Some IMEs send their last input while still composing, others repeat it
-// after compositionend. Filter on the committed value once in either order.
-roomSearch.addEventListener('compositionstart',()=>{composingSearch=true;});
-roomSearch.addEventListener('compositionend',event=>{
-  composingSearch=false;
-  applySearch(event);
-});
-roomSearch.addEventListener('input',applySearch);
-roomSearch.addEventListener('search',applySearch);
-roomSearch.addEventListener('change',applySearch);
+for(const type of ['input','compositionend','change','search'])roomSearch.addEventListener(type,applySearch);
 roomSearch.addEventListener('keydown',event=>{
-  if(composingSearch||event.isComposing||event.keyCode===229)return;
   if(event.key==='Escape'){event.preventDefault();updateSearch(false);}
   if(event.key==='Enter'){
     event.preventDefault();
@@ -779,7 +769,7 @@ for(const id of ['date','start','end','transfer','only-free','room-kind'])$(id).
   if(id==='start')timedEnd();
   if(id==='end')autoLength=null;
   render();});
-for(const id of ['min-seats','max-seats'])$(id).addEventListener('input',render);
+for(const id of ['min-seats','max-seats'])onCommittedInput($(id),render);
 $('clear-seats').addEventListener('click',()=>{
   $('min-seats').value='';$('max-seats').value='';render();
   $('min-seats').focus({preventScroll:true});

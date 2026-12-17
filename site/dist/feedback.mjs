@@ -1,3 +1,4 @@
+import {onCommittedInput} from './text-input.mjs';
 import {announce} from './motion.mjs';
 
 const MAX_FILE=5*1024*1024,MAX_TOTAL=10*1024*1024,DRAFT='quna:feedback-draft';
@@ -35,7 +36,8 @@ try{
   if(saved){message.value=String(saved.message||'').slice(0,5000);contact.value=String(saved.contact||'').slice(0,200);if(saved.attachments)status.textContent='上次的文字已保留，请重新添加附件。';}
 }catch{}
 function changed(){requestId=null;error.textContent='';saveDraft();}
-message.addEventListener('input',changed);contact.addEventListener('input',changed);
+onCommittedInput(message,changed);
+onCommittedInput(contact,changed);
 function renderFiles(){
   list.replaceChildren(...files.map(item=>{
     const row=document.createElement('li');
@@ -69,7 +71,7 @@ function open(event){
 }
 for(const button of document.querySelectorAll('[data-open-feedback]'))button.addEventListener('click',open);
 for(const button of dialog.querySelectorAll('.feedback-close'))button.addEventListener('click',()=>dialog.close());
-dialog.addEventListener('close',()=>{saveDraft();const target=opener?.getClientRects().length?opener:document.querySelector('.mobile-menu > summary');target?.focus({preventScroll:true});});
+dialog.addEventListener('close',()=>{const target=opener?.getClientRects().length?opener:document.querySelector('.mobile-menu > summary');target?.focus({preventScroll:true});});
 window.addEventListener('beforeunload',event=>{if(sending||files.length){event.preventDefault();event.returnValue='';}});
 find('feedback-copy').addEventListener('click',async()=>{
   const button=find('feedback-copy');

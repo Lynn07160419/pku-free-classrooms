@@ -1,3 +1,4 @@
+import '../text-input.mjs';
 import {loadAccessAdmin,clearAccessAdmin} from './access.mjs?v=20261201-feedback';
 import {announce} from '../motion.mjs';
 import {loadFeedbackAdmin,clearFeedbackAdmin} from './feedback.mjs?v=20261212';

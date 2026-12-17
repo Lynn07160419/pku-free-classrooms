@@ -122,10 +122,14 @@ function timePicker(entry){
   panel.setAttribute('role','dialog');panel.classList.add('time-picker');
   const heading=document.createElement('strong');heading.textContent='选择时间';panel.append(heading);
   const row=document.createElement('div');row.className='picker-time-entry';
-  const input=document.createElement('input');input.type='text';input.inputMode='numeric';input.placeholder='时:分，如 10:10';input.value=entry.el.value;input.maxLength=5;input.setAttribute('aria-label','时间，时冒号分');
+  const input=document.createElement('input');input.type='text';input.inputMode='numeric';input.enterKeyHint='done';input.placeholder='时:分，如 10:10';input.value=entry.el.value;input.maxLength=5;input.setAttribute('aria-label','时间，时冒号分');
   const error=document.createElement('p');error.className='picker-error';error.setAttribute('role','status');
-  const value=()=>/^\d{4}$/.test(input.value)?input.value.slice(0,2)+':'+input.value.slice(2):input.value;
-  const apply=()=>{if(/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value()))choose(value());else{error.textContent='请填写 00:00–23:59 内的时间';input.focus({preventScroll:true});requestPosition();}};
+  const apply=()=>{
+    const text=input.value.normalize('NFKC').trim();
+    const value=/^\d{4}$/.test(text)?text.slice(0,2)+':'+text.slice(2):text;
+    if(/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value))choose(value);
+    else{error.textContent='请填写 00:00–23:59 内的时间';input.focus({preventScroll:true});requestPosition();}
+  };
   row.append(input,button('确定',apply,'picker-apply'));panel.append(row,error);
   input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();apply();}};
   const caption=document.createElement('span');caption.className='picker-time-label';caption.textContent='小时';panel.append(caption);

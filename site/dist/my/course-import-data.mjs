@@ -4,7 +4,7 @@ import {locations} from '../locations.mjs';
 
 const invalid=(message,field)=>{throw Object.assign(Error(message),{field});};
 export function parseWeeks(value,parity='all') {
-  const text=String(value||'').replace(/\s|第|周/g,'').replace(/[–—～~至]/g,'-').replace(/[，、]/g,',');
+  const text=String(value||'').normalize('NFKC').replace(/\s|第|周/g,'').replace(/[–—～~至]/g,'-').replace(/[，、]/g,',');
   if(!/^\d{1,2}(?:-\d{1,2})?(?:,\d{1,2}(?:-\d{1,2})?)*$/.test(text))invalid('请填写上课周数，如 1-16 或 1-8,10-16','weeks');
   const weeks=new Set();
   for(const part of text.split(',')){
