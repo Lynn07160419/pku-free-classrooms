@@ -2,8 +2,6 @@
 .finder{max-width:calc(var(--shell) + 2*var(--gutter));padding:36px var(--gutter) 40px;display:grid;grid-template-columns:minmax(265px,25%) minmax(0,1fr);column-gap:clamp(40px,5vw,74px);align-items:start}
 .finder .query-panel{min-width:0;container:query / inline-size}
 .finder .matches{min-width:0;display:flex;flex-direction:column;container-type:inline-size;container-name:matches}
-.finder .panorama{display:block;width:100%;height:auto;border-radius:16px;margin-bottom:21px}
-[data-theme=dark] .panorama{filter:brightness(.69) saturate(.75)}
 .finder #query-form{display:flex;flex-direction:column;gap:20px}
 .finder #query-form>*{width:100%;min-width:0}
 .finder .query-group-heading{font-size:.9375rem;min-height:32px;margin:0 0 8px;font-weight:600;color:var(--text)}
@@ -163,7 +161,6 @@
 }
 @media(max-width:760px){
   .finder{display:block;padding:10px var(--gutter) max(24px,env(safe-area-inset-bottom))}
-  .finder .panorama{display:none}
   .finder #query-form{gap:8px}
   .finder .query-group-heading{display:none}
   .finder .fields:has(#end-label:not([hidden])){grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) minmax(0,1.2fr)}

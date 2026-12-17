@@ -2,9 +2,8 @@
 .timetable-page main{max-width:calc(var(--shell) + 2*var(--gutter));padding:34px var(--gutter) 40px}
 .timetable-page #notice:empty{display:none}
 .timetable-page .auth-section{max-width:930px;margin:clamp(32px,10vh,110px) auto;display:grid;align-items:start;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(40px,9vw,112px)}
-.auth-intro{min-width:0;padding:5px 0}
-.auth-intro img{width:100%;display:block;height:auto;border-radius:19px}
-.auth-intro p{margin:24px 0 8px;font-weight:660;font-size:1.55rem;letter-spacing:-.035em}
+.auth-intro{min-width:0}
+.auth-intro p{margin:0 0 8px;font-weight:660;font-size:1.55rem;letter-spacing:-.035em}
 .auth-intro span{display:block;line-height:1.8;color:var(--muted);font-size:1rem;max-width:24em;text-wrap:pretty}
 .sign-form{min-width:0}
 .sign-form h1{font-size:1.65rem;letter-spacing:-.025em;margin-bottom:23px}
@@ -105,8 +104,6 @@
   .timetable-page main{padding:14px var(--gutter) max(28px,env(safe-area-inset-bottom))}
   .timetable-page .auth-section{max-width:27rem;display:flex;flex-direction:column;gap:16px;margin:12px auto}
   .auth-intro,.sign-form{width:100%}
-  .auth-intro{padding:0}
-  .auth-intro img{display:none}
   .auth-intro p{display:none}
   .auth-intro span{font-size:.9375rem;line-height:1.65}
   .sign-form h1{font-size:1.35rem;margin:6px 0 16px}
