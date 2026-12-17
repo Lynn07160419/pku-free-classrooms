@@ -48,28 +48,57 @@ function syncDurations(){
     btn.setAttribute('aria-pressed',String(end-start===length));
   }
 }
+const roomSearch=$('room-search');
+let composingSearch=false,searchTerm=roomSearch.value.trim();
+function applySearch(event){
+  if(composingSearch||event.isComposing)return;
+  const value=roomSearch.value.trim();
+  if(value===searchTerm)return;
+  searchTerm=value;
+  render();
+}
+function clearSearch(){
+  composingSearch=false;
+  searchTerm=roomSearch.value='';
+}
 const wideSearch=matchMedia('(min-width:1150px)');
 function layoutSearch(open){
   $('search-line').hidden=!(wideSearch.matches||open);
   $('open-search').hidden=wideSearch.matches;
   $('open-search').setAttribute('aria-expanded',String(!$('search-line').hidden));
 }
-wideSearch.addEventListener('change',()=>layoutSearch(Boolean($('room-search').value)||document.activeElement===$('room-search')));
+wideSearch.addEventListener('change',()=>layoutSearch(Boolean(roomSearch.value)||document.activeElement===roomSearch));
 layoutSearch(false);
 function updateSearch(show){
   layoutSearch(show);
-  if(show)$('room-search').focus();
+  if(show)roomSearch.focus();
   else{
-    $('room-search').value='';
+    clearSearch();
     $(wideSearch.matches?'room-search':'open-search').focus({preventScroll:true});
     render();
   }
 }
 $('open-search').onclick=()=>updateSearch($('search-line').hidden);
 $('cancel-search').onclick=()=>updateSearch(false);
-$('room-search').onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();updateSearch(false);}};
-$('room-search').oninput=e=>{if(!e.isComposing)render();};
-$('room-search').oncompositionend=()=>render();
+// Some IMEs send their last input while still composing, others repeat it
+// after compositionend. Filter on the committed value once in either order.
+roomSearch.addEventListener('compositionstart',()=>{composingSearch=true;});
+roomSearch.addEventListener('compositionend',event=>{
+  composingSearch=false;
+  applySearch(event);
+});
+roomSearch.addEventListener('input',applySearch);
+roomSearch.addEventListener('search',applySearch);
+roomSearch.addEventListener('change',applySearch);
+roomSearch.addEventListener('keydown',event=>{
+  if(composingSearch||event.isComposing||event.keyCode===229)return;
+  if(event.key==='Escape'){event.preventDefault();updateSearch(false);}
+  if(event.key==='Enter'){
+    event.preventDefault();
+    applySearch(event);
+    if(compactViewport.matches)roomSearch.blur();
+  }
+});
 $('saved-only').onclick=()=>{savedOnly=!savedOnly;render();};
 window.addEventListener('storage',event=>{
   if(event.key!=='quna:saved-rooms:1'&&event.key!==null)return;
@@ -243,7 +272,7 @@ function options(){
     estimate:true,
     buildings:[...selectedBuildings],
     scope:buildingScope(selectedBuildings)+'|'+$('room-kind').value,
-    search:$('room-search').value.trim(),
+    search:searchTerm,
     roomKind:$('room-kind').value,
     buffer:Number($('transfer').value),
     seats:selectedCapacity(),
@@ -284,7 +313,7 @@ $('results').addEventListener('click',event=>{
   if(event.target.closest('[data-show-reservations]')){$('room-kind').value='reservation';render();return;}
   if(event.target.closest('[data-clear-query]')){
     selectBuildings([]);$('min-seats').value='';$('max-seats').value='';$('only-free').checked=false;
-    $('room-search').value='';savedOnly=false;$('room-kind').value='all';render();return;
+    clearSearch();savedOnly=false;$('room-kind').value='all';render();return;
   }
   const save=event.target.closest('[data-save]');
   if(save){

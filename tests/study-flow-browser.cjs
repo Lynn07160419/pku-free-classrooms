@@ -17,6 +17,37 @@ const publicData={snapshot,config:{buildings:Object.fromEntries(buildings.map(b=
 const profile={user:{username:'local-demo',revision:1},csrf:'fixture',preferences:{proximity:'balanced',study_choices:{}}};
 const course={id:'c0',version:1,start_date:today,original_date:today,date:today,place:'二教',building:'二教',
   start_time:'10:10',end_time:'12:00',room:'303',title:'课程示例',recurrence:{freq:'none'}};
+async function checkChineseSearch(page,width){
+  const search=page.locator('#room-search');
+  await search.focus();
+  // Chromium may finish with compositionend and no non-composing input.
+  const observed=await search.evaluate(el=>{
+    const current=()=>document.getElementById('room-list');
+    const original=current();
+    el.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
+    el.value='sanjiao';
+    el.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true}));
+    const enter=el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',isComposing:true,cancelable:true}));
+    const composing=original===current()&&document.activeElement===el;
+    el.value='三教';
+    el.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true}));
+    el.dispatchEvent(new CompositionEvent('compositionend',{data:'三教',bubbles:true}));
+    const committed=current(),text=committed.querySelector('.open-room')?.textContent;
+    // Other input methods emit a final input as well.
+    el.dispatchEvent(new InputEvent('input',{bubbles:true}));
+    return {enter,composing,text,once:current()===committed};
+  });
+  assert.deepEqual(observed,{enter:true,composing:true,text:'三教 205',once:true});
+  await page.locator('[data-result-view=timeline]').click();
+  assert.equal(await page.locator('.room-name').innerText(),'三教 205');
+  await search.evaluate(el=>{el.value='二教';});
+  await search.press('Enter');
+  assert.equal(await page.locator('.room-name').innerText(),'二教 303');
+  assert.equal(await search.evaluate(el=>el===document.activeElement),width>760);
+  await search.fill('');
+  assert(await page.locator('.room-name').count()>1);
+  await page.locator('[data-result-view=list]').click();
+}
 async function visit(b,width){
   const context=await b.newContext({viewport:{width,height:844},timezoneId:'Asia/Shanghai',colorScheme:width===320?'dark':'light',reducedMotion:'reduce',hasTouch:width<760});
   await context.addInitScript(()=>localStorage.setItem('xushi-guide:done','seen'));
@@ -36,7 +67,8 @@ async function visit(b,width){
   assert.match(await p.locator('#suggestion').innerText(),/07:00/);
   await p.locator('#suggestion button').click();
   assert.equal(await p.locator('#start').inputValue(),'07:00');
-  await openSearch();await p.locator('#room-search').fill('二教 ３０３');
+  await openSearch();await checkChineseSearch(p,width);
+  await p.locator('#room-search').fill('二教 ３０３');
   assert.equal(await p.locator('.room-result').count(),1);
   await p.locator('.save-room').click();
   await p.locator('.open-room').click();

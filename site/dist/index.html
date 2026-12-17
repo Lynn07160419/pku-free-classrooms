@@ -107,7 +107,7 @@
     <button class="icon-action" id="open-search" type="button" data-ink="search" aria-expanded="false" aria-controls="search-line" aria-label="搜教室" title="搜教室"></button>
     <button class="icon-action" id="saved-only" type="button" data-ink="bookmark" aria-pressed="false" aria-label="只看收藏" title="只看收藏" hidden></button>
   </div>
-  <div id="search-line" hidden><label data-ink="search"><input id="room-search" type="search" autocomplete="off" maxlength="36" aria-label="搜索教室号或教学楼" placeholder="输入教室号或楼名，如二教 301"></label><button id="cancel-search" type="button" class="text-button">取消</button></div>
+  <div id="search-line" hidden><label data-ink="search"><input id="room-search" type="search" enterkeyhint="search" autocomplete="off" maxlength="36" aria-label="搜索教室号或教学楼" placeholder="输入教室号或楼名，如二教 301"></label><button id="cancel-search" type="button" class="text-button">取消</button></div>
   <div class="result-views segmented-control" role="group" aria-label="教室视图"><button type="button" data-ink="list" data-result-view="list">列表</button><button type="button" data-ink="timeline" data-result-view="timeline">时间表</button></div>
   <div class="result-availability">
     <label class="room-type-filter"><span class="sr-only">教室类型</span><select id="room-kind" aria-label="教室类型"><option value="all">全部教室</option><option value="walkin">免预约</option><option value="reservation">预约教室</option></select></label>
