@@ -12,6 +12,8 @@ const snapshot={periods,fetched_at:today+'T02:10:00+08:00',queries:[today,next].
   {date,building:'二教',rows:[{...baseRow,room:'303',cap:60}]},
   ...buildings.slice(2).map(building=>({date,building,rows:[{...baseRow,room:'205',cap:60}]}))
 ])};
+snapshot.reservations={fetched_at:today+'T20:00:00+08:00',rules:[],slots:require('../config/reservation_rooms.json').slots,
+  rooms:[{building:'四教',room:'504',floor:5,cap:18,minimum_people:3,days:[{date:today,states:'UUUUUUUUUUUFF'}]}]};
 const hours={open:'07:00',close:'22:30'};
 const publicData={snapshot,config:{buildings:Object.fromEntries(buildings.map(b=>[b,hours]))},sync_mode:'mobile',collector:{mode:'mobile',status:'ready',fetched_at:snapshot.fetched_at}};
 const profile={user:{username:'local-demo',revision:1},csrf:'fixture',preferences:{proximity:'balanced',study_choices:{}}};
@@ -64,9 +66,25 @@ async function visit(b,width){
   const ready=()=>p.locator('html[data-page-ready=true]').waitFor();
   const openSearch=async()=>{if(!await p.locator('#room-search').isVisible())await p.locator('#open-search').click();};
   await p.goto(base+'/');await ready();
-  assert.match(await p.locator('#suggestion').innerText(),/07:00/);
-  await p.locator('#suggestion button').click();
-  assert.equal(await p.locator('#start').inputValue(),'07:00');
+  const setStart=time=>p.locator('#start').evaluate((el,t)=>{
+    el.value=t;el.dispatchEvent(new Event('change',{bubbles:true}));
+  },time);
+  assert.equal(await p.locator('#start').inputValue(),'00:30');
+  assert.equal(await p.locator('#suggestion').count(),0);
+  // No global jump to 20:40. The room still shows the next bookable period.
+  await setStart('20:00');
+  await p.locator('#room-kind').selectOption('reservation');
+  assert.equal(await p.locator('#building-count').innerText(),'暂无可预约的教室');
+  assert.equal(await p.locator('#suggestion').count(),0);
+  assert.equal(await p.locator('#start').inputValue(),'20:00');
+  assert.match(await p.locator('.room-result').innerText(),/20:40–22:30/);
+  await p.locator('[data-reservation="四教-504"]').click();
+  assert.equal(await p.locator('.reservation-slot[data-state=F]').count(),2);
+  await p.locator('[data-close-reservation]').click();
+  await setStart('20:40');
+  assert.equal(await p.locator('#building-count').getAttribute('data-available'),'1');
+  await p.locator('#room-kind').selectOption('all');
+  await setStart('07:00');
   await openSearch();await checkChineseSearch(p,width);
   await p.locator('#room-search').fill('二教 ３０３');
   assert.equal(await p.locator('.room-result').count(),1);
@@ -86,8 +104,9 @@ async function visit(b,width){
   assert.equal(await p.locator('#end').inputValue(),'11:00');
   await openSearch();await p.locator('#room-search').fill('一教101');
   assert.equal(await p.locator('.room-result').getAttribute('data-status'),'occupied');
-  await p.locator('#suggestion button').click();
-  assert.equal(await p.locator('#end').inputValue(),'11:50');
+  assert.equal(await p.locator('#suggestion').count(),0);
+  assert.equal(await p.locator('#start').inputValue(),'08:00');
+  assert.equal(await p.locator('#end').inputValue(),'11:00');
   await p.locator('[data-result-view=timeline]').click();
   assert.equal(await p.locator('.room-name').innerText(),'一教 101');
   await p.locator('#cancel-search').click();

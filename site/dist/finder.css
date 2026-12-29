@@ -53,9 +53,6 @@
 #room-search{border:0;background:transparent;flex:1;min-width:0;font:inherit;font-size:1rem;height:44px;outline:none;color:var(--text)}
 #cancel-search{min-width:44px;color:var(--red)}
 .finder .reservation-note{font-size:.875rem;margin:0 0 12px}
-#suggestion{margin:2px 0 14px;color:var(--text);background:var(--pale);border-radius:12px;padding:6px 16px;display:flex;gap:0 8px;flex-wrap:wrap;align-items:center;justify-content:space-between;font-size:.9375rem}
-#suggestion button{display:flex;align-items:center;gap:6px;color:var(--green);font-weight:650;text-align:left}
-#suggestion .ink{width:18px}
 .finder #results{order:2;min-width:0;--room-label-width:6.5rem;--room-row-height:3.6rem;--time-padding:1.5rem}
 .finder #results .building{margin:0}
 .finder #plans{order:3}
@@ -196,7 +193,6 @@
   .finder .room-result .room-result-status,.finder .room-result-capacity{font-size:.8125rem}
   .finder #results{--room-label-width:5.8rem;--room-row-height:3.3rem;--time-padding:1.4rem}
   .finder #results .room-name{font-size:.875rem}
-  .finder #suggestion{font-size:.875rem;padding:7px 10px}
   .finder footer{gap:0 12px;margin:0}
   .finder #data-stamp{flex:1 1 100%}
   .room-details{padding:16px 18px 18px}

@@ -20,7 +20,7 @@ const $=id=>document.getElementById(id);
 $('start').value=beijingNow().time;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ALL_BUILDINGS='all';
-let savedOnly=false,autoLength=120,suggested=null,lastRange=null;
+let savedOnly=false,autoLength=120,lastRange=null;
 let distanceMap=new Map(),dayCache=new Map();
 function roomsOn(date){
   if(!dayCache.has(date))dayCache.set(date,roomsFor(data.snapshot,data.config,date,true));
@@ -109,14 +109,6 @@ $('place-done').onclick=()=>{
   if(syncCapacity().error){$('min-seats').focus();return;}
   closeLocationOptions();
 };
-$('suggestion').onclick=e=>{
-  if(!e.target.closest('button')||!suggested)return;
-  const {date,time}=suggested;
-  live=false;$('date').value=date;$('start').value=clock(time);
-  if(mode==='range')$('end').value=clock(time+suggested.length);
-  render();$('building-count').focus({preventScroll:true});
-};
-
 const buildingLabel=name=>name===ALL_BUILDINGS?'不限教学楼':name;
 const buildingScope=names=>[...names].sort().join(',')||ALL_BUILDINGS;
 let refreshing=false,refreshReset,campusBlocked=false,campusReady=false;
@@ -124,7 +116,7 @@ watchCampusStatus(state=>{
   const wasBlocked=campusBlocked;campusBlocked=!state.allowed;
   for(const node of document.querySelectorAll('.query-panel,.results-toolbar'))node.hidden=campusBlocked;
   if(campusBlocked){
-    $('reservation-note').hidden=$('suggestion').hidden=true;
+    $('reservation-note').hidden=true;
     data=null;dayCache.clear();lastResult=null;$('plans').hidden=true;
     resetRoomDisplay();closeDetails();document.querySelector('.reservation-dialog[open]')?.close();
     $('plan-results').replaceChildren();$('data-stamp').textContent='';
@@ -521,7 +513,6 @@ function renderPlans(plans,availableCount,range){
 function clearQueryResults(){
   resetRoomDisplay();
   for(const id of ['building-hours','building-count','reservation-note'])$(id).hidden=true;
-  $('suggestion').hidden=true;
   renderPlans([],0,false);
   lastResult=null;
 }
@@ -537,29 +528,6 @@ function syncQueryDates(){
 function filterRooms(rooms,o){
   return rooms.filter(r=>(!selectedFloor||floorInfo(r,data.config).key===selectedFloor)
     &&matchesCapacity(r,o.seats)&&(!o.search||roomMatches(r,o.search))&&(!savedOnly||saved.has(r.id)));
-}
-function showSuggestion(o,rooms,available,plans){
-  suggested=null;
-  const el=$('suggestion');
-  el.hidden=true;el.replaceChildren();
-  const now=beijingNow(),length=o.end===null?1:o.end-o.start;
-  if(available.length||!rooms.length||length<1||plans.length)return;
-  let date=o.date;
-  let time=nextWindow(rooms,o.start+1,length);
-  let when=now.date===date?'今天':'当天';
-  if(time===null){
-    date=tomorrow(date);
-    if(!hasQueryDate(data.snapshot,date,o.roomKind))return;
-    const filtered=filterRooms(roomsOn(date).filter(r=>(!o.buildings.length||o.buildings.includes(r.building))
-      &&(o.roomKind==='all'||(o.roomKind==='reservation')===!!r.requiresReservation)),o);
-    time=nextWindow(filtered,0,length);
-    when=date===tomorrow(now.date)?'明天':date.slice(5).replace('-','/');
-  }
-  if(time===null)return;
-  suggested={date,time,length};
-  el.hidden=false;
-  const message=o.end?'换个时段试试':o.start>=1350?'下一次开放':o.start<420?'教学楼还没开放':'下一段空闲';
-  el.innerHTML=`<span>${message}</span><button class="text-button" type="button">看${when} ${clock(time)}${o.end?'–'+clock(time+length):''}${icon('arrow')}</button>`;
 }
 function render(){
   if(data)syncQueryDates();
@@ -624,12 +592,10 @@ function render(){
       const beforeOpening=o.start<420&&nextWindow(rooms,o.start)!==null;
       $('building-count').textContent=o.end?'暂无全程可用的教室':beforeOpening?'即将开放的教室':o.start>=1350?'当天已闭楼':reserveOnly?'暂无可预约的教室':'暂无可用教室';
     }
-    $('building-count').tabIndex=-1;
     $('place-done').textContent=available.length?'查看 '+available.length+' 间匹配教室':'查看结果';
     const hasReservations=rooms.some(r=>r.requiresReservation);
     $('reservation-note').hidden=!hasReservations||(!reserveOnly&&coverage.walkin);
     $('reservation-note').textContent=hasReservations?`${!coverage.walkin?'当天仅有预约教室数据。':''}预约教室至少 3 人，${capturedTime(data.snapshot.reservations?.fetched_at)} 更新`:'';
-    showSuggestion(o,rooms,available,plans);
     const onlyLabel=o.roomKind==='reservation'?'只看可预约':mode==='range'?'只看全程可用':'只看可用';
     $('only-free-label').textContent=compactViewport.matches&&mode==='range'?'只看全程':onlyLabel;
     $('only-free').setAttribute('aria-label',onlyLabel);
