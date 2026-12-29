@@ -5,6 +5,7 @@ The optional library fallback accepts a browser-reported permission result for
 remembered access only; it is deliberately lower assurance, not a signed proof.
 """
 import ipaddress
+import exam_schedule
 import json
 import re
 import secrets
@@ -25,8 +26,8 @@ LIBRARY_LABEL = '论文平台检测（浏览器上报）'
 LIBRARY_PATH = '/api/access/library-verify'
 UPDATE_TITLE = '期末自习提醒'
 UPDATE_MESSAGE = (
-    '显示空闲的教室也可能有考试，进教室前记得看看门口的通知。这里的空闲时间和北大门户同步，目前还没接入考场安排。\n\n'
-    '有同学知道在哪儿能按教室查考试安排吗？点「反馈」告诉我吧～'
+    '除了北大门户的课表，我们还查了部分院系的考场安排。找教室时，系统会避开已知的考试时段，考前留 30 分钟，考后留 10 分钟。\n\n'
+    '还有些考场没查到，进教室前记得看一眼门口的通知。有遗漏或临时调整，点「反馈」告诉我吧～'
 )
 DEFAULT_SETTINGS = {
     'mode': 'public',
@@ -48,7 +49,8 @@ DEFAULT_SETTINGS = {
     ],
 }
 MODE_NAMES = {'public': '公开访问', 'verified': '校园网验证版', 'strict': '严格校园网限制版'}
-ADMIN_PATHS = {'/api/me/access-settings', '/api/me/campus-browsers', '/api/me/campus-users', '/api/me/campus-revoke'}
+EXAM_PATH = '/api/me/exam-schedule'
+ADMIN_PATHS = {EXAM_PATH, '/api/me/access-settings', '/api/me/campus-browsers', '/api/me/campus-users', '/api/me/campus-revoke'}
 
 
 def timestamp(value):
@@ -108,6 +110,8 @@ class CampusAccess:
                     token_hash TEXT NOT NULL REFERENCES campus_devices(token_hash) ON DELETE CASCADE,
                     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                     PRIMARY KEY(token_hash,user_id));
+                CREATE TABLE IF NOT EXISTS exam_supplements (
+                    term TEXT PRIMARY KEY, revision INTEGER NOT NULL, events TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS campus_audit (
                     id INTEGER PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL,
                     stamp REAL NOT NULL, details TEXT NOT NULL);
@@ -168,6 +172,8 @@ class CampusAccess:
     def inspect(self, env, headers, *, library_result=None):
         now = self.personal.now()
         with self.personal.db() as db:
+            if env.get('PATH_INFO') in ('/api/data', '/api/collector/status'):
+                env['pku.exam_supplement'] = exam_schedule.supplemental(db)
             revision, settings = self.settings(db)
             networks = {row['cidr']: row['label'] for row in settings['networks']}
             sources = self.grant_sources(settings)
@@ -268,6 +274,8 @@ class CampusAccess:
             if not self.personal.is_admin(user_id):
                 raise APIError(403, '当前账号没有管理权限')
             if method == 'GET':
+                if path == EXAM_PATH:
+                    return exam_schedule.admin_report(db, self.personal.database.parent)
                 revision, settings = self.settings(db)
                 networks = self.grant_sources(settings)
                 now = self.personal.now()
@@ -335,6 +343,15 @@ class CampusAccess:
                            (revision + 1, json.dumps(new, ensure_ascii=False)))
                 action, details = 'settings', {'before': old, 'after': new}
                 result = {'revision': revision + 1, 'settings': new}
+            elif path == EXAM_PATH and method == 'POST':
+                try:
+                    details = exam_schedule.change_supplement(db, body.get('text'), body.get('revision'))
+                except exam_schedule.StaleSchedule as exc:
+                    raise APIError(409, str(exc)) from None
+                except ValueError as exc:
+                    raise APIError(400, str(exc)) from None
+                action = 'exam-supplement'
+                result = exam_schedule.admin_report(db, self.personal.database.parent)
             elif path == '/api/me/campus-revoke' and method == 'POST':
                 target = body.get('user_id')
                 if not isinstance(target, str) or not db.execute('SELECT 1 FROM campus_accounts WHERE user_id=?', (target,)).fetchone():

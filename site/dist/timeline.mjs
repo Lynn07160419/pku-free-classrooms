@@ -9,6 +9,11 @@ export function timelineScale(periods, rooms) {
       points.add(minute(room.access.hours.close));
     }
     for(const slot of room.reservation?.slots||[]) {points.add(slot.start);points.add(slot.end);}
+    if(room.exams&&room.access.hours){
+      const lo=minute(room.access.hours.open),hi=minute(room.access.hours.close);
+      for(const {from,start,end,to} of room.exams)
+        for(const t of [from,start,end,to])if(lo<t&&t<hi)points.add(t);
+    }
     for(const window of room.windows)for(const time of window)points.add(time);
   }
   const ticks=[...points].sort((a,b)=>a-b);
@@ -26,8 +31,8 @@ export function timelineSegments(room, periods, scale) {
     const occupied=periods.some(p=>room['c'+p.period]==='占用'&&minute(p.start)<=start&&minute(p.end)>start);
     const kind=status.kind==='unknown'&&occupied?'occupied':status.kind;
     const last=segments.at(-1);
-    if(last?.kind===kind)last.end=end;
-    else segments.push({start,end,kind});
+    if(last?.kind===kind&&last.exam===status.exam)last.end=end;
+    else segments.push(status.exam?{start,end,kind,exam:status.exam}:{start,end,kind});
   }
   return segments;
 }

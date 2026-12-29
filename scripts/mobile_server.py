@@ -16,6 +16,7 @@ from reservation_store import reservation_stamp, save_reservations, with_reserva
 from snapshot_store import complete, coverage, latest_complete, save_snapshot
 from personal_api import PersonalAPI
 from feedback_api import FeedbackAPI
+import exam_schedule
 
 TZ = ZoneInfo('Asia/Shanghai')
 MAX_BODY = 2 * 1024 * 1024
@@ -124,16 +125,18 @@ class MobileAPI:
                 return reply(400, {'error':'课表格式无效，已保留原数据'})
         if method != 'GET':
             return reply(405, {'error':'请使用手机 Via 同步脚本，或已开启服务器上传的 Chrome 采集扩展同步课表'})
+        supplement = environ.get('pku.exam_supplement', (0, ()))
         if path == '/api/collector/status':
-            return reply(200, self.status())
+            return reply(200, {**self.status(), 'exam_version': exam_schedule.version(supplement)})
         if path == '/api/data':
             try:
                 snapshot = latest_complete(self.data_dir)
             except ValueError:
                 return reply(503, {'error':'尚未上传课表，请先使用 Via 同步脚本或 Chrome 采集扩展同步'})
-            return reply(200, {'snapshot':with_reservations(snapshot, self.root, self.data_dir), 'config':json.loads((self.root/'config/opening_hours.json').read_text()),
+            combined = exam_schedule.with_exams(with_reservations(snapshot, self.root, self.data_dir), supplement)
+            return reply(200, {'snapshot':combined, 'config':json.loads((self.root/'config/opening_hours.json').read_text()),
                                'research':json.loads((self.root/'config/research.json').read_text()),
-                               'collector':self.status(snapshot), 'sync_mode':'mobile'})
+                               'collector':{**self.status(snapshot), 'exam_version': exam_schedule.version(supplement)}, 'sync_mode':'mobile'})
         return reply(404, {'error':'接口不存在'})
 
 

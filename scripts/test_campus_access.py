@@ -57,6 +57,27 @@ class CampusTests(unittest.TestCase):
             self.admin_id = db.execute('SELECT id FROM users WHERE username=?',('administrator',)).fetchone()[0]
         self.personal.admin_user_id_file.write_text(self.admin_id)
 
+    @patch('exam_schedule.latest_complete')
+    def test_exam_overlay_requires_admin_and_atomic_save(self, latest):
+        latest.return_value = {'queries': [{'building': '一教', 'rows': [{'room': '101'}]}]}
+        path = '/api/me/exam-schedule'
+        visitor = Visitor(self.access)
+        self.assertEqual(visitor.call(path)[0], 401)
+        visitor.register('study_test')
+        self.assertEqual(visitor.call(path)[0], 403)
+        body = {'revision': 0, 'text': '2026-12-30 09:00 11:00 一教101'}
+        self.assertEqual(visitor.call(path, body)[0], 403)
+        self.assertEqual(self.admin.call(path, body, HTTP_X_CSRF_TOKEN='')[0], 403)
+        self.assertEqual(self.admin.call(path, {**body, 'text': body['text'] + '\n错误'})[0], 400)
+        self.assertEqual(self.admin.call(path)[1]['events'], [])
+        status, updated = self.admin.call(path, body)
+        self.assertEqual(status, 200)
+        self.assertEqual(updated['events'], [['2026-12-30', '09:00', '11:00', '一教101']])
+        self.assertEqual(self.admin.call(path, body)[0], 409)
+        self.assertEqual(self.admin.call(path, {'revision': 1, 'text': ''})[1]['events'], [])
+        with self.personal.db() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM campus_audit WHERE action='exam-supplement'").fetchone()[0], 2)
+
     def tearDown(self):
         self.tmp.cleanup()
 
@@ -231,7 +252,7 @@ class CampusTests(unittest.TestCase):
             self.assertEqual(state['transition']['auto_close_seconds'],20)
             self.assertEqual(state['transition']['title'], '期末自习提醒')
             self.assertIn('北大门户',state['transition']['message'])
-            self.assertIn('还没接入考场安排',state['transition']['message'])
+            self.assertIn('考前留 30 分钟，考后留 10 分钟',state['transition']['message'])
             self.assertIn('「反馈」',state['transition']['message'])
             self.assertNotIn('校园网',state['transition']['message'])
         verified = Visitor(self.access, '162.105.10.25').call('/api/access/status')[1]

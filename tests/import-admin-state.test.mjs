@@ -194,11 +194,14 @@ function accessFixture(){
   panel.querySelectorAll=selector=>selector==='[data-access-mode]'?modes:[...modes,$('library-verification-enabled')];
   const recordLists=Object.fromEntries(['browsers','users'].map(key=>[key,{list:element(),status:element(),loaded:true}]));
   for(const state of Object.values(recordLists))state.list.textContent='private record';
+  $('exam-form').querySelector=()=>element();
+  $('exam-rows').value='unsaved exam';
   const context={$,settings,forms,panel,recordLists,current:{revision:1,settings},busy:false,authVersion:0,loadVersion:0,recordsVersion:0,feedback:element(),refreshStatus:element(),
     pendingConfirmation:null,dismissConfirmation(){context.pendingConfirmation=null;},events:[],window:{dispatchEvent(event){context.events.push(event);}},
     CustomEvent:class{constructor(type,{detail}){this.type=type;this.detail=detail;}},loadAccessAdmin:async()=>{},
     request:async()=>({revision:2,settings:{...settings,transition_start:'2027-01-01T08:00'}})};
   return run(context,
+    section(accessSource,'const exams=$(', 'exams.ontoggle='),
     section(accessSource,'function setRefreshStatus(','function dismissConfirmation('),
     section(accessSource,'export function clearAccessAdmin(){','async function request('),
     section(accessSource,'function render(){','export async function loadAccessAdmin('),
@@ -210,6 +213,7 @@ for(const status of [401,403])test(`access ${status} clears sensitive state befo
   const c=accessFixture(),body=deferred();const rejection=c.checkResponse({status,ok:false,json:()=>body.promise},c.authVersion);
   assert.equal(c.current,null);assert.equal(c.panel.hidden,true);assert.equal(c.forms.networks.form.elements.networks.value,'');assert.equal(c.forms.transition.dirty,false);
   assert.equal(c.recordLists.users.list.textContent,'');assert.equal(c.events[0].detail.status,status);
+  assert.equal(c.$('exam-rows').value,'');assert.equal(c.$('exam-admin').hidden,true);
   body.resolve({error:'请重新登录'});await assert.rejects(rejection,error=>error.status===status);
 });
 

@@ -10,6 +10,7 @@ from collector import Collector
 from reservation_store import reservation_stamp, with_reservations
 from snapshot_store import latest_complete
 from feedback_api import FeedbackAPI
+from exam_schedule import with_exams
 
 ROOT = Path(__file__).resolve().parents[1]
 COLLECTOR = None
@@ -69,7 +70,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.reply(200, {**COLLECTOR.status(), 'reservation_fetched_at': reservation_stamp(ROOT, ROOT/'data')})
         elif path == '/api/data':
             try:
-                payload = {'snapshot': with_reservations(latest_complete(ROOT / 'data'), ROOT, ROOT / 'data'),
+                payload = {'snapshot': with_exams(with_reservations(latest_complete(ROOT / 'data'), ROOT, ROOT / 'data')),
                            'config': json.loads((ROOT / 'config/opening_hours.json').read_text()),
                            'collector': COLLECTOR.status()}
                 research = ROOT / 'config/research.json'

@@ -54,6 +54,7 @@ function confirmAction({trigger,host,message,label,working,action}){
 }
 export function clearAccessAdmin(){
   authVersion++;loadVersion++;current=null;busy=false;panel.hidden=true;panel.setAttribute('aria-busy','false');
+  clearExams();
   dismissConfirmation(false);feedback.textContent='';feedback.className='';setRefreshStatus('');clearRecords();
   for(const state of Object.values(forms)){
     state.dirty=false;state.version++;state.status.textContent='';state.status.hidden=true;
@@ -103,6 +104,8 @@ export async function loadAccessAdmin(){
   try{
     const result=await request('/api/me/access-settings');if(version!==loadVersion||auth!==authVersion)return;
     current=result;render();panel.hidden=false;
+    exams.hidden=false;
+    if(exams.open&&!examDirty())void readExams();
     setRefreshStatus(Object.values(forms).some(state=>state.dirty)?'访问设置已更新，未保存的修改已保留。':'');
     if($('campus-records').open)await loadRecords();
   }catch(error){
@@ -228,3 +231,70 @@ async function loadRecords(){
   ]);
 }
 $('campus-records').ontoggle=()=>{if($('campus-records').open&&!panel.hidden&&!busy)void loadRecords();};
+
+// Keep the reviewed schedule separate. Editing the supplement cannot erase a published exam.
+const exams=$('exam-admin'),examForm=$('exam-form'),examText=$('exam-rows');
+const examStatus=$('exam-status'),examSave=examForm.querySelector('button');
+const examPath='/api/me/exam-schedule';
+let examState=null,examOriginal='',examBusy=false;
+function examDirty(){return examOriginal!==examText.value;}
+function clearExams(){
+  exams.hidden=true;exams.open=false;examForm.hidden=true;
+  examState=null;examOriginal=examText.value=examStatus.textContent='';
+  $('exam-overview').textContent=$('exam-checks').textContent='';
+  examBusy=examText.disabled=false;examSave.disabled=true;
+}
+function showExams(result){
+  const {verified,events,term,checks}=result;
+  examState=result;
+  examOriginal=examText.value=events.map(row=>row.join(' ')).join('\n');
+  $('exam-overview').textContent=term.join(' 至 ')+'　已核对 '+verified+' 条，另补录 '+events.length+' 条。';
+  $('exam-checks').textContent=checks.checked?[
+    checks.checked+' 检查了 '+checks.count+' 个来源。',
+    checks.changed.length?'有更新，待核对的有 '+checks.changed.join('、')+'。':'',
+    checks.failed.length?'暂时无法读取 '+checks.failed.join('、')+'。':''
+  ].filter(Boolean).join(' '):'';
+  examForm.hidden=false;examSave.disabled=true;
+}
+async function readExams(){
+  if(examBusy||!current||examDirty())return;
+  examBusy=true;const auth=authVersion;
+  examStatus.textContent='正在读取考场…';
+  try{
+    const result=await request(examPath);
+    if(auth!==authVersion||examDirty())return;
+    showExams(result);examStatus.textContent='';
+  }catch(error){
+    if(auth===authVersion)examStatus.textContent=error.message;
+  }finally{if(auth===authVersion){examBusy=false;examSave.disabled=!examDirty();}}
+}
+exams.ontoggle=()=>{if(exams.open&&!exams.hidden)void readExams();};
+examText.oninput=()=>{
+  dismissConfirmation(false);
+  examSave.disabled=examBusy||!examDirty();
+  examStatus.textContent=examDirty()?'补录尚未保存。':'';
+};
+examForm.onsubmit=event=>{
+  event.preventDefault();
+  if(!examState||examBusy||!examDirty())return;
+  const text=examText.value,auth=authVersion,rows=new Set(text.trim().split('\n').map(x=>x.trim()).filter(Boolean));
+  const removed=examOriginal.split('\n').filter(x=>x&&!rows.has(x)).length;
+  const save=async()=>{
+    if(auth!==authVersion||examBusy||examText.value!==text)return false;
+    examBusy=examSave.disabled=examText.disabled=true;examStatus.textContent='正在核对并保存…';
+    try{
+      const result=await request(examPath,{revision:examState.revision,text});
+      if(auth!==authVersion)return false;
+      showExams(result);
+      examStatus.textContent='已保存，去重后共补录 '+result.events.length+' 条。';
+      return true;
+    }catch(error){
+      if(auth===authVersion)examStatus.textContent=error.message;
+      return false;
+    }finally{
+      if(auth===authVersion){examBusy=examText.disabled=false;examSave.disabled=!examDirty();}
+    }
+  };
+  if(removed)confirmAction({trigger:examSave,host:examForm,message:'将移除或更改 '+removed+' 条原有补录，已核对的官网记录不受影响。',label:'确认保存',working:'保存中…',action:save});
+  else void save();
+};

@@ -15,7 +15,7 @@ import {installTimelineHover} from './timeline-hover.mjs';
 import {floorInfo,floorOptions,floorLabel} from './floors.mjs';
 import {roomCapacity,capacityRange,matchesCapacity,capacityLabel} from './capacity.mjs';
 import {locations,validatePosition,formatDistance,rankBuildings} from './geo.mjs';
-import {minute,clock,beijingNow,roomsFor,currentStatus,covers,planTransfers} from './engine.mjs';
+import {minute,clock,beijingNow,roomsFor,currentStatus,covers,planTransfers,examReason,examWarning} from './engine.mjs';
 const $=id=>document.getElementById(id);
 $('start').value=beijingNow().time;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -396,10 +396,34 @@ function syncRuler() {
 }
 function chart(room,scale,o) {
   const segments=timelineSegments(room,data.snapshot.periods,scale);
-  const description=segments.map(s=>`${clock(s.start)}–${clock(s.end)} ${timelineLabels[s.kind]}`).join('，');
+  const description=segments.map(s=>`${clock(s.start)}–${clock(s.end)} ${s.exam||timelineLabels[s.kind]}`).join('，');
   return `<div class="timeline" role="img" aria-label="${esc(room.building+' '+room.room+'：'+description)}">${segments.map(s=>`<span class="segment ${s.kind}" data-start="${s.start}" data-end="${s.end}" aria-hidden="true"></span>`).join('')}<span class="query-marker" aria-hidden="true"></span>${o.end!==null?'<span class="query-range" aria-hidden="true"></span>':''}</div>`;
 }
-function roomSummary(room,o){if(room.requiresReservation)return reservationSummary(room,o.start,o.end,clock);const s=currentStatus(room,data.snapshot.periods,o.start);let label=s.label,sub='',kind=s.kind;if(o.end!==null){if(covers(room,o.start,o.end)){label='全程可用';kind='free';const win=room.windows.find(([a,b])=>a<=o.start&&b>=o.end);sub=`空闲至 ${clock(win[1])}`;}else if(room.access.kind==='unknown'){label='开放待核实';sub=resultView==='list'?'可切换时间表查看占用记录':'可查看时间表中的占用记录';}else{label='不能覆盖全程';kind='occupied';const win=room.windows.filter(([a,b])=>b>o.start&&a<o.end).sort((a,b)=>Math.min(b[1],o.end)-Math.max(b[0],o.start)-(Math.min(a[1],o.end)-Math.max(a[0],o.start)))[0];sub=win?`可用 ${clock(Math.max(o.start,win[0]))}–${clock(Math.min(o.end,win[1]))}`:'所选时段暂无可用窗口';}}else if(s.kind==='free')sub=`空闲至 ${clock(s.until)}`;else if(s.next)sub=`${clock(s.next[0])} 后可用，至 ${clock(s.next[1])}`;else if(s.kind==='unknown'&&room.access.kind==='unknown'){const p=data.snapshot.periods.find(p=>minute(p.start)<=o.start&&minute(p.end)>o.start);sub=p?(room['c'+p.period]==='占用'?'当前课表占用':'当前课表未占用'):'该时间无独立占用记录';}else sub='当天暂无后续可用时段';return {label,sub,kind};}
+function roomSummary(room,o){
+  if(room.requiresReservation)return reservationSummary(room,o.start,o.end,clock);
+  const {periods}=data.snapshot;
+  if(o.end!==null){
+    const win=room.windows.find(([a,b])=>a<=o.start&&b>=o.end);
+    if(win)return {kind:'free',label:'全程可用',sub:`空闲至 ${clock(win[1])}`};
+    if(room.access.kind==='unknown'){
+      return {kind:'unknown',label:'开放待核实',sub:resultView==='list'?'可切换时间表查看占用记录':'可查看时间表中的占用记录'};
+    }
+    const exam=examReason(room,o.start,o.end);
+    const overlap=([a,b])=>Math.min(b,o.end)-Math.max(a,o.start);
+    const best=room.windows.filter(w=>overlap(w)>0).sort((a,b)=>overlap(b)-overlap(a))[0];
+    const sub=best?`可用 ${clock(Math.max(o.start,best[0]))}–${clock(Math.min(o.end,best[1]))}`:'所选时段暂无可用窗口';
+    return {kind:'occupied',label:exam||'不能覆盖全程',sub,exam};
+  }
+  const status=currentStatus(room,periods,o.start);
+  let sub='当天暂无后续可用时段';
+  if(status.kind==='free')sub=`空闲至 ${clock(status.until)}`;
+  else if(status.next)sub=`${clock(status.next[0])} 后可用，至 ${clock(status.next[1])}`;
+  else if(status.kind==='unknown'&&room.access.kind==='unknown'){
+    const p=periods.find(p=>minute(p.start)<=o.start&&minute(p.end)>o.start);
+    sub=p?(room['c'+p.period]==='占用'?'当前课表占用':'当前课表未占用'):'该时间无独立占用记录';
+  }
+  return {...status,sub};
+}
 const roomLabel=(room,o)=>o.buildings.length===1?room.room:`${room.building} ${room.room}`;
 function roomHTML(room,o,scale){
   const {label,sub,kind}=roomSummary(room,o);
@@ -412,7 +436,7 @@ function syncSaved(){
   $('saved-only').title=savedOnly?'查看全部教室':'只看收藏';
 }
 function listRoomHTML(room,o){
-  const {label,sub,kind}=roomSummary(room,o);
+  const {label,sub,kind,exam,next}=roomSummary(room,o);
   const name=roomLabel(room,o),distance=distanceMap.get(room.building);
   const places=roomCapacity(room);
   const win=windowAt(room,o.start);
@@ -425,6 +449,8 @@ function listRoomHTML(room,o){
       :remaining>=240?'':(live?'还能用 ':'可用 ')+durationText(remaining);
     if(room.requiresReservation)second=room.minimum_people+' 人起约';
     else if(live&&Number.isFinite(distance)&&remaining<=walkMinutes(distance))second='可能来不及赶到';
+  }else if(exam&&o.end===null){
+    first=exam;second=next?clock(next[0])+' 后可用':'当天无后续时段';
   }else if(kind==='closed'&&!sub.includes('后可用')){
     first=label;second='';
   }else if(sub.includes('后可用，至 ')){
@@ -434,7 +460,7 @@ function listRoomHTML(room,o){
   }else if(sub.startsWith('当天暂无')){
     first=label;second='当天无后续时段';
   }else if(sub==='所选时段暂无可用窗口'){
-    first='时段内不可用';second='';
+    first=exam||'时段内不可用';second='';
   }else if(sub===label){second='';}
   const proximity=!Number.isFinite(distance)?'':position===locations[room.building]?'同楼':formatDistance(distance);
   const cap=places===null?'座位数未知':places+' 座';
@@ -594,8 +620,9 @@ function render(){
     }
     $('place-done').textContent=available.length?'查看 '+available.length+' 间匹配教室':'查看结果';
     const hasReservations=rooms.some(r=>r.requiresReservation);
-    $('reservation-note').hidden=!hasReservations||(!reserveOnly&&coverage.walkin);
-    $('reservation-note').textContent=hasReservations?`${!coverage.walkin?'当天仅有预约教室数据。':''}预约教室至少 3 人，${capturedTime(data.snapshot.reservations?.fetched_at)} 更新`:'';
+    const warning=!reserveOnly&&rooms.some(r=>!r.requiresReservation)?examWarning(data.snapshot,o):'';
+    $('reservation-note').hidden=!warning&&(!hasReservations||(!reserveOnly&&coverage.walkin));
+    $('reservation-note').textContent=warning||(hasReservations?`${!coverage.walkin?'当天仅有预约教室数据。':''}预约教室至少 3 人，${capturedTime(data.snapshot.reservations?.fetched_at)} 更新`:'');
     const onlyLabel=o.roomKind==='reservation'?'只看可预约':mode==='range'?'只看全程可用':'只看可用';
     $('only-free-label').textContent=compactViewport.matches&&mode==='range'?'只看全程':onlyLabel;
     $('only-free').setAttribute('aria-label',onlyLabel);
@@ -845,7 +872,8 @@ async function checkUpdates(){
   const portalChanged=status.fetched_at&&status.fetched_at!==data.snapshot.fetched_at;
   const bookingsChanged='reservation_fetched_at' in status&&
     status.reservation_fetched_at!==(data.snapshot.reservations?.fetched_at??null);
-  if(portalChanged||bookingsChanged)await load(true);
+  const examsChanged=status.exam_version&&status.exam_version!==data.collector?.exam_version;
+  if(portalChanged||bookingsChanged||examsChanged)await load(true);
   $('refresh').title=status.mode==='mobile'?'读取最新数据':status.message||refreshLabel();
  }catch{ /* Existing saved results remain usable while the service is offline. */ }
 }

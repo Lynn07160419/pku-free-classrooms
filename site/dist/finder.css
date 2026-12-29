@@ -134,6 +134,7 @@
 .detail-days [aria-pressed=true]{color:var(--red);background:var(--selected);font-weight:630}
 .detail-body{margin:20px 0}
 .detail-body h3{font-size:1rem}
+.detail-exams{margin:14px 0 0;line-height:1.65;font-size:.9375rem;color:var(--text)}
 .detail-body ol{list-style:none;padding:0;margin:6px 0}
 .detail-body li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;padding:11px 0;border-bottom:1px solid var(--line)}
 .detail-body li time{color:var(--green);font-weight:600}

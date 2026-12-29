@@ -1,0 +1,18 @@
+[Unit]
+Description=Check public PKU finals notices for changes
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=pku-classrooms
+Group=pku-classrooms
+ExecStart=/opt/pku-classrooms/venv/bin/python -B /opt/pku-classrooms/scripts/check_exam_sources.py
+TimeoutStartSec=200
+MemoryMax=96M
+Nice=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/pku-classrooms
+UMask=0077

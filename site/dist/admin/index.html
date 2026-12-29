@@ -43,6 +43,19 @@
       <p id="admin-login-error" class="error" role="alert"></p>
       <div class="stats-login-actions"><button class="primary" type="submit">登录</button><a href="/my/">找回密码</a></div>
     </form>
+    <details id="exam-admin" class="access-details" hidden>
+      <summary>期末考场</summary>
+      <p id="exam-overview" class="stats-note"></p>
+      <p id="exam-checks" class="stats-note"></p>
+      <form class="access-form" id="exam-form" hidden>
+        <label>补录考场
+          <textarea id="exam-rows" rows="5" maxlength="24000" spellcheck="false" placeholder="2027-01-03 14:00 16:00 二教316" aria-describedby="exam-help"></textarea>
+        </label>
+        <p id="exam-help" class="stats-note">可从 Excel 或 CSV 粘贴日期、开始时间、结束时间、教室四列，每行一间。只填已核实的考试时间，系统会预留考前 30 分钟和考后 10 分钟。请勿粘贴姓名或学号。</p>
+        <button class="quiet" type="submit" disabled>保存补录</button>
+      </form>
+      <p id="exam-status" class="stats-note" role="status"></p>
+    </details>
     <section id="access-admin" aria-labelledby="access-heading" hidden>
       <h2 id="access-heading">访问设置</h2>
       <p class="stats-note">切换后立即生效。过渡期结束后仍保持当前模式，由你手动开启限制。</p>
@@ -145,6 +158,6 @@
       </details>
     </section>
   </main>
-  <script type="module" src="/admin/admin.mjs?v=20261212-feedback"></script>
+  <script type="module" src="/admin/admin.mjs?v=20261229-exams"></script>
 </body>
 </html>

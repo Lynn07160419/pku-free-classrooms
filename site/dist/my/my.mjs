@@ -1204,7 +1204,8 @@ async function checkSync(){
     if(r.user && r.user.revision!==revision)await loadCalendar();
     if(r.user&&!initial){
       const status=publicData?await api('/api/collector/status'):null;
-      if(!status||status.fetched_at!==publicData.snapshot?.fetched_at)await loadPublic();
+      if(!status||status.fetched_at!==publicData.snapshot?.fetched_at||
+         (status.exam_version&&status.exam_version!==publicData.collector?.exam_version))await loadPublic();
     }
   }catch(e){if(revision===null&&$('auth').hidden)calendarLoading(e);else $('notice').textContent=e.message;}
   finally{checking=false;showRequestedAccount();}

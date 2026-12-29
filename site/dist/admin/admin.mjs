@@ -1,5 +1,5 @@
 import '../text-input.mjs';
-import {loadAccessAdmin,clearAccessAdmin} from './access.mjs?v=20261201-feedback';
+import {loadAccessAdmin,clearAccessAdmin} from './access.mjs?v=20261229-exams';
 import {announce} from '../motion.mjs';
 import {loadFeedbackAdmin,clearFeedbackAdmin} from './feedback.mjs?v=20261212';
 const byId = id => document.getElementById(id);

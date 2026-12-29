@@ -1,4 +1,4 @@
-import {beijingNow,clock,minute,roomsFor} from './engine.mjs';
+import {beijingNow,clock,minute,roomsFor,examLead,examTail} from './engine.mjs';
 import {floorInfo,floorLabel} from './floors.mjs';
 import {roomCapacity} from './capacity.mjs';
 import {icon} from './ink.mjs';
@@ -81,7 +81,7 @@ export function installRibbonHover(results,lookup){
     peek.style.setProperty('--from',percent(span.start)+'%');
     peek.style.setProperty('--to',percent(span.end)+'%');
     end.textContent=clock(span.end);
-    label.replaceChildren(labels[span.kind]+' '+clock(span.start)+'–',end);
+    label.replaceChildren((span.exam||labels[span.kind])+' '+clock(span.start)+'–',end);
     if(!peek.parentNode)track.append(peek);
   }
   results.addEventListener('pointerover',inspect);
@@ -133,8 +133,16 @@ export function openDetails(room,query,data,source){
     const bands=windows.map(([s,e])=>`<li><time>${clock(s)}–${clock(e)}</time><span>${durationText(e-s)}</span></li>`).join('');
     const placeholder=!selected?'这天还没有教室数据':!selected.access.hours?'这天没有开放时间':'这天没有空闲时段';
     find('.detail-body').innerHTML=windows.length?`<h3>全天空闲时段</h3><ol>${bands}</ol>`:`<p>${placeholder}</p>`;
-    find('.detail-hint').textContent='课表更新于 '+capturedTime(snapshot.fetched_at)+'。空闲表示未排课，实际座位以现场为准。';
-    content=date+' '+title+'\n'+windows.map(([s,e])=>clock(s)+'–'+clock(e)).join('、')+' 空闲（课表未排课）\n'+location.origin+'/';
+    if(selected?.exams?.length){
+      const times=selected.exams.map(e=>clock(e.start)+'–'+clock(e.end)).join('、');
+      const info=document.createElement('p');
+      info.className='detail-exams';
+      info.textContent='考试时间 '+times+'。考前 '+examLead+' 分钟、考后 '+examTail+' 分钟已留出。';
+      find('.detail-body').append(info);
+    }
+    find('.detail-hint').textContent='课表更新于 '+capturedTime(snapshot.fetched_at)+
+      (snapshot.exams?'。已核对部分考场，实际安排以现场为准。':'。空闲表示未排课，实际座位以现场为准。');
+    content=date+' '+title+'\n'+windows.map(([s,e])=>clock(s)+'–'+clock(e)).join('、')+' 可自习（以现场为准）\n'+location.origin+'/';
     copy.hidden=!windows.length;
   }
   function inside(e,el){const b=el.getBoundingClientRect();return e.clientX>=b.left&&e.clientX<=b.right&&e.clientY>=b.top&&e.clientY<=b.bottom;}

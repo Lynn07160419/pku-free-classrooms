@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import serve
+from exam_schedule import with_exams
 from campus_access import CampusAccess
 from personal_api import PersonalAPI
 from personal_calendar import BUILDINGS
@@ -85,7 +86,7 @@ with tempfile.TemporaryDirectory(prefix='quna-campus-preview-') as tmp:
         if personal.handles(env['PATH_INFO']):
             return personal(env, start)
         if env['PATH_INFO'] == '/api/data':
-            payload = {'snapshot': fixture, 'config': json.loads((ROOT / 'config/opening_hours.json').read_text()),
+            payload = {'snapshot': with_exams(fixture, env.get('pku.exam_supplement', (0, ()))), 'config': json.loads((ROOT / 'config/opening_hours.json').read_text()),
                        'research': [], 'collector': status, 'sync_mode': 'mobile'}
         elif env['PATH_INFO'] == '/api/collector/status':
             payload = status
