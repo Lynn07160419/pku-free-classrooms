@@ -229,8 +229,10 @@ class CampusTests(unittest.TestCase):
             state = visitor.call('/api/access/status')[1]
             self.assertTrue(state['transition']['active'])
             self.assertEqual(state['transition']['auto_close_seconds'],20)
-            self.assertIn('勾选「预约教室」',state['transition']['message'])
-            self.assertIn('「意见反馈」',state['transition']['message'])
+            self.assertEqual(state['transition']['title'], '期末自习提醒')
+            self.assertIn('北大门户',state['transition']['message'])
+            self.assertIn('还没接入考场安排',state['transition']['message'])
+            self.assertIn('「反馈」',state['transition']['message'])
             self.assertNotIn('校园网',state['transition']['message'])
         verified = Visitor(self.access, '162.105.10.25').call('/api/access/status')[1]
         self.assertTrue(verified['browser_verified'])

@@ -28,7 +28,7 @@ export function presentNotice(notice, {seconds = 20, announcement = ''} = {}) {
     const isPaused = paused();
     notice.dataset.paused = String(Boolean(isPaused));
     if (countdown) countdown.textContent = isPaused
-      ? `${Math.ceil(remaining / 1000)} 秒 · 已暂停自动关闭`
+      ? `${Math.ceil(remaining / 1000)} 秒 · 已暂停`
       : `${Math.ceil(remaining / 1000)} 秒后自动关闭`;
     if (pause) {
       pause.textContent = keepVisible ? '继续计时' : '保留提示';
@@ -116,7 +116,7 @@ export function presentNotice(notice, {seconds = 20, announcement = ''} = {}) {
 }
 
 // Share one notice across the public query and personal timetable pages.
-export function showReleaseNotice({message, auto_close_seconds: seconds} = {}) {
+export function showReleaseNotice({title = '版本更新', message, auto_close_seconds: seconds} = {}) {
   if (dismissed) return dismissed;
   if (!message) return Promise.resolve();
   const notice = document.createElement('aside');
@@ -125,29 +125,27 @@ export function showReleaseNotice({message, auto_close_seconds: seconds} = {}) {
   notice.setAttribute('aria-labelledby', 'release-notice-title');
   notice.setAttribute('aria-describedby', 'release-notice-message');
   notice.innerHTML = `
-    <button type="button" class="release-notice-close" aria-label="关闭更新提示">×</button>
-    <h2 id="release-notice-title">版本更新</h2>
-    <button type="button" class="notice-summary" aria-controls="release-notice-message" aria-expanded="false" hidden></button>
+    <button type="button" class="release-notice-close" aria-label="关闭公告">×</button>
+    <h2 id="release-notice-title"></h2>
     <p id="release-notice-message"></p>
     <div class="release-notice-timing"><p class="release-notice-countdown" aria-hidden="true"></p>
       <button type="button" class="release-notice-pause" aria-pressed="false">保留提示</button>
       <button type="button" class="release-notice-dismiss">知道了</button></div>`;
+  notice.querySelector('#release-notice-title').textContent = title;
   const content = notice.querySelector('#release-notice-message');
-  content.textContent = message;
-  const summary = notice.querySelector('.notice-summary');
-  // Only the long reservation announcement has a condensed version.
-  // Future or operational messages must be shown in full.
-  if (summary && message.startsWith('北大空间的预约信息接入啦') && message.includes('意见反馈')) {
-    const brief = '北大空间预约每 3 小时更新，欢迎留言反馈。';
-    function toggle(open) {
-      summary.hidden = false;
-      summary.setAttribute('aria-expanded', String(open));
-      summary.textContent = open ? '收起详情' : brief + ' 查看详情';
-      content.hidden = !open;
-    }
-    summary.addEventListener('click', () => toggle(content.hidden));
-    toggle(false);
+  const label = '「反馈」';
+  const at = message.indexOf(label);
+  if (at !== -1 && document.querySelector('[data-open-feedback]')) {
+    const feedback = document.createElement('button');
+    feedback.type = 'button';
+    feedback.setAttribute('data-open-feedback', '');
+    feedback.setAttribute('aria-haspopup', 'dialog');
+    feedback.setAttribute('aria-label', '反馈');
+    feedback.textContent = label;
+    content.append(message.slice(0, at), feedback, message.slice(at + label.length));
+  } else {
+    content.textContent = message;
   }
-  dismissed = presentNotice(notice, {seconds, announcement:'版本更新。' + message}).closed;
+  dismissed = presentNotice(notice, {seconds, announcement:title + '。' + message}).closed;
   return dismissed;
 }

@@ -6,7 +6,7 @@ const out=process.env.PKU_RELEASE_QA_DIR||'.runtime/release-notice-20261215/loca
 const update=require('./release-copy.cjs');
 const errors=[];
 async function pageFor(browser,width,returning=true){
-  const context=await browser.newContext({viewport:{width,height:width>760?900:844},reducedMotion:'reduce'});
+  const context=await browser.newContext({viewport:{width,height:width>760?900:844},hasTouch:width<=760,reducedMotion:'reduce'});
   if(returning)await context.addInitScript(()=>{localStorage.setItem('xushi-guide:done','seen');localStorage.setItem('quna:release:2026-11-17-capacity-mobile','seen');});
   const page=await context.newPage();page.setDefaultTimeout(8500);page.on('pageerror',e=>errors.push(e.message));
   return {context,page,notice:page.locator('.release-notice')};
@@ -27,12 +27,8 @@ async function mockAccount(page){
       assert.equal(await notice.evaluate(element=>element.tagName),'ASIDE');
       assert.equal(await notice.getAttribute('role'),'region');
       assert.equal(await notice.evaluate(element=>element.contains(document.activeElement)),false,'A notice must not take focus');
-      assert.equal(await notice.locator('h2').innerText(),'版本更新');
-      const details=notice.locator('.notice-summary');
-      assert.match(await details.innerText(), /北大空间.*反馈/);
-      assert(await notice.locator('#release-notice-message').isHidden());
-      await details.click();
-      assert.equal(await details.getAttribute('aria-expanded'),'true');
+      assert.equal(await notice.locator('h2').innerText(),'期末自习提醒');
+      assert(await notice.locator('#release-notice-message').isVisible());
       assert.equal(await notice.locator('#release-notice-message').innerText(), update);
       assert.match(await notice.locator('.release-notice-countdown').innerText(),/20 秒/);
       assert.equal(await notice.locator('a').count(), 0);
@@ -42,12 +38,22 @@ async function mockAccount(page){
       }
       const box=await notice.boundingBox();assert(box.x>=0&&box.x+box.width<=width);
       await page.screenshot({path:`${out}/notice-${width}.png`});
+      const feedback=notice.getByRole('button',{name:'反馈',exact:true});
+      const beforeTap=await feedback.boundingBox();
+      if(width<=760)await feedback.tap();
+      else await feedback.click();
+      await page.locator('#feedback-dialog[open]').waitFor();
+      await page.waitForFunction(()=>document.querySelector('.release-notice')?.dataset.paused==='true');
+      await page.keyboard.press('Escape');
+      await page.locator('#feedback-dialog').waitFor({state:'hidden'});
+      assert(await feedback.evaluate(el=>document.activeElement===el));
+      assert.deepEqual(await feedback.boundingBox(),beforeTap,'Pausing must not move the feedback button');
       if(width===320){
         await page.evaluate(()=>document.documentElement.style.fontSize='200%');
         assert(await notice.evaluate(e=>e.scrollWidth<=e.clientWidth),'Large text reflows');
         await page.screenshot({path:`${out}/notice-320-large-text.png`});
       }
-      await notice.getByRole('button',{name:'关闭更新提示'}).click();
+      await notice.getByRole('button',{name:'关闭公告'}).click();
       await notice.waitFor({state:'detached'});
       await page.reload();await notice.waitFor();
       await notice.getByRole('button',{name:'知道了'}).click();await notice.waitFor({state:'detached'});
@@ -92,7 +98,7 @@ async function mockAccount(page){
       await page.waitForFunction(()=>document.querySelector('.release-notice')?.dataset.paused==='true');
       await page.keyboard.press('Escape');await page.locator('#account-dialog').waitFor({state:'hidden'});
       assert(await notice.isVisible(),'The notice stays available after editing');
-      await notice.getByRole('button',{name:'关闭更新提示'}).click();await notice.waitFor({state:'detached'});
+      await notice.getByRole('button',{name:'关闭公告'}).click();await notice.waitFor({state:'detached'});
       await context.close();
     }
     assert.deepEqual(errors,[]);

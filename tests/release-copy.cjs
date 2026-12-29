@@ -1,6 +1,4 @@
-// Approved text shared by local and live browser checks.
-module.exports = `北大空间的预约信息接入啦！勾选「预约教室」，就能查看各个时段的预约情况。
+// Expected text shared by local and live browser checks.
+module.exports = `显示空闲的教室也可能有考试，进教室前记得看看门口的通知。这里的空闲时间和北大门户同步，目前还没接入考场安排。
 
-数据每 3 小时更新一次，可能存在延迟，具体以北大空间的记录为准。
-
-我们也开放了「意见反馈」窗口。有什么使用上的小烦恼、想要的新功能，或者单纯想和开发者聊聊天，都欢迎来找我～`;
+有同学知道在哪儿能按教室查考试安排吗？点「反馈」告诉我吧～`;

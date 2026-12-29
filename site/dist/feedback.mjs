@@ -64,12 +64,14 @@ function addFiles(incoming){
 find('feedback-add').addEventListener('click',()=>input.click());
 input.addEventListener('change',()=>{addFiles(input.files);input.value='';});
 message.addEventListener('paste',event=>{if(event.clipboardData?.files.length){event.preventDefault();addFiles(event.clipboardData.files);}});
-function open(event){
-  opener=event.currentTarget;
+// Notices can add a feedback shortcut after the initial page has loaded.
+document.addEventListener('click',event=>{
+  const trigger=event.target.closest('[data-open-feedback]');
+  if(!trigger)return;
+  opener=trigger;
   dialog.showModal();
   if(!success.hidden)success.focus();
-}
-for(const button of document.querySelectorAll('[data-open-feedback]'))button.addEventListener('click',open);
+});
 for(const button of dialog.querySelectorAll('.feedback-close'))button.addEventListener('click',()=>dialog.close());
 dialog.addEventListener('close',()=>{const target=opener?.getClientRects().length?opener:document.querySelector('.mobile-menu > summary');target?.focus({preventScroll:true});});
 window.addEventListener('beforeunload',event=>{if(sending||files.length){event.preventDefault();event.returnValue='';}});

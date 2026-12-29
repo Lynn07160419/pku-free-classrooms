@@ -7,7 +7,7 @@ const update=require('./release-copy.cjs');
 async function noticeMessage(page){
   await page.locator('.release-notice').waitFor();
   assert.equal(await page.locator('#release-notice-message').innerText(),update);
-  assert.equal(await page.locator('#release-notice-title').innerText(),'版本更新');
+  assert.equal(await page.locator('#release-notice-title').innerText(),'期末自习提醒');
   assert.equal(await page.locator('.release-notice').count(),1);
   assert.equal(await page.locator('.release-notice').evaluate(element=>element.tagName),'ASIDE');
   assert.equal(await page.locator('dialog.release-notice[open]').count(),0);
@@ -21,7 +21,7 @@ async function json(page,path,body,method){return page.evaluate(async({path,body
   const response=await fetch(path,{method:method||(body?'POST':'GET'),headers:{'Content-Type':'application/json','X-CSRF-Token':session.csrf},body:body?JSON.stringify(body):undefined});
   return {status:response.status,data:await response.json()};
 },{path,body,method});}
-async function skip(page){const notice=page.locator('.release-notice');if(await notice.count()){await notice.getByRole('button',{name:'关闭更新提示'}).click();await notice.waitFor({state:'detached'});}}
+async function skip(page){const notice=page.locator('.release-notice');if(await notice.count()){await notice.getByRole('button',{name:'关闭公告'}).click();await notice.waitFor({state:'detached'});}}
 (async()=>{
  const browser=await chromium.launch({channel:'chrome',headless:true});
  try{
