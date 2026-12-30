@@ -251,6 +251,9 @@ class CampusTests(unittest.TestCase):
             self.assertTrue(state['transition']['active'])
             self.assertEqual(state['transition']['auto_close_seconds'],20)
             self.assertEqual(state['transition']['title'], '期末自习提醒')
+            opening = state['transition']['message'].split('\n\n', 1)[0]
+            self.assertIn('考场信息还不全', opening)
+            self.assertIn('请以教室门口的通知和现场安排为准', opening)
             self.assertIn('北大门户',state['transition']['message'])
             self.assertIn('展开「当天考试」',state['transition']['message'])
             self.assertIn('本次考试周 74 间教室的 210 条考场安排',state['transition']['message'])
