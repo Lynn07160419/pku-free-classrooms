@@ -84,6 +84,9 @@ def signature(raw, kind):
 
 def sources():
     for source in SCHEDULE['sources']:
+        # The BBS attachment was reviewed in person. The timer only reads public notices.
+        if not source.get('monitor', True):
+            continue
         name = source['name']
         yield name, source['notice'], 'attachments' if source['files'] else 'article'
         for url in source['files']:

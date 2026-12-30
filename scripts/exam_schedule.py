@@ -94,10 +94,14 @@ def version(supplement):
 
 
 def with_exams(snapshot, supplement=(0, ())):
-    dates = {q['date'] for q in snapshot['queries'] if TERM <= q['date'] <= SCHEDULE['end']}
+    # A booking date can carry exam times before the portal publishes classes.
+    # Never extend the class feed or fill gaps in either source's calendar.
+    dates = {q['date'] for q in snapshot['queries']}
+    for room in (snapshot.get('reservations') or {}).get('rooms', ()):
+        dates.update(day['date'] for day in room.get('days', ()))
+    dates = {day for day in dates if TERM <= day <= SCHEDULE['end']}
     if not dates:
         return snapshot
-    # Only return days already covered by the portal. No source files or identities.
     events = sorted(row for row in BASE.union(map(tuple, supplement[1])) if row[0] in dates)
     return {**snapshot, 'exams': {
         'events': events, 'warnings': [x for x in SCHEDULE['warnings'] if x[0] in dates]}}

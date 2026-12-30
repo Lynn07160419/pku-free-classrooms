@@ -2,7 +2,7 @@ import {isComposing,onCommittedInput} from './text-input.mjs';
 import {saved,readSaved,toggleSaved,savedButton,ribbon,installRibbonHover,openDetails,closeDetails,updateDetails} from './room-details.mjs';
 import {roomMatches,rankRooms,durationText,windowAt,nextWindow,initialRange,walkMinutes} from './room-choice.mjs';
 import {icon,decorate} from './ink.mjs';
-import {queryCoverage,hasQueryDate,queryDates} from './query-dates.mjs';
+import {queryCoverage,hasQueryDate,queryDates,examSlots} from './query-dates.mjs';
 import {reservationMatches,reservationSummary} from './reservation-engine.mjs';
 import {reservationBadge,showReservation,updateReservation,capturedTime} from './reservations.mjs';
 import {compactViewport,readView,saveView} from './view-preferences.mjs';
@@ -117,6 +117,8 @@ watchCampusStatus(state=>{
   for(const node of document.querySelectorAll('.query-panel,.results-toolbar'))node.hidden=campusBlocked;
   if(campusBlocked){
     $('reservation-note').hidden=true;
+    $('exam-day').hidden=true;
+    $('exam-slots').replaceChildren();
     data=null;dayCache.clear();lastResult=null;$('plans').hidden=true;
     resetRoomDisplay();closeDetails();document.querySelector('.reservation-dialog[open]')?.close();
     $('plan-results').replaceChildren();$('data-stamp').textContent='';
@@ -538,16 +540,33 @@ function renderPlans(plans,availableCount,range){
 }
 function clearQueryResults(){
   resetRoomDisplay();
-  for(const id of ['building-hours','building-count','reservation-note'])$(id).hidden=true;
+  for(const id of ['building-hours','building-count','reservation-note','exam-day'])$(id).hidden=true;
   renderPlans([],0,false);
   lastResult=null;
+}
+function renderExamDay(slots,autoOpen){
+  const panel=$('exam-day');
+  panel.hidden=!slots.length;
+  const content=slots.map(({time,rooms,pending})=>{
+    const notes=pending.map(name=>`<div>${esc(name)}考场待确认</div>`).join('');
+    return `<dt>${esc(time)}</dt><dd>${rooms.map(key=>`<span>${esc(key)}</span>`).join('、')}${notes}</dd>`;
+  }).join('');
+  if($('exam-slots').innerHTML!==content){
+    $('exam-times').innerHTML=slots.map(slot=>`<span>${esc(slot.time)}</span>`).join('');
+    $('exam-count').textContent=slots.length===1?slots[0].time:slots.length+' 个时段';
+    $('exam-slots').innerHTML=content;
+  }
+  if(panel.dataset.autoOpen!==String(autoOpen)){
+    panel.open=autoOpen;
+    panel.dataset.autoOpen=String(autoOpen);
+  }
 }
 function syncQueryDates(){
   const now=beijingNow(),select=$('date'),selected=select.value||now.date;
   const choices=queryDates(data.snapshot,$('room-kind').value,now.date,selected);
   const signature=JSON.stringify(choices.map(({date,label})=>[date,label]));
   if(select.dataset.dates!==signature){
-    select.innerHTML=choices.map(({date,label})=>`<option value="${date}">${esc(label)}</option>`).join('');
+    select.innerHTML=choices.map(({date,label,shortLabel})=>`<option value="${date}" data-short-label="${esc(shortLabel)}">${esc(label)}</option>`).join('');
     select.value=selected;select.dataset.dates=signature;
   }
 }
@@ -574,6 +593,23 @@ function render(){
     const typedRooms=allRooms.filter(r=>o.roomKind==='all'||(o.roomKind==='reservation')===!!r.requiresReservation);
     const scopedRooms=allBuildings?typedRooms:typedRooms.filter(r=>o.buildings.includes(r.building));
     syncFloors(scopedRooms,o.buildings);
+    const rooms=filterRooms(scopedRooms,o);
+    const match=o.search&&o.roomKind!=='reservation'?key=>roomMatches({building:'',room:key},o.search):null;
+    const slots=examSlots(data.snapshot,o.date,match);
+    const examsOnly=!coverage.walkin&&coverage.reservation&&
+      (o.roomKind==='walkin'||!!(match&&slots.length&&!rooms.length));
+    document.querySelector('.matches').classList.toggle('exams-only',examsOnly);
+    if(examsOnly){
+      clearQueryResults();
+      $('form-error').textContent='';
+      renderExamDay(slots,true);
+      $('building-count').hidden=false;
+      $('building-count').textContent='免预约课表待更新';
+      $('building-count').dataset.total=$('building-count').dataset.available='0';
+      const hint=slots.length?'':o.search?'没有查到匹配的考场。':'这一天还没有确认的考场。';
+      $('results').innerHTML=o.roomKind==='walkin'?`<div class="empty">${hint}<button type="button" class="text-button" data-show-reservations>查看预约教室</button></div>`:'';
+      return;
+    }
     if(seats.error){
       clearQueryResults();
       $('form-error').textContent='';
@@ -589,7 +625,7 @@ function render(){
     }
     valid(o);
     $('form-error').textContent='';
-    const rooms=filterRooms(scopedRooms,o);
+    renderExamDay(slots,false);
     const qualifies=r=>qualifiesAt(r,o);
     const available=rooms.filter(qualifies);
     const ranking=locationSummary(filterRooms(typedRooms,o),qualifies);
@@ -622,19 +658,19 @@ function render(){
     const hasReservations=rooms.some(r=>r.requiresReservation);
     const warning=!reserveOnly&&rooms.some(r=>!r.requiresReservation)?examWarning(data.snapshot,o):'';
     $('reservation-note').hidden=!warning&&(!hasReservations||(!reserveOnly&&coverage.walkin));
-    $('reservation-note').textContent=warning||(hasReservations?`${!coverage.walkin?'当天仅有预约教室数据。':''}预约教室至少 3 人，${capturedTime(data.snapshot.reservations?.fetched_at)} 更新`:'');
-    const onlyLabel=o.roomKind==='reservation'?'只看可预约':mode==='range'?'只看全程可用':'只看可用';
-    $('only-free-label').textContent=compactViewport.matches&&mode==='range'?'只看全程':onlyLabel;
+    $('reservation-note').textContent=warning||(hasReservations?`${!coverage.walkin&&o.roomKind==='all'?'免预约教室课表待更新。':''}预约教室至少 3 人，${capturedTime(data.snapshot.reservations?.fetched_at)} 更新`:'');
+    const onlyLabel=reserveOnly?'只看可预约':mode==='range'?'只看全程可用':'只看可用';
+    $('only-free-label').textContent=compactViewport.matches&&mode==='range'&&!reserveOnly?'只看全程':onlyLabel;
     $('only-free').setAttribute('aria-label',onlyLabel);
-    $('timeline-legend').firstElementChild.textContent=o.roomKind==='reservation'?'可预约':hasReservations?'可用 / 可预约':'可用';
+    $('timeline-legend').firstElementChild.textContent=reserveOnly?'可预约':hasReservations?'可用 / 可预约':'可用';
     renderPlans(plans,available.length,o.end!==null&&o.roomKind!=='reservation'&&coverage.walkin);
     renderRoomResults(o,rooms,available);
   } catch(e) {
     clearQueryResults();
     const date=$('date').value,kind=$('room-kind').value;
-    const missing=!hasQueryDate(data.snapshot,date,kind),coverage=queryCoverage(data.snapshot,date);
+    const missing=!hasQueryDate(data.snapshot,date,kind);
     $('form-error').textContent=missing?'':e.message;
-    const hint=kind==='walkin'&&coverage.reservation?'这一天尚无免预约教室数据。<button type="button" class="text-button" data-show-reservations>查看预约教室</button>':kind==='reservation'?'这一天的预约数据尚未更新，请选择其他日期。':'这一天暂无教室数据，请选择其他日期。';
+    const hint=kind==='reservation'?'这一天的预约数据尚未更新，请选择其他日期。':'这一天暂无教室数据，请选择其他日期。';
     $('results').innerHTML=missing?`<div class="empty">${hint}</div>`:'';
     if(position)$('location-status').textContent='';
   }

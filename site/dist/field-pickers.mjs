@@ -11,9 +11,11 @@ const nameOf=el=>{if(el.getAttribute('aria-label'))return el.getAttribute('aria-
 
 function sync(entry){
   const {el,trigger,wrap}=entry;
-  const text=el.tagName==='SELECT'?(el.selectedOptions[0]?.textContent||'请选择'):
+  const selected=el.tagName==='SELECT'?el.selectedOptions[0]:null;
+  const text=el.tagName==='SELECT'?(selected?.textContent||'请选择'):
     el.value?(el.type==='date'?el.value.replaceAll('-','/'):el.value):el.type==='date'?'请选择日期':'请选择时间';
-  if(trigger.firstElementChild.textContent!==text)trigger.firstElementChild.textContent=text;
+  const display=selected?.dataset?.shortLabel||text;
+  if(trigger.firstElementChild.textContent!==display)trigger.firstElementChild.textContent=display;
   trigger.disabled=el.disabled;wrap.hidden=el.hidden;
   trigger.classList.toggle('placeholder',!el.value);
   trigger.setAttribute('aria-label',`${nameOf(el)}：${text}`);

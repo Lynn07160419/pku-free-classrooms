@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {queryCoverage,hasQueryDate,queryDates} from '../site/dist/query-dates.mjs';
+import {queryCoverage,hasQueryDate,queryDates,examSlots} from '../site/dist/query-dates.mjs';
 import {roomsFor,currentStatus} from '../site/dist/engine.mjs';
 
 const today='2026-12-12';
@@ -24,6 +24,30 @@ test('reservation-only dates render real booking rooms instead of a portal-data 
   assert.equal(room.id,'二教-514');assert.equal(currentStatus(room,[],480).kind,'bookable');
   assert.deepEqual(room.windows,[]);
   assert.match(queryDates(snapshot,'all',today).at(-1).label,/预约教室/);
+});
+test('future exam days remain accessible without inventing ordinary vacancies or touching bookings',()=>{
+  const date='2026-12-19';
+  const source={...snapshot,exams:{events:[[date,'14:00','16:00','二教101'],[date,'14:00','16:30','二教102'],
+    [date,'14:00','16:00','理教201'],['2026-12-21','14:00','16:00','二教103']],
+    warnings:[[date,'14:00','16:00','思政课'],['2026-12-17','18:30','20:30','军事理论']]}};
+  assert.deepEqual(examSlots(source,date),[
+    {time:'14:00–16:00',rooms:['二教101','理教201'],pending:['思政课']},
+    {time:'14:00–16:30',rooms:['二教102'],pending:[]},
+  ]);
+  assert.deepEqual(examSlots(source,'2026-12-17'),[{time:'18:30–20:30',rooms:[],pending:['军事理论']}]);
+  assert.deepEqual(examSlots(source,date,key=>key==='二教101'),[{time:'14:00–16:00',rooms:['二教101'],pending:[]}]);
+  assert.deepEqual(examSlots(source,date,key=>key==='二教514'),[]);
+  assert.deepEqual(examSlots(source,'2026-12-18'),[]);
+  assert.deepEqual(examSlots(snapshot,date),[]);
+  const ordinary=queryDates(source,'walkin',today);
+  assert.deepEqual(ordinary.slice(3).map(x=>x.date),['2026-12-17',date]);
+  assert.match(ordinary.at(-1).label,/仅考试/);
+  assert.equal(ordinary.at(-1).shortLabel,'周六 12/19');
+  assert.equal(ordinary.at(-1).available,false);
+  assert.equal(hasQueryDate(source,date,'walkin'),false);
+  assert.match(queryDates(source,'all',today).find(x=>x.date===date).label,/预约和考试/);
+  assert.deepEqual(queryDates(source,'reservation',today),queryDates(snapshot,'reservation',today));
+  assert.deepEqual(roomsFor(source,{buildings:{}},date,true),roomsFor(snapshot,{buildings:{}},date,true));
 });
 test('switching room types retains an out-of-range choice with an explicit unavailable state',()=>{
   const options=queryDates(snapshot,'walkin',today,'2026-12-20');

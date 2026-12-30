@@ -53,6 +53,28 @@
 #room-search{border:0;background:transparent;flex:1;min-width:0;font:inherit;font-size:1rem;height:44px;outline:none;color:var(--text)}
 #cancel-search{min-width:44px;color:var(--red)}
 .finder .reservation-note{font-size:.875rem;margin:0 0 12px}
+#exam-day{margin:0 0 8px;font-size:.875rem;line-height:1.6;font-variant-numeric:tabular-nums}
+#exam-day summary{display:flex;align-items:center;flex-wrap:wrap;gap:2px 14px;min-height:44px;color:var(--muted)}
+#exam-day strong{color:var(--text);font-weight:600}
+.exam-toggle{display:inline-flex;align-items:center;gap:9px;color:var(--red);margin-left:auto;padding-right:3px}
+.exam-toggle::after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg)}
+#exam-day[open] .exam-toggle::after{transform:translateY(2px) rotate(225deg)}
+#exam-day[open] .exam-toggle span:first-child,#exam-day:not([open]) .exam-toggle span:last-child,#exam-times{display:none}
+#exam-slots{display:grid;grid-template-columns:max-content 1fr;gap:10px 18px;margin:4px 0 12px}
+#exam-slots dt{font-weight:600}
+#exam-slots dd{margin:0}
+#exam-slots div{color:var(--muted)}
+#exam-slots span,#exam-times span{white-space:nowrap}
+.matches.exams-only :is(.result-views,#only-free-control,#saved-only){display:none}
+.finder .matches.exams-only .result-availability{grid-column:1/-1;justify-content:flex-start}
+@container matches (min-width:50rem){
+  #exam-day:not([open]) #exam-times{display:flex;flex-wrap:wrap;gap:4px 16px}
+  #exam-day:not([open]) #exam-count{display:none}
+}
+@container matches (max-width:27rem){
+  #exam-slots{grid-template-columns:1fr;row-gap:2px}
+  #exam-slots dd:not(:last-child){margin-bottom:8px}
+}
 .finder #results{order:2;min-width:0;--room-label-width:6.5rem;--room-row-height:3.6rem;--time-padding:1.5rem}
 .finder #results .building{margin:0}
 .finder #plans{order:3}
@@ -60,6 +82,7 @@
 .finder footer{order:4;display:flex;flex-wrap:wrap;justify-content:flex-start;gap:4px 18px;margin:16px 0 0;padding:6px 0}
 .finder footer #refresh{margin-left:auto}
 .finder #results .empty{text-align:center;line-height:1.75;padding:44px 16px;color:var(--muted)}
+.finder .exams-only #results .empty{padding:8px 0;text-align:left}
 .finder .empty button{color:var(--red)}
 /* Room ledger. Its small overview uses a fixed 07:00–22:30 scale. */
 .finder .room-summary-list{display:block;border:0}

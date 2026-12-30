@@ -140,6 +140,11 @@ export function openDetails(room,query,data,source){
       info.textContent='考试时间 '+times+'。考前 '+examLead+' 分钟、考后 '+examTail+' 分钟已留出。';
       find('.detail-body').append(info);
     }
+    const later=(snapshot.exams?.events??[]).filter(([day,,,key])=>day>date&&key===room.building+room.room);
+    if(later.length){
+      const rows=later.map(([day,start,end])=>`<li><span>${esc(day.slice(5).replace('-','/'))}</span>${esc(start)}–${esc(end)}</li>`);
+      find('.detail-body').insertAdjacentHTML('beforeend',`<h3 class="detail-exams">后续考试</h3><ol>${rows.join('')}</ol>`);
+    }
     find('.detail-hint').textContent='课表更新于 '+capturedTime(snapshot.fetched_at)+
       (snapshot.exams?'。已核对部分考场，实际安排以现场为准。':'。空闲表示未排课，实际座位以现场为准。');
     content=date+' '+title+'\n'+windows.map(([s,e])=>clock(s)+'–'+clock(e)).join('、')+' 可自习（以现场为准）\n'+location.origin+'/';

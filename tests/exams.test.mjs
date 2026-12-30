@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {clock,minute,roomsFor,covers,currentStatus,examWarning,planTransfers} from '../site/dist/engine.mjs';
 import {timelineScale,timelineSegments} from '../site/dist/timeline.mjs';
+import {examSlots} from '../site/dist/query-dates.mjs';
 import {schoolPeriods,recommend} from '../site/dist/personal-engine.mjs';
 
 const config=JSON.parse(readFileSync(new URL('../config/opening_hours.json',import.meta.url)));
@@ -15,6 +16,17 @@ const snapshot={periods,queries:Object.keys(config.buildings).map(building=>({
 })),exams:{events,warnings:schedule.warnings}};
 const rooms=roomsFor(snapshot,config,date,true);
 const find=id=>rooms.find(r=>r.id===id);
+
+test('the date view preserves every exam and every unassigned course in the published window',()=>{
+  const days=new Set([...events,...schedule.warnings].map(row=>row[0]));
+  for(const day of days){
+    const slots=examSlots(snapshot,day);
+    const rows=field=>slots.flatMap(s=>s[field].map(name=>[day,...s.time.split('–'),name])).sort();
+    assert.deepEqual(rows('rooms'),events.filter(row=>row[0]===day).sort());
+    assert.deepEqual(rows('pending'),schedule.warnings.filter(row=>row[0]===day).sort());
+  }
+  assert.deepEqual(examSlots(snapshot,'2027-01-10'),[]);
+});
 
 test('observed exam times and buffers split the free day at exact minutes, without changing the underlying portal',()=>{
   const r=find('二教-316');
@@ -66,6 +78,19 @@ test('an old preferred classroom cannot override a newly published exam',()=>{
   assert.equal(before.selected.room.id,'二教-316');
   assert.ok(after.selected&&after.full.every(r=>r.room.id!=='二教-316'));
   assert.deepEqual(roomsFor(snapshot,config,'2027-01-03',true),[]);
+});
+
+test('English finals block the confirmed room on the 29th only, without a campus-wide warning',()=>{
+  const examDay='2026-12-29';
+  const sample={...snapshot,queries:[examDay,date].map(day=>({date:day,building:'文史',rows:[row('305')]}))};
+  const [during]=roomsFor(sample,config,examDay,true);
+  const [tomorrow]=roomsFor(sample,config,date,true);
+  assert.equal(examWarning(sample,{date:examDay,start:minute('19:00')}),'');
+  assert.equal(currentStatus(during,periods,minute('18:00')).label,'考前预留');
+  assert.equal(currentStatus(during,periods,minute('19:00')).label,'考试占用');
+  assert.equal(currentStatus(during,periods,minute('20:39')).label,'考后预留');
+  assert.equal(covers(during,minute('20:40'),minute('21:00')),true);
+  assert.equal(covers(tomorrow,minute('18:00'),minute('21:00')),true);
 });
 
 test('public exams without confirmed rooms only warn during relevant windows',()=>{

@@ -102,6 +102,18 @@ function fixture({native=true,exit=true,reduced=false}={}){
   };
 }
 
+test('date choices keep coverage in the menu and accessible label while the button stays compact',()=>{
+  const f=fixture(),day=f.entry();
+  day.el.options[1].textContent='周一 01/04 · 预约和考试';
+  day.el.options[1].dataset={shortLabel:'周一 01/04'};
+  f.api.open(day);
+  const choice=f.api.state().panel.querySelectorAll('.picker-option')[1];
+  assert.equal(choice.textContent,'周一 01/04 · 预约和考试');
+  choice.click();
+  assert.equal(day.trigger.firstElementChild.textContent,'周一 01/04');
+  assert.match(day.trigger.getAttribute('aria-label'),/预约和考试/);
+});
+
 test('native close preserves exit, while a new picker clears the retired panel',async()=>{
   const f=fixture(),first=f.entry(),second=f.entry('time');f.api.open(first);const old=f.api.state().panel;
   f.api.close();assert(old.isConnected);assert(old.inert);assert.equal(first.trigger.getAttribute('aria-expanded'),'false');assert.equal(f.document.activeElement,first.trigger);assert.equal(f.api.state().retiring,1);

@@ -4,9 +4,9 @@
 
 ## 已接入的考场
 
-[考试周](https://dean.pku.edu.cn/web/notice_details.php?id=777)从 2026 年 12 月 28 日到 2027 年 1 月 10 日。五家院系、四个北大数学课程网页共提供 177 个可与燕园普通教室匹配的时段，涉及 68 间教室。一场考试占用两间教室计两条，同一间教室同一天同一时段只计一次。只收录日期、起止时间、教室和出处。
+[考试周](https://dean.pku.edu.cn/web/notice_details.php?id=777)从 2026 年 12 月 28 日到 2027 年 1 月 10 日。截至 12 月 30 日，五家院系、四个北大数学课程网页和大学英语教研室共提供 210 条可与燕园普通教室匹配的考场安排，涉及 74 间教室。统计覆盖整个考试周，含已结束的场次。一场考试占用两间教室计两条，同一间教室同一天同一时段只计一次。只收录日期、起止时间、教室和出处。
 
-| 公开来源 | 时段数 | 核对方法 |
+| 来源 | 时段数 | 核对方法 |
 | --- | ---: | --- |
 | [国际关系学院](https://www.sis.pku.edu.cn/undergraduate/notice_18020/cc499a520e804aab80a2f84d326b08f6.htm) | 23 | PDF 第 2 页，排除前一周的随堂考试 |
 | [工学院](https://www.coe.pku.edu.cn/undergraduates/notice/13926.html) | 53 | PDF 全部四页，拆分换行列出的教室 |
@@ -17,10 +17,15 @@
 | [数学分析](https://faculty.bicmr.pku.edu.cn/~guochuanthiang/AnalysisOne.html) | 2 | 按课程页列出的两间教室 |
 | [高等代数实验班](https://math.pku.edu.cn/teachers/anjp/algebra) | 1 | 本学期课程页标注的考试地点 |
 | [概率论](https://math.pku.edu.cn/teachers/renyx/Homepage/gll/gll2026%282%29.htm) | 1 | 考试地点与上课地点不同，按考试地点核对 |
+| [大学英语教研室（需登录未名 BBS）](https://bbs.pku.edu.cn/topics/6335098693487) | 33 | 12 月 29 日 18:30–20:30，二教 20 间、理教 11 间、文史楼 2 间 |
 
 名单见 [exam_schedule.json](../config/exam_schedule.json)。只从门户已提供的教室空闲时间里扣减。网站在考前留 30 分钟、考后留 10 分钟，详情保留原始考试时刻。闭楼、已有占用和未知时段仍按原规则处理。
 
-[教务部通知](https://dean.pku.edu.cn/web/notice_details.php?id=777)及[法学院本科生表](https://www.law.pku.edu.cn/docs/2026-12/c60f5650a96349af8ecbeba36a69a5a8.xlsx)给出了公共课时间。思政课包括 12 月 31 日晚的大学生思想文化素养，1 月 3 日下午的中国近现代史纲要、马克思主义基本原理，以及当晚的毛概、习概。[马院教学管理](https://marxism.pku.edu.cn/szkjx/qxszkjx/jxgl/index.htm)能查到往年的表，本学期未找到分班教室明细。查询碰到暂时缺少教室的统考时段，只显示提醒。大学英语、军事理论、计算概论同样处理。
+「当天考试」按北大门户和北大空间实际提供的日期显示，最晚到本次考试周结束。按考试起止时间列出考场，只有时间的统考会标注考场待确认。门户尚未更新的日期可以查考试和预约情况，不推算免预约教室的空闲时段。搜教室号可查看匹配的考场，普通教室详情也列出这间教室在所选日期之后的考试。
+
+12 月 30 日核对了未名 BBS 学部院系目录的 39 个版面更新时间，查看了 12 月有更新的 13 个版面，并查阅了马院、本科生课程和大学英语教研室版。教研室原帖和[课程版转载](https://bbs.pku.edu.cn/topics/6335098693488)使用同一附件，只计一次。考试日期、起始时间和考场取自三张工作表，结束时间按教务部通知核对。已结束的考试只在对应日期生效。
+
+[教务部通知](https://dean.pku.edu.cn/web/notice_details.php?id=777)及[法学院本科生表](https://www.law.pku.edu.cn/docs/2026-12/c60f5650a96349af8ecbeba36a69a5a8.xlsx)给出了公共课时间。思政课包括 12 月 31 日晚的大学生思想文化素养，1 月 3 日下午的中国近现代史纲要、马克思主义基本原理，以及当晚的毛概、习概。[马院教学管理](https://marxism.pku.edu.cn/szkjx/qxszkjx/jxgl/index.htm)能查到往年的表，本学期未找到分班教室明细。思政课、军事理论和计算概论暂时只提醒考试时间。
 
 [医学部教育处](https://jiaoyuchu.bjmu.edu.cn/tzgggb/kwgljxtz/a5aec1b85d114463b8044256b1ee5c93.htm)公开了公共课程及基础医学专业课程表。没有明确匹配到燕园公共教学楼的地点，未按同号教室推测。
 
@@ -49,7 +54,7 @@
 | 人文学部 | [历史学系](https://history.pku.edu.cn/) | 未找到 |
 | 人文学部 | [考古文博学院](https://archaeology.pku.edu.cn/) | 未找到 |
 | 人文学部 | [哲学系（宗教学系）](https://phil.pku.edu.cn/) | 未找到 |
-| 人文学部 | [外国语学院](https://sfl.pku.edu.cn/) | 大学英语有统考时间，未找到本学期教室表 |
+| 人文学部 | [外国语学院](https://sfl.pku.edu.cn/) | 从大学英语教研室的未名 BBS 通知接入 33 条，未找到专业课考场表 |
 | 人文学部 | [艺术学院](http://www.art.pku.edu.cn/) | 未找到 |
 | 人文学部 | [对外汉语教育学院](https://hanyu.pku.edu.cn/) | 未找到 |
 | 工学部 | [工学院](https://www.coe.pku.edu.cn/) | 接入 53 条 |
@@ -95,7 +100,7 @@
 | 跨学科类 | [前沿交叉学科研究院](http://www.aais.pku.edu.cn/) | 未找到 |
 | 跨学科类 | [北京国际数学研究中心](http://bicmr.pku.edu.cn/) | 另查课程主页，详见上表 |
 | 跨学科类 | [现代农学院](http://www.saas.pku.edu.cn/) | 未找到 |
-| 跨学科类 | [其它实体研究机构](https://www.pku.edu.cn/research_agency.html) | 检查了研究机构目录，未逐个展开下属机构 |
+| 跨学科类 | [其它实体研究机构](https://www.pku.edu.cn/research_agency.html) | 12 月 30 日补查了目录内链接到的另 27 个机构，未找到新增考场 |
 | 深圳研究生院 | [信息工程学院](http://www.ece.pku.edu.cn/) | 未找到 |
 | 深圳研究生院 | [化学生物学与生物技术学院](http://scbb.pkusz.edu.cn/) | 未找到 |
 | 深圳研究生院 | [环境与能源学院](http://see.pkusz.edu.cn/) | 未找到 |
@@ -109,7 +114,7 @@
 ## 更新和复核
 
 - 管理员登录后展开“期末考场”，可从 Excel 或 CSV 粘贴四列。日期用 YYYY-MM-DD，起止时间用 HH:MM，教室写作“二教316”或“二316”。只填实际考试时间。后台只编辑额外补录，删除需要确认。补录与公开安排合并去重，写入前按最近一次完整教室名单校验。
-- [变更检查](../scripts/check_exam_sources.py)读取已列出的公开网页及附件，比较[已复核版本的摘要](../config/exam_source_hashes.json)。监测九个来源及教务部、马院两栏、信科、外院五个栏目。页面变化和读取失败在后台分开列出。变更需要复核后发布，抓取故障不会修改教室结果。若原表更正或取消考试，同步修改已核对的记录和摘要再发布，补录只能新增占用。
+- [变更检查](../scripts/check_exam_sources.py)读取已列出的公开网页及附件，比较[已复核版本的摘要](../config/exam_source_hashes.json)。监测九个公开来源及教务部、马院两栏、信科、外院五个栏目。未名 BBS 需要登录，标记为 `"monitor": false`，由人工核对。服务器不保存论坛登录信息或附件。页面变化和读取失败在后台分开列出。变更需要复核后发布，抓取故障不会修改教室结果。若原表更正或取消考试，同步修改已核对的记录和摘要再发布，补录只能新增占用。
 - 正式服务使用仓库的 config、scripts、site/dist 三个目录。将 [service](pku-exam-check.service) 和 [timer](pku-exam-check.timer) 放到 /etc/systemd/system，执行 systemctl daemon-reload 和 systemctl enable --now pku-exam-check.timer。计时器按北京时间 06:20、16:20 检查，2027 年 1 月 10 日结束。下次考试周须重新核对来源、日期、检查范围与定时器。
 
 ## 官网证书链

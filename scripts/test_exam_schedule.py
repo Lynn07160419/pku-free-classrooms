@@ -9,8 +9,8 @@ from exam_schedule import BASE, RESERVED, ROOT, SCHEDULE, normalize, with_exams
 class FinalsTests(unittest.TestCase):
     def test_published_data_consistency(self):
         self.assertEqual(len(BASE), sum(len(s['events']) for s in SCHEDULE['sources']))
-        self.assertEqual(len(BASE), 177)
-        self.assertEqual(len({row[3] for row in BASE}), 68)
+        self.assertEqual(len(BASE), 210)
+        self.assertEqual(len({row[3] for row in BASE}), 74)
         for day, start, end, key in BASE:
             date.fromisoformat(day)
             self.assertTrue(SCHEDULE['start'] <= day <= SCHEDULE['end'])
@@ -19,6 +19,36 @@ class FinalsTests(unittest.TestCase):
             self.assertRegex(key, r'^(?:[一二三四理]教|地学|文史|哲学|国关|政管)C?\d{3}$')
         hashes = json.loads((ROOT / 'config/exam_source_hashes.json').read_text())
         self.assertEqual(set(hashes), {url for _, url, _ in sources()})
+
+    def test_english_finals_replace_the_warning_on_the_exam_date_only(self):
+        day = '2026-12-29'
+        overlay = with_exams({'queries': [{'date': day}]})['exams']
+        rooms = [room for d, a, b, room in overlay['events'] if (d, a, b) == (day, '18:30', '20:30')]
+        self.assertEqual(len(set(rooms)), 33)
+        self.assertEqual([sum(r.startswith(k) for r in rooms) for k in ('二教', '理教', '文史')], [20, 11, 2])
+        self.assertIn('文史305', rooms)
+        self.assertEqual(overlay['warnings'], [[day, '14:00', '16:00', '计算概论（C）']])
+        self.assertNotIn('bbs.pku.edu.cn', json.dumps(overlay))
+        self.assertFalse(any('bbs.pku.edu.cn' in url for _, url, _ in sources()))
+        today = with_exams({'queries': [{'date': '2026-12-30'}]})['exams']
+        self.assertFalse(any(e[0] == day for e in today['events']))
+
+    def test_booking_calendar_includes_future_exams_without_filling_missing_dates(self):
+        rooms = [{'days': [{'date': d} for d in days]} for days in
+                 (['2027-01-03', '2027-01-05'], ['2027-01-03', '2027-01-11'])]
+        snap = {'queries': [{'date': '2026-12-30'}], 'reservations': {'rooms': rooms}}
+        supplement = (1, [['2027-01-03', '09:00', '10:00', '一教101'],
+                          ['2027-01-04', '09:00', '10:00', '一教102']])
+        result = with_exams(snap, supplement)
+        self.assertIs(result['queries'], snap['queries'])
+        self.assertIs(result['reservations'], snap['reservations'])
+        overlay = result['exams']
+        expected = {r for r in BASE if r[0] in ('2026-12-30', '2027-01-03', '2027-01-05')}
+        self.assertEqual(overlay['events'], sorted(expected | {tuple(supplement[1][0])}))
+        self.assertEqual([w[3] for w in overlay['warnings']], ['军事理论', '思政课', '思政课', '计算概论（B）'])
+        self.assertNotIn('exams', with_exams({'queries': [], 'reservations': None}))
+        self.assertNotIn('exams', with_exams({'queries': [], 'reservations': {'rooms': [{}]}}))
+        self.assertEqual(len(with_exams({'queries': [], 'reservations': {'rooms': rooms}})['exams']['events']), 34)
 
     def test_three_day_projection_and_new_supplement(self):
         snap = {'queries': [{'date': '2026-12-30'}, {'date': '2026-12-31'}]}

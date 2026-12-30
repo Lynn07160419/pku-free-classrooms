@@ -295,6 +295,6 @@ examForm.onsubmit=event=>{
       if(auth===authVersion){examBusy=examText.disabled=false;examSave.disabled=!examDirty();}
     }
   };
-  if(removed)confirmAction({trigger:examSave,host:examForm,message:'将移除或更改 '+removed+' 条原有补录，已核对的官网记录不受影响。',label:'确认保存',working:'保存中…',action:save});
+  if(removed)confirmAction({trigger:examSave,host:examForm,message:'将移除或更改 '+removed+' 条原有补录，已核对的考场记录不受影响。',label:'确认保存',working:'保存中…',action:save});
   else void save();
 };
