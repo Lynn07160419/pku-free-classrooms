@@ -254,8 +254,8 @@ class CampusTests(unittest.TestCase):
             opening = state['transition']['message'].split('\n\n', 1)[0]
             self.assertIn('考场信息还不全', opening)
             self.assertIn('请以教室门口的通知和现场安排为准', opening)
-            self.assertIn('北大门户',state['transition']['message'])
-            self.assertIn('展开「当天考试」',state['transition']['message'])
+            self.assertIn('选好日期，展开「当天考试」就能查考场。',state['transition']['message'])
+            self.assertNotIn('北大门户',state['transition']['message'])
             self.assertIn('至 1 月 10 日，一教至四教、理教、老地学楼和文史楼每天早 7 点开门，晚 11 点关门',state['transition']['message'])
             self.assertIn('本次考试周已收录 85 间教室的 275 条考场安排',state['transition']['message'])
             self.assertEqual(state['transition']['message'].splitlines()[-1], '发现遗漏，点「反馈」告诉我吧～')
