@@ -1,4 +1,5 @@
-import {minute,clock} from './engine.mjs';
+import {minute,clock,opening} from './engine.mjs';
+import {queryCoverage} from './query-dates.mjs';
 
 // Search the same room under e.g. "国关 C108", "国关c108" or "108".
 const normalize = value => String(value).normalize('NFKC').toLowerCase().replace(/[\s·\-号]/g,'');
@@ -69,14 +70,33 @@ export function rankRooms(rooms,query,eligible,{distances=new Map(),now=false,st
   return first.concat(rest);
 }
 
-export function proposedRange(start,length=120){
-  const time=minute(start);
-  if(time>=1350)return null;
-  return {start,end:clock(Math.min(1350,time+length))};
+// Keep the same scale across searches. Booking hours come from PKU Space,
+// independently of any temporary changes to building access.
+const usualClose=22*60+30;
+export function closingMinute({snapshot,config},date,kind='all'){
+  const coverage=queryCoverage(snapshot,date);
+  const closing=[];
+  if(kind!=='reservation'&&coverage.walkin){
+    for(const building of Object.keys(config.buildings)){
+      const hours=opening(config,building,date).hours;
+      if(hours)closing.push(minute(hours.close));
+    }
+  }
+  if(kind!=='walkin'&&coverage.reservation){
+    const close=snapshot.reservations.slots.at(-1)?.end;
+    if(close)closing.push(minute(close));
+  }
+  return closing.length?Math.max(...closing):usualClose;
 }
-export function initialRange(now,tomorrowAvailable){
+
+export function proposedRange(start,length=120,close=usualClose){
+  const time=minute(start);
+  if(time>=close)return null;
+  return {start,end:clock(Math.min(close,time+length))};
+}
+export function initialRange(now,tomorrowAvailable,close=usualClose){
   const t=minute(now.time);
-  const tomorrow=t>=1350&&tomorrowAvailable;
-  const start=tomorrow||t<420?'08:00':t>=1350?'20:30':now.time;
-  return {tomorrow,start,end:proposedRange(start).end};
+  const tomorrow=t>=close&&tomorrowAvailable;
+  const start=tomorrow||t<420?'08:00':t>=close?clock(close-120):now.time;
+  return {tomorrow,start,end:proposedRange(start,120,close).end};
 }

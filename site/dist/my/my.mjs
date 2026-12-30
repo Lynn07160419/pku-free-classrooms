@@ -1,6 +1,6 @@
 import {onCommittedInput} from '../text-input.mjs';
 import {icon} from '../ink.mjs';
-import {durationText} from '../room-choice.mjs';
+import {durationText,closingMinute} from '../room-choice.mjs';
 import {compactViewport,readView,saveView} from '../view-preferences.mjs';
 import {transitionContent,announce} from '../motion.mjs';
 import {installGuide} from '../guide.mjs';
@@ -428,7 +428,7 @@ function findNearby(id,course,date,start,end=null){
   const building=course?.reference_building||course?.building;
   const now=beijingNow();
   const covered=publicData?.snapshot?.queries.some(q=>q.date===date);
-  link.hidden=!covered||date<now.date||!Object.hasOwn(locations,building)||start>=1350||start<0||end!==null&&end<=start;
+  link.hidden=!covered||date<now.date||!Object.hasOwn(locations,building)||start>=closingMinute(publicData,date,'walkin')||start<0||end!==null&&end<=start;
   if(link.hidden){link.removeAttribute('href');link.textContent='';return;}
   const params=new URLSearchParams({near:building,date,at:clock(start)});
   if(end!==null)params.set('until',clock(end));

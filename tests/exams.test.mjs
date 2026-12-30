@@ -4,7 +4,8 @@ import {readFileSync} from 'node:fs';
 import {clock,minute,roomsFor,covers,currentStatus,examWarning,planTransfers} from '../site/dist/engine.mjs';
 import {timelineScale,timelineSegments} from '../site/dist/timeline.mjs';
 import {examSlots} from '../site/dist/query-dates.mjs';
-import {schoolPeriods,recommend} from '../site/dist/personal-engine.mjs';
+import {schoolPeriods,recommend,studySlots} from '../site/dist/personal-engine.mjs';
+import {closingMinute,initialRange} from '../site/dist/room-choice.mjs';
 
 const config=JSON.parse(readFileSync(new URL('../config/opening_hours.json',import.meta.url)));
 const schedule=JSON.parse(readFileSync(new URL('../config/exam_schedule.json',import.meta.url)));
@@ -30,7 +31,7 @@ test('the date view preserves every exam and every unassigned course in the publ
 
 test('observed exam times and buffers split the free day at exact minutes, without changing the underlying portal',()=>{
   const r=find('二教-316');
-  assert.deepEqual(r.windows.map(w=>w.map(clock)),[['07:30','08:00'],['10:40','13:30'],['16:10','22:00']]);
+  assert.deepEqual(r.windows.map(w=>w.map(clock)),[['07:00','08:00'],['10:40','13:30'],['16:10','23:00']]);
   for(const [t,label] of [['07:59','可自习'],['08:00','考前预留'],['08:30','考试占用'],
     ['10:30','考后预留'],['10:40','可自习'],['13:30','考前预留'],['16:10','可自习']]){
     assert.equal(currentStatus(r,periods,minute(t)).label,label);
@@ -63,11 +64,37 @@ test('overlapping blocks never reopen a lesson or bridge through an exam in a tr
   const overlapping={periods,queries:[{date,building:'二教',rows:[{...row('316'),c5:'占用'}]}],
     exams:{events:[...events,[date,'10:15','11:30','二教316'],[date,'10:15','11:30','二教316']]}};
   const [r]=roomsFor(overlapping,config,date,true);
-  assert.deepEqual(r.windows,[[450,480],[700,780],[970,1320]]);
+  assert.deepEqual(r.windows,[[420,480],[700,780],[970,1380]]);
   const plans=planTransfers([r,{...r,id:'二教-103',room:'103',windows:[[470,560]]}],450,560);
   assert.ok(plans.length);
   for(const plan of plans)for(const slot of plan.sessions)assert.ok(covers(slot.room,slot.start,slot.end));
   assert.deepEqual(planTransfers([r,{...r,id:'二教-103',room:'103',windows:[[490,560]]}],450,560),[]);
+});
+
+test('finals use the actual closing time for searches, planning and recommendations, never extending booking slots',()=>{
+  const walkin=find('二教-316');
+  assert.equal(currentStatus(walkin,periods,419).kind,'closed');
+  assert.equal(currentStatus(walkin,periods,420).kind,'free');
+  assert.equal(currentStatus(walkin,periods,1379).until,1380);
+  assert.equal(currentStatus(walkin,periods,1380).kind,'closed');
+  assert.equal(currentStatus(find('国关-316'),periods,1320).kind,'closed');
+  assert.equal(timelineScale(periods,rooms).to,1380);
+  const data={config,snapshot:{...snapshot,reservations:{
+    slots:[{start:'21:40',end:'22:30'}],
+    rooms:[{building:'四教',room:'504',days:[{date,states:'F'},{date:'2027-01-04',states:'F'}]}]
+  }}};
+  const booking=roomsFor(data.snapshot,config,date,true).find(r=>r.requiresReservation);
+  assert.equal(currentStatus(booking,periods,1350).kind,'unavailable');
+  const close=closingMinute(data,date);
+  assert.equal(close,1380);
+  assert.equal(closingMinute(data,date,'reservation'),1350);
+  assert.equal(closingMinute(data,'2027-01-04'),1350);
+  assert.deepEqual(initialRange({time:'22:45'},true,close),{tomorrow:false,start:'22:45',end:'23:00'});
+  assert.deepEqual(initialRange({time:'23:00'},true,close),{tomorrow:true,start:'08:00',end:'10:00'});
+  const [gap]=studySlots([],date,config);
+  assert.equal(gap.end,1380);
+  assert.equal(recommend(gap,date,snapshot,config,'balanced',date).selected.end,1380);
+  assert.equal(studySlots([],'2027-01-11',config)[0].end,1350);
 });
 
 test('an old preferred classroom cannot override a newly published exam',()=>{

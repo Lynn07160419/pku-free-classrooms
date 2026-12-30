@@ -121,6 +121,7 @@ async function crosshair(page,width){
  try{
   const page=await returningPage(browser, {viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{const D=Date;globalThis.Date=class extends D{constructor(...args){super(...(args.length?args:['2026-09-28T10:15:00+08:00']));}static now(){return new D('2026-09-28T10:15:00+08:00').getTime();}};});
+  await page.route('**/api/access/status',r=>r.fulfill({json:{enabled:false}}));
   await page.route('**/api/data',r=>r.fulfill({json:fixture}));await page.route('**/api/collector/status',r=>r.fulfill({json:fixture.collector}));
   await page.goto(base+'/');await page.locator('.room-board').first().waitFor();
   assert.equal(await page.locator('.room-board').count(),1);assert.equal(await page.locator('.time-ruler').count(),1);

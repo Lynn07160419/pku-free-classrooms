@@ -1,6 +1,6 @@
 import {isComposing,onCommittedInput} from './text-input.mjs';
-import {saved,readSaved,toggleSaved,savedButton,ribbon,installRibbonHover,openDetails,closeDetails,updateDetails} from './room-details.mjs';
-import {roomMatches,rankRooms,durationText,windowAt,nextWindow,initialRange,walkMinutes} from './room-choice.mjs';
+import {saved,readSaved,toggleSaved,savedButton,ribbon,ribbonScale,installRibbonHover,openDetails,closeDetails,updateDetails} from './room-details.mjs';
+import {roomMatches,rankRooms,durationText,windowAt,nextWindow,initialRange,closingMinute,proposedRange,walkMinutes} from './room-choice.mjs';
 import {icon,decorate} from './ink.mjs';
 import {queryCoverage,hasQueryDate,queryDates,examSlots} from './query-dates.mjs';
 import {reservationMatches,reservationSummary} from './reservation-engine.mjs';
@@ -20,25 +20,30 @@ const $=id=>document.getElementById(id);
 $('start').value=beijingNow().time;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ALL_BUILDINGS='all';
-let savedOnly=false,autoLength=120,lastRange=null;
+let savedOnly=false,autoLength='default',lastRange=null;
 let distanceMap=new Map(),dayCache=new Map();
 function roomsOn(date){
   if(!dayCache.has(date))dayCache.set(date,roomsFor(data.snapshot,data.config,date,true));
   return dayCache.get(date);
 }
 function tomorrow(date){return new Date(Date.parse(date)+86400000).toISOString().slice(0,10);}
+const dayEnd=date=>closingMinute(data,date,$('room-kind').value);
 function timedEnd(){
-  if(!autoLength||mode!=='range'||!$('start').value)return;
+  if(!data||!autoLength||mode!=='range'||!$('start').value)return;
+  if(autoLength==='default'){
+    $('end').value=proposedRange($('start').value,120,dayEnd($('date').value))?.end??'';
+    return;
+  }
   const start=minute($('start').value);
   $('end').value=start+autoLength<1440?clock(start+autoLength):'';
 }
 function fillRange(now){
   const next=tomorrow(now.date);
-  const range=initialRange(now,hasQueryDate(data.snapshot,next,$('room-kind').value));
+  const range=initialRange(now,hasQueryDate(data.snapshot,next,$('room-kind').value),dayEnd(now.date));
   $('date').value=range.tomorrow?next:now.date;
   $('start').value=range.start;
   $('end').value=range.end;
-  autoLength=120;
+  autoLength='default';
 }
 function syncDurations(){
   $('durations').hidden=mode!=='range';
@@ -251,6 +256,7 @@ function syncStatus(status){
 function options(){
   return {
     date:$('date').value,
+    dayEnd:dayEnd($('date').value),
     start:minute($('start').value),
     end:mode==='range'&&$('end').value?minute($('end').value):null,
     estimate:true,
@@ -270,6 +276,7 @@ const expandedScopes=new Set();
 let displayedRooms=null;
 const resetRibbon=installRibbonHover($('results'),id=>({
   room:displayedRooms?.rooms.find(room=>room.id===id),
+  dayEnd:displayedRooms?.query.dayEnd,
   periods:data?.snapshot.periods
 }));
 function syncRoomRows() {
@@ -294,10 +301,10 @@ function syncRoomRows() {
   timelineHover?.reset();
 }
 $('results').addEventListener('click',event=>{
-  if(event.target.closest('[data-show-reservations]')){$('room-kind').value='reservation';render();return;}
+  if(event.target.closest('[data-show-reservations]')){$('room-kind').value='reservation';timedEnd();render();return;}
   if(event.target.closest('[data-clear-query]')){
     selectBuildings([]);$('min-seats').value='';$('max-seats').value='';$('only-free').checked=false;
-    clearSearch();savedOnly=false;$('room-kind').value='all';render();return;
+    clearSearch();savedOnly=false;$('room-kind').value='all';timedEnd();render();return;
   }
   const save=event.target.closest('[data-save]');
   if(save){
@@ -503,7 +510,7 @@ function renderRoomResults(query,rooms,available){
     <div class="room-scroll" tabindex="0" aria-label="${label}时间表，可左右浏览时间">
       <div class="room-list" id="room-list"><div class="timeline-highlight" aria-hidden="true"></div></div>
     </div>
-  </div>`:`<div class="list-head" aria-hidden="true"><span>教室</span><span>可用时间</span><span class="mini-scale"><span>07:00</span><span>12:00</span><span>18:00</span><span>22:30</span></span><span>收藏</span></div><div class="room-summary-list" id="room-list" data-timetable-building="${scope}"></div>`;
+  </div>`:`<div class="list-head" aria-hidden="true"><span>教室</span><span>可用时间</span>${ribbonScale(query.dayEnd)}<span>收藏</span></div><div class="room-summary-list" id="room-list" data-timetable-building="${scope}"></div>`;
   $('results').innerHTML=`<article class="building" aria-label="${label}">
     ${board}<button type="button" class="room-toggle" aria-expanded="false" aria-controls="room-list"></button>
   </article>`;
@@ -619,7 +626,10 @@ function render(){
     if(mode==='range'&&o.end===null){
       clearQueryResults();
       $('form-error').textContent='';
-      $('results').innerHTML='';$('end-required').textContent='请选择结束时间';
+      $('results').innerHTML='';
+      const closed=autoLength==='default'&&o.start>=o.dayEnd&&hasQueryDate(data.snapshot,o.date,o.roomKind);
+      const cutoff=o.roomKind==='reservation'||!coverage.walkin?'可预约时段到':'教学楼开放到';
+      $('end-required').textContent=closed?`当天${cutoff} ${clock(o.dayEnd)}，请提前开始或换一天。`:'请选择结束时间';
       if(position)$('location-status').textContent='教学楼已按距离由近到远排列。';
       return;
     }
@@ -639,7 +649,8 @@ function render(){
     const access=o.buildings.length===1?scopedRooms[0]?.access:null;
     const distance=ranking.find(r=>r.building===o.buildings[0])?.distance;
     $('building-hours').hidden=!access;
-    $('building-hours').textContent=access?(access.hours?`开放 ${access.hours.open}–${access.hours.close}`:access.kind==='override'?'临时封楼':'开放时间待核实')+(distance!=null?` 直线约 ${formatDistance(distance)}`:''):'';
+    const hoursLabel=access?.kind==='reservation'?'预约时段':'开放';
+    $('building-hours').textContent=access?(access.hours?`${hoursLabel} ${access.hours.open}–${access.hours.close}`:access.kind==='override'?'临时封楼':'开放时间待核实')+(distance!=null?` 直线约 ${formatDistance(distance)}`:''):'';
     $('building-count').hidden=false;
     const bookable=available.filter(r=>r.requiresReservation).length,walkin=available.length-bookable;
     const reserveOnly=o.roomKind==='reservation'||!coverage.walkin;
@@ -652,7 +663,8 @@ function render(){
     $('building-count').dataset.available=String(available.length);
     if(!count&&rooms.length){
       const beforeOpening=o.start<420&&nextWindow(rooms,o.start)!==null;
-      $('building-count').textContent=o.end?'暂无全程可用的教室':beforeOpening?'即将开放的教室':o.start>=1350?'当天已闭楼':reserveOnly?'暂无可预约的教室':'暂无可用教室';
+      const closed=rooms.every(r=>r.access.hours&&o.start>=minute(r.access.hours.close));
+      $('building-count').textContent=o.end?'暂无全程可用的教室':beforeOpening?'即将开放的教室':reserveOnly?'暂无可预约的教室':closed?'当天已闭楼':'暂无可用教室';
     }
     $('place-done').textContent=available.length?'查看 '+available.length+' 间匹配教室':'查看结果';
     const hasReservations=rooms.some(r=>r.requiresReservation);
@@ -693,7 +705,7 @@ function setMode(value){
   $('end-label').hidden=!range;
   $('end').required=range;
   if(enteringRange&&data){
-    if(!wasLive){autoLength=120;timedEnd();}
+    if(!wasLive){autoLength='default';timedEnd();}
     else if(lastRange&&hasQueryDate(data.snapshot,lastRange.date,$('room-kind').value)){
       $('date').value=lastRange.date;$('start').value=lastRange.start;$('end').value=lastRange.end;autoLength=lastRange.autoLength;
     }else fillRange(beijingNow());
@@ -795,7 +807,7 @@ $('back-to-now').addEventListener('click',()=>{
   document.querySelector('.time-field .web-trigger')?.focus({preventScroll:true});
 });
 for(const id of ['date','start','end','transfer','only-free','room-kind'])$(id).addEventListener('change',()=>{if(['date','start'].includes(id))live=false;
-  if(id==='start')timedEnd();
+  if(id==='start'||((id==='date'||id==='room-kind')&&autoLength==='default'))timedEnd();
   if(id==='end')autoLength=null;
   render();});
 for(const id of ['min-seats','max-seats'])onCommittedInput($(id),render);

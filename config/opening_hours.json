@@ -21,5 +21,19 @@
     "国关": {"open": "07:30", "close": "22:00", "source": {"title": "维护者指定开放时段", "date": "2026-11-06", "status": "按维护者设定计算"}},
     "政管": {"open": "07:30", "close": "22:00", "source": {"title": "维护者指定开放时段", "date": "2026-11-06", "status": "按维护者设定计算"}}
   },
-  "overrides": []
+  "overrides": [
+    {
+      "buildings": ["一教", "二教", "三教", "四教", "理教", "地学", "文史"],
+      "start_date": "2026-12-28",
+      "end_date": "2027-01-10",
+      "hours": {"open": "07:00", "close": "23:00"},
+      "source": {
+        "title": "2026-2027学年第一学期复习考试阶段（校本部）总务系统保障服务工作安排",
+        "publisher": "北京大学总务部",
+        "url": "https://zwb.pku.edu.cn/zwdt/xwdt/bd45827be89a4f2982dc32b6688e1925.htm",
+        "published_date": "2026-12-14",
+        "checked_date": "2026-12-30"
+      }
+    }
+  ]
 }

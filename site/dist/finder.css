@@ -84,15 +84,14 @@
 .finder #results .empty{text-align:center;line-height:1.75;padding:44px 16px;color:var(--muted)}
 .finder .exams-only #results .empty{padding:8px 0;text-align:left}
 .finder .empty button{color:var(--red)}
-/* Room ledger. Its small overview uses a fixed 07:00–22:30 scale. */
+/* The list overview shares its time scale with the hover labels. */
 .finder .room-summary-list{display:block;border:0}
 .finder .room-result,.list-head{display:grid;grid-template-columns:minmax(10.5rem,1fr) minmax(10rem,1fr) minmax(10rem,1.8fr) 44px;align-items:center;gap:0 clamp(16px,2vw,36px);padding:0 0 0 12px}
 .list-head{background:var(--surface-subtle);font-size:.8125rem;min-height:38px;color:var(--muted);border-radius:9px}
 .list-head>:last-child{text-align:center}
 .mini-scale{position:relative;line-height:1.4;height:1.4em}
 .mini-scale span{position:absolute;top:0}
-.mini-scale span:nth-child(2){left:32.26%;transform:translateX(-50%)}
-.mini-scale span:nth-child(3){left:70.968%;transform:translateX(-50%)}
+.mini-scale span:not(:first-child):not(:last-child){transform:translateX(-50%)}
 .mini-scale span:last-child{right:0}
 .finder .room-result{position:relative;min-height:78px;padding-block:12px;border:0;border-bottom:1px solid var(--line);cursor:pointer;color:var(--text)}
 .finder .room-result:nth-child(n+9){content-visibility:auto;contain-intrinsic-block-size:auto 78px}

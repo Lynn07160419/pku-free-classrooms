@@ -6,12 +6,14 @@
 
 [考试周](https://dean.pku.edu.cn/web/notice_details.php?id=777)从 2026 年 12 月 28 日到 2027 年 1 月 10 日。截至 12 月 30 日，已收录 275 条考场安排，涉及燕园 85 间普通教室。统计覆盖整个考试周，含已结束的场次。一场考试占用两间教室计两条，同一间教室同一天同一时段只计一次。
 
+按[总务部通知](https://zwb.pku.edu.cn/zwdt/xwdt/bd45827be89a4f2982dc32b6688e1925.htm)，考试周内一教、二教、三教、四教、理教、老地学楼和文史楼每天 07:00–23:00 开放。网站从 1 月 11 日起自动恢复各楼的日常时间。预约教室仍按北大空间公布的时段查询。
+
 | 来源 | 时段数 | 核对方法 |
 | --- | ---: | --- |
 | [国际关系学院](https://www.sis.pku.edu.cn/undergraduate/notice_18020/cc499a520e804aab80a2f84d326b08f6.htm) | 23 | PDF 第 2 页，排除前一周的随堂考试 |
 | [工学院](https://www.coe.pku.edu.cn/undergraduates/notice/13926.html) | 53 | PDF 全部四页，拆分换行列出的教室 |
 | [经济学院](https://econ.pku.edu.cn/jxxm_20211101101134110383/jxtzgg/7e69da6cb4b0496d9593c90052fb005e.htm) | 34 | 展开同楼多个教室，采用单独标注的考试时长 |
-| [国家发展研究院](https://nsd.pku.edu.cn/jxxm/bks/jxgl/ksap/5da5e855436745bdb7f5fe9fa9afc9f9.htm) | 38 | 12 月 28 日更新的表，读取考场 1 至 3 |
+| [国家发展研究院](https://nsd.pku.edu.cn/jxxm/bks/jxgl/ksap/5da5e855436745bdb7f5fe9fa9afc9f9.htm) | 38 | 逐行核对 V21 和 V18 的考场 1 至 3，教室和时段未变 |
 | [法学院](https://www.law.pku.edu.cn/xwzx/ggtz/zsjx/fbfe2952b8384aa2b7b073570a6edc63.htm) | 23 | 本科生、研究生考试周两份表合并去重 |
 | [最优化方法](https://faculty.bicmr.pku.edu.cn/~wenzw/opt-2026-fall.html) | 2 | 本科生、研究生各一间 |
 | [数学分析](https://faculty.bicmr.pku.edu.cn/~guochuanthiang/AnalysisOne.html) | 2 | 按课程页列出的两间教室 |

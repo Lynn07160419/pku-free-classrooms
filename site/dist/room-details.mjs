@@ -32,10 +32,16 @@ export function savedButton(room){
 
 // A proportional overview in the desktop list. Exact times remain available
 // without hovering, including when using a touch screen or assistive technology.
-const from=7*60,to=22*60+30;
-const percent=t=>Math.max(0,Math.min(100,(t-from)/(to-from)*100));
+const from=7*60;
+const percent=(t,to)=>Math.max(0,Math.min(100,(t-from)/(to-from)*100));
+export function ribbonScale(to){
+  const labels=[12*60,18*60].filter(t=>t<to).map(t=>
+    `<span style="left:${percent(t,to)}%">${clock(t)}</span>`).join('');
+  return `<span class="mini-scale"><span>${clock(from)}</span>${labels}<span>${clock(to)}</span></span>`;
+}
 export function ribbon(room,query){
-  const span=(start,end,cls)=>`<i class="${cls}" style="left:${percent(start).toFixed(3)}%;width:${(percent(end)-percent(start)).toFixed(3)}%"></i>`;
+  const to=query.dayEnd;
+  const span=(start,end,cls)=>`<i class="${cls}" style="left:${percent(start,to).toFixed(3)}%;width:${(percent(end,to)-percent(start,to)).toFixed(3)}%"></i>`;
   const hours=room.access?.hours;
   const used=hours?span(minute(hours.open),minute(hours.close),'in-hours'):'';
   const periods=windowsFor(room).map(([start,end])=>span(start,end,'available')).join('');
@@ -53,7 +59,7 @@ export function installRibbonHover(results,lookup){
   label.className='ribbon-label';
   const end=document.createElement('b');
   peek.append(label);
-  let track=null,segments=[],active=null;
+  let track=null,segments=[],active=null,to;
   function reset(){
     peek.remove();
     track=active=null;
@@ -65,9 +71,10 @@ export function installRibbonHover(results,lookup){
     if(!target)return;
     if(target!==track){
       reset();
-      const {room,periods}=lookup(target.closest('[data-detail]').dataset.detail);
+      const {room,periods,dayEnd}=lookup(target.closest('[data-detail]').dataset.detail);
       if(!room)return;
       track=target;
+      to=dayEnd;
       const {ticks}=timelineScale(periods,[room]);
       segments=timelineSegments(room,periods,{ticks:[from,...ticks.filter(t=>t>from&&t<to),to]});
     }
@@ -78,8 +85,8 @@ export function installRibbonHover(results,lookup){
     if(active===span)return;
     active=span;
     peek.dataset.kind=span.kind;
-    peek.style.setProperty('--from',percent(span.start)+'%');
-    peek.style.setProperty('--to',percent(span.end)+'%');
+    peek.style.setProperty('--from',percent(span.start,to)+'%');
+    peek.style.setProperty('--to',percent(span.end,to)+'%');
     end.textContent=clock(span.end);
     label.replaceChildren((span.exam||labels[span.kind])+' '+clock(span.start)+'–',end);
     if(!peek.parentNode)track.append(peek);
