@@ -302,6 +302,33 @@
       "events": [
         ["2026-12-29", "08:30", "10:30", "二教207"]
       ]
+    },
+    {
+      "name": "随机分析",
+      "notice": "https://math.pku.edu.cn/teachers/liuyong/teachingindex.html",
+      "files": [],
+      "events": [
+        ["2027-01-06", "14:00", "16:00", "二教501"]
+      ]
+    },
+    {
+      "name": "高等数学A（一）1班",
+      "notice": "https://ziqiangfeng95.github.io/00132511/",
+      "monitor": false,
+      "files": [],
+      "events": [
+        ["2026-12-31", "08:30", "10:30", "二教404"],
+        ["2026-12-31", "08:30", "10:30", "二教405"]
+      ]
+    },
+    {
+      "name": "高等数学C（一）",
+      "notice": "https://dong-an.github.io/AM2026Fall/",
+      "monitor": false,
+      "files": [],
+      "events": [
+        ["2026-12-31", "08:30", "10:30", "二教203"]
+      ]
     }
   ]
 }

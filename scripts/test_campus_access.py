@@ -256,7 +256,7 @@ class CampusTests(unittest.TestCase):
             self.assertIn('请以教室门口的通知和现场安排为准', opening)
             self.assertIn('北大门户',state['transition']['message'])
             self.assertIn('展开「当天考试」',state['transition']['message'])
-            self.assertIn('本次考试周 74 间教室的 210 条考场安排',state['transition']['message'])
+            self.assertIn('本次考试周 74 间教室的 214 条考场安排',state['transition']['message'])
             self.assertEqual(state['transition']['message'].splitlines()[-1], '发现遗漏，点「反馈」告诉我吧～')
             self.assertIn('考前留 30 分钟，考后留 10 分钟',state['transition']['message'])
             self.assertIn('「反馈」',state['transition']['message'])

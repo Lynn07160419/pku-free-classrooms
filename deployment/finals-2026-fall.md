@@ -4,7 +4,7 @@
 
 ## 已接入的考场
 
-[考试周](https://dean.pku.edu.cn/web/notice_details.php?id=777)从 2026 年 12 月 28 日到 2027 年 1 月 10 日。截至 12 月 30 日，五家院系、四个北大数学课程网页和大学英语教研室共提供 210 条可与燕园普通教室匹配的考场安排，涉及 74 间教室。统计覆盖整个考试周，含已结束的场次。一场考试占用两间教室计两条，同一间教室同一天同一时段只计一次。只收录日期、起止时间、教室和出处。
+[考试周](https://dean.pku.edu.cn/web/notice_details.php?id=777)从 2026 年 12 月 28 日到 2027 年 1 月 10 日。截至 12 月 30 日，从五家院系、七门数学课的课程页和大学英语教研室核实了 214 条考场安排，涉及燕园 74 间普通教室。统计覆盖整个考试周，含已结束的场次。一场考试占用两间教室计两条，同一间教室同一天同一时段只计一次。只收录日期、起止时间、教室和出处。
 
 | 来源 | 时段数 | 核对方法 |
 | --- | ---: | --- |
@@ -17,6 +17,9 @@
 | [数学分析](https://faculty.bicmr.pku.edu.cn/~guochuanthiang/AnalysisOne.html) | 2 | 按课程页列出的两间教室 |
 | [高等代数实验班](https://math.pku.edu.cn/teachers/anjp/algebra) | 1 | 本学期课程页标注的考试地点 |
 | [概率论](https://math.pku.edu.cn/teachers/renyx/Homepage/gll/gll2026%282%29.htm) | 1 | 考试地点与上课地点不同，按考试地点核对 |
+| [高等数学 A（一）1 班](https://ziqiangfeng95.github.io/00132511/) | 2 | 12 月 31 日 08:30–10:30，按「期末考场安排」中「期末考场教室」一列去重，二教 404、405 |
+| [高等数学 C（一）](https://dong-an.github.io/AM2026Fall/) | 1 | 12 月 31 日 08:30–10:30，按课程页「期末考试」一栏核对，二教 203 |
+| [随机分析](https://math.pku.edu.cn/teachers/liuyong/teachingindex.html) | 1 | 1 月 6 日 14:00–16:00，二教 501。一教 307 是平时上课地点 |
 | [大学英语教研室（需登录未名 BBS）](https://bbs.pku.edu.cn/topics/6335098693487) | 33 | 12 月 29 日 18:30–20:30，二教 20 间、理教 11 间、文史楼 2 间 |
 
 名单见 [exam_schedule.json](../config/exam_schedule.json)。只从门户已提供的教室空闲时间里扣减。网站在考前留 30 分钟、考后留 10 分钟，详情保留原始考试时刻。闭楼、已有占用和未知时段仍按原规则处理。
@@ -114,7 +117,7 @@
 ## 更新和复核
 
 - 管理员登录后展开“期末考场”，可从 Excel 或 CSV 粘贴四列。日期用 YYYY-MM-DD，起止时间用 HH:MM，教室写作“二教316”或“二316”。只填实际考试时间。后台只编辑额外补录，删除需要确认。补录与公开安排合并去重，写入前按最近一次完整教室名单校验。
-- [变更检查](../scripts/check_exam_sources.py)读取已列出的公开网页及附件，比较[已复核版本的摘要](../config/exam_source_hashes.json)。监测九个公开来源及教务部、马院两栏、信科、外院五个栏目。未名 BBS 需要登录，标记为 `"monitor": false`，由人工核对。服务器不保存论坛登录信息或附件。页面变化和读取失败在后台分开列出。变更需要复核后发布，抓取故障不会修改教室结果。若原表更正或取消考试，同步修改已核对的记录和摘要再发布，补录只能新增占用。
+- [变更检查](../scripts/check_exam_sources.py)监测十个校内公开来源和五个通知栏目（教务部、马院两栏、信科、外院），与[已复核版本的摘要](../config/exam_source_hashes.json)比较。未名 BBS 和两门高数课的站外课程页由人工核对，标记为 `"monitor": false`。服务器不保存论坛登录信息或学生分配名单。页面变化和读取失败在后台分开列出。变更需要复核后发布，抓取故障不会修改教室结果。若原表更正或取消考试，同步修改已核对的记录和摘要再发布，补录只能新增占用。
 - 正式服务使用仓库的 config、scripts、site/dist 三个目录。将 [service](pku-exam-check.service) 和 [timer](pku-exam-check.timer) 放到 /etc/systemd/system，执行 systemctl daemon-reload 和 systemctl enable --now pku-exam-check.timer。计时器按北京时间 06:20、16:20 检查，2027 年 1 月 10 日结束。下次考试周须重新核对来源、日期、检查范围与定时器。
 
 ## 官网证书链

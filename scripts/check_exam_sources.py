@@ -84,7 +84,7 @@ def signature(raw, kind):
 
 def sources():
     for source in SCHEDULE['sources']:
-        # The BBS attachment was reviewed in person. The timer only reads public notices.
+        # BBS and course pages outside PKU's domain are reviewed manually.
         if not source.get('monitor', True):
             continue
         name = source['name']
