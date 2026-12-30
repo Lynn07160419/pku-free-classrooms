@@ -9,7 +9,7 @@ from exam_schedule import BASE, RESERVED, ROOT, SCHEDULE, normalize, with_exams
 class FinalsTests(unittest.TestCase):
     def test_published_data_consistency(self):
         self.assertEqual(len(BASE), sum(len(s['events']) for s in SCHEDULE['sources']))
-        self.assertEqual(len(BASE), 262)
+        self.assertEqual(len(BASE), 275)
         self.assertEqual(len({row[3] for row in BASE}), 85)
         for day, start, end, key in BASE:
             date.fromisoformat(day)
@@ -60,6 +60,21 @@ class FinalsTests(unittest.TestCase):
         self.assertIn([later, '18:30', '20:30', '思政课'], overlay['warnings'])
         self.assertNotIn(department['name'], json.dumps(overlay, ensure_ascii=False))
 
+    def test_future_classes_use_exam_rooms_once_and_exclude_lecture_halls(self):
+        morning, evening = '2026-12-31', '2027-01-04'
+        snap = {'queries': [{'date': morning}],
+                'reservations': {'rooms': [{'days': [{'date': evening}]}]}}
+        events = with_exams(snap)['exams']['events']
+        expected = {'二教102', '二教109', '二教203', '理教201', '理教203', '理教206',
+                    '理教211', '理教303', '理教402', '理教407', '理教408', '理教409'}
+        rooms = [r for s in SCHEDULE['sources'] if s['name'].startswith('高等数学C（一）')
+                 for r in s['events']]
+        self.assertCountEqual(rooms, [[morning, '08:30', '10:30', key] for key in expected])
+        self.assertTrue(all(tuple(row) in events for row in rooms))
+        later = {room for d, a, b, room in events if (d, a, b) == (evening, '18:30', '20:30')}
+        self.assertTrue({'理教403', '理教408'} <= later)
+        self.assertNotIn('理教202', later)
+
     def test_english_finals_replace_the_warning_on_the_exam_date_only(self):
         day = '2026-12-29'
         overlay = with_exams({'queries': [{'date': day}]})['exams']
@@ -94,7 +109,7 @@ class FinalsTests(unittest.TestCase):
         snap = {'queries': [{'date': '2026-12-30'}, {'date': '2026-12-31'}]}
         overlay = with_exams(snap, (1, [['2026-12-30', '09:00', '10:00', '一教101']]))['exams']
         self.assertNotIn('exams', snap)
-        self.assertEqual(len(overlay['events']), 36)
+        self.assertEqual(len(overlay['events']), 47)
         self.assertEqual(overlay['warnings'][-1][-1], '思政课')
         self.assertNotIn('exams', with_exams({'queries': [{'date': '2027-01-12'}]}))
         self.assertNotIn('exams', with_exams({'queries': []}))
