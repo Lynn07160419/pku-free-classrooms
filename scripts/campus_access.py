@@ -30,7 +30,7 @@ UPDATE_MESSAGE = (
     '选好日期，展开「当天考试」就能看考场。北大门户还没更新课表的日子也能查。\n\n'
     f'已核对本次考试周 {len({row[3] for row in exam_schedule.BASE})} 间教室的 '
     f'{len(exam_schedule.BASE)} 条考场安排。找教室时会自动避开这些考试，考前留 30 分钟，考后留 10 分钟。\n\n'
-    '军理、思政和计概暂时只提醒考试时间。发现遗漏，点「反馈」告诉我吧～'
+    '发现遗漏，点「反馈」告诉我吧～'
 )
 DEFAULT_SETTINGS = {
     'mode': 'public',
